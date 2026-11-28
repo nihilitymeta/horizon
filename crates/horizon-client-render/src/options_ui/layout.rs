@@ -249,8 +249,10 @@ impl OptionsUi {
                     row: 0,
                 });
                 // Vanilla's mappings and Horizon's own (`emoteKey` in horizon-extras.txt).
-                let mut mappings: Vec<(&'static str, &'static str)> =
-                    keybinds::all_mappings().map(|(n, _, c)| (*n, *c)).collect();
+                let mut mappings: Vec<(&'static str, &'static str)> = keybinds::all_mappings()
+                    .filter(|(n, _, _)| keybinds::listed(n))
+                    .map(|(n, _, c)| (*n, *c))
+                    .collect();
                 let query = self.settings_search.value.to_lowercase();
                 mappings.retain(|(name, _)| {
                     query.is_empty() || lang::get(name).to_lowercase().contains(&query)

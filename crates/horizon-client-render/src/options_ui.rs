@@ -8272,7 +8272,7 @@ mod tests {
         ui.show(Page::KeyBinds);
         let rows = key_bind_rows(&mut ui, &s);
         let (widgets, _, _, _) = ui.layout(&s, 480.0, 8000.0);
-        for &(name, _, _) in keybinds::all_mappings() {
+        for &(name, _, _) in keybinds::all_mappings().filter(|m| keybinds::listed(m.0)) {
             assert_eq!(rows.iter().filter(|r| **r == name).count(), 1, "{name}");
             assert!(
                 widgets.iter().any(|w| matches!(
@@ -8298,7 +8298,12 @@ mod tests {
             );
             ui.settings_search.value.clear();
         }
-        assert_eq!(rows.len(), keybinds::all_mappings().count());
+        assert_eq!(
+            rows.len(),
+            keybinds::all_mappings()
+                .filter(|m| keybinds::listed(m.0))
+                .count()
+        );
     }
 
     #[test]

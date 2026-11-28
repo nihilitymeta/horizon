@@ -183,6 +183,8 @@ the matching line first.
   registered crate mappings in `non_vanilla_from`; `show_dev_tools_key` and `listed` (Key Binds lists it only when the
   developer tools exist). Upstream's `HORIZON_MAPPINGS` is only a fallback when no crate registered mappings, so our key
   cannot live in it. `actions.rs` keeps `Fullbright` before `DevTools`, and its order test chains our table.
+- `crates/horizon-client-render/src/options_ui/layout.rs`: the Key Binds rows skip a mapping `keybinds::listed` hides
+  (`key.devTools` without the developer tools): one `filter`.
 - `crates/horizon-client/src/game/native_hooks/client_input_reads.rs`: the owner title of `key.devTools` (one `chain`).
 - The dev-tools lines in the client network code (`network/remote/connection.rs`, `apply_packet.rs`, `tick.rs`): a call each
   (`dev_tools_world_closed`, the `observe_wire` payload arm, `dev_tools_client_tick`). They moved there in the 2026-11-28 sync.
