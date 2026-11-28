@@ -77,7 +77,10 @@ const HORIZON_TITLE: &str = "horizon.keybinds.owner.horizon";
 fn build_all_keybinds(settings: &crate::game::Settings) -> Vec<mod_api::RegisteredKeyBind> {
     let mut out = Vec::new();
     for (name, default_key, category) in keybinds::all_mappings() {
-        let is_horizon = keybinds::HORIZON_MAPPINGS.iter().any(|(n, _, _)| n == name);
+        let is_horizon = keybinds::HORIZON_MAPPINGS
+            .iter()
+            .chain(keybinds::EVENT_HORIZON_MAPPINGS)
+            .any(|(n, _, _)| n == name);
         let cat_key = format!("key.category.minecraft.{category}");
         out.push({
             let mut b = mod_api::RegisteredKeyBind::default();

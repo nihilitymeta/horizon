@@ -119,7 +119,11 @@ mod tests {
         let names: Vec<&str> = Action::ALL.iter().map(|a| a.name()).collect();
         let mappings: Vec<&str> = MAPPINGS.iter().map(|m| m.0).collect();
         assert_eq!(names[..mappings.len()], mappings[..]);
-        let horizon: Vec<&str> = HORIZON_MAPPINGS.iter().map(|m| m.0).collect();
+        let horizon: Vec<&str> = HORIZON_MAPPINGS
+            .iter()
+            .chain(crate::keybinds::EVENT_HORIZON_MAPPINGS)
+            .map(|m| m.0)
+            .collect();
         let end = mappings.len() + horizon.len();
         assert_eq!(names[mappings.len()..end], horizon[..]);
         for action in &names[end..] {

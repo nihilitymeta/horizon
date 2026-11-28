@@ -88,10 +88,12 @@ pub const HORIZON_MAPPINGS: &[(&str, &str, &str)] = &[
     // Fullbright (`extras.fullbright`), unbound until a player picks a key: vanilla has only the
     // gamma slider.
     ("key.fullbright", "key.keyboard.unknown", "misc"),
-    // Frees the mouse in the developer tools' windows (docs/dev-tools.md); listed on Key Binds
-    // only in a game that has them (`show_dev_tools_key`).
-    ("key.devTools", "key.keyboard.f8", "misc"),
 ];
+/// Event Horizon's own mappings, always bound whatever crates registered theirs (`HORIZON_MAPPINGS` is only the
+/// fallback when none did): `key.devTools` frees the mouse in the developer tools' windows (docs/dev-tools.md);
+/// it is listed on Key Binds only in a game that has them (`show_dev_tools_key`).
+pub const EVENT_HORIZON_MAPPINGS: &[(&str, &str, &str)] =
+    &[("key.devTools", "key.keyboard.f8", "misc")];
 /// Whether the developer tools' windows exist in this game: `key.devTools` is listed on Key
 /// Binds only then (`listed`).
 static DEV_TOOLS_KEY_LISTED: AtomicBool = AtomicBool::new(false);
@@ -107,7 +109,12 @@ pub fn listed(name: &str) -> bool {
 /// Active non-vanilla mappings: registered crate mappings, falling back to HORIZON_MAPPINGS if empty.
 fn non_vanilla_mappings()
 -> impl Iterator<Item = &'static (&'static str, &'static str, &'static str)> {
-    active_non_vanilla(crate_mappings())
+    non_vanilla_from(crate_mappings())
+}
+fn non_vanilla_from(
+    registered: &'static [&'static [(&'static str, &'static str, &'static str)]],
+) -> impl Iterator<Item = &'static (&'static str, &'static str, &'static str)> {
+    active_non_vanilla(registered).chain(EVENT_HORIZON_MAPPINGS.iter())
 }
 fn active_non_vanilla(
     registered: &'static [&'static [(&'static str, &'static str, &'static str)]],
@@ -784,6 +791,13 @@ mod tests {
         assert_eq!(display_name("key.keyboard.slash").plain(), "/");
     }
     #[test]
+    fn the_dev_tools_key_stays_when_crates_register_their_own_mappings() {
+        static REGISTERED: &[(&str, &str, &str)] = &[("key.custom.test", "key.keyboard.x", "misc")];
+        static ALL: &[&[(&str, &str, &str)]] = &[REGISTERED];
+        let names: Vec<_> = non_vanilla_from(ALL).map(|m| m.0).collect();
+        assert_eq!(names, ["key.custom.test", "key.devTools"]);
+    }
+    #[test]
     fn horizon_saved_falls_back_when_no_crates_registered() {
         let mut keys = KeyBinds::default();
         let saved = keys.horizon_saved();
@@ -814,7 +828,7 @@ mod tests {
         assert_eq!(active[1].1, "key.keyboard.x");
         // Verify fallback is empty when registered is provided
         let fallback_only: Vec<_> = active_non_vanilla(&[]).collect();
-        assert_eq!(fallback_only.len(), 3);
+        assert_eq!(fallback_only.len(), 2);
         assert_eq!(fallback_only[0].0, "key.emote");
         assert_eq!(fallback_only[0].1, "key.keyboard.b");
         assert_eq!(fallback_only[1].0, "key.fullbright");
