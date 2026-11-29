@@ -169,7 +169,9 @@ class Mcp:
             raise Failed(f'no MCP tool {tool}')
         result = self.rpc('tools/call', {'name': tool, 'arguments': args})
         texts = [c for c in result['content'] if c['type'] == 'text']
-        reply = json.loads(texts[-1]['text']) if texts else {}
+        # ui replies end with a note (the game's text provenance line) after the JSON: parse the JSON.
+        json_texts = [c['text'] for c in texts if c['text'].lstrip().startswith(('{', '['))]
+        reply = json.loads((json_texts or [texts[-1]['text']])[-1]) if texts else {}
         images = [c for c in result['content'] if c['type'] == 'image']
         if images:
             reply['_image'] = base64.b64decode(images[0]['data'])
@@ -702,7 +704,6 @@ def copper_chest_scenario(d, out):
     d('type', field='name', replace=True, text='CopperChest')
     d('click', id='create-new-world')
     d('wait_for', condition='loaded', timeout=400)
-    d('command', command='tp @s 0.5 201 0.5')
     d('wait_ready', seconds=120)
 
     def block(x, z):
@@ -726,9 +727,14 @@ def copper_chest_scenario(d, out):
             d('wait', ticks=5)
         return False
 
-    d('command', command='fill -6 200 -6 20 200 20 minecraft:stone')
+    # The floor comes before the player does. A teleport to y 201 with no floor drops the player onto
+    # the spawn terrain: the fall killed it in some runs ("fell from a high place", then the dead
+    # screen when interact ran), the ones where the floor came in time passed. forceload loads the
+    # chunks without moving the player up.
+    d('command', command='forceload add -6 -6 20 20')
+    reply = d('command', command='fill -6 200 -6 20 200 20 minecraft:stone')
+    assert any('Successfully filled' in line for line in reply.get('chat', [])), reply
     d('command', command='fill -6 201 -6 20 206 20 minecraft:air')
-    # The first teleport loaded the chunks; the player fell while they did.
     d('command', command='tp @s 0.5 201 0.5')
     d('wait', ticks=5)
     chest(2, 0)
