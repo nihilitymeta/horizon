@@ -41,6 +41,11 @@ pub fn unique_random(_position: Vec3) -> horizon_core::random::EntityRandom {
     horizon_core::random::EntityRandom::own(crate::random_source::entity())
 }
 
+/// The largest speed, per axis, a script may give an entity or a turn gives a
+/// projectile, in blocks a tick. Vanilla's own motion stays far below it; past
+/// it a tick's block scan (`stuck_tick`) would grow with the cube of the speed.
+pub const MAX_MOTION_PER_TICK: f64 = 100.0;
+
 /// `ProjectileDeflection`: how a projectile's movement turns.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Turn {
@@ -53,6 +58,29 @@ pub enum Turn {
 }
 
 impl Turn {
+    /// The movement this turn gives, None when it changes nothing.
+    fn motion(self, velocity: Vec3, power: [f64; 3]) -> Option<Vec3> {
+        match self {
+            Turn::Reverse => Some(Vec3::new(
+                velocity.x * (-power[0] * 0.5),
+                velocity.y * (-power[1] * 0.5),
+                velocity.z * (-power[2] * 0.5),
+            )),
+            Turn::Direction(dir) => {
+                dir.map(|d| Vec3::new(d.x * power[0], d.y * power[1], d.z * power[2]))
+            }
+        }
+    }
+    /// Whether the movement this turn would give is not finite or passes
+    /// [`MAX_MOTION_PER_TICK`] on an axis. A turn that changes nothing is not
+    /// past it.
+    pub fn exceeds_limit(self, velocity: Vec3, power: [f64; 3]) -> bool {
+        self.motion(velocity, power).is_some_and(|v| {
+            [v.x, v.y, v.z]
+                .iter()
+                .any(|c| !c.is_finite() || c.abs() > MAX_MOTION_PER_TICK)
+        })
+    }
     /// The new movement, and the degrees `REVERSE` adds to the yaw. None when
     /// the turn changes nothing. Only `REVERSE` draws from `random`.
     pub fn apply(
@@ -64,22 +92,9 @@ impl Turn {
         match self {
             Turn::Reverse => {
                 let rotation = 170.0 + random.next_float() * 20.0;
-                let v = velocity;
-                Some((
-                    Vec3::new(
-                        v.x * (-power[0] * 0.5),
-                        v.y * (-power[1] * 0.5),
-                        v.z * (-power[2] * 0.5),
-                    ),
-                    rotation,
-                ))
+                Some((self.motion(velocity, power)?, rotation))
             }
-            Turn::Direction(dir) => dir.map(|d| {
-                (
-                    Vec3::new(d.x * power[0], d.y * power[1], d.z * power[2]),
-                    0.0,
-                )
-            }),
+            Turn::Direction(_) => self.motion(velocity, power).map(|v| (v, 0.0)),
         }
     }
 }
@@ -692,7 +707,7 @@ impl Projectile {
         owner: OwnerFields,
         by_attack: bool,
     ) -> bool {
-        if self.no_deflect_ticks > 0 {
+        if self.no_deflect_ticks > 0 || turn.exceeds_limit(self.velocity, power) {
             return false;
         }
         let velocity = self.velocity;
@@ -1674,26 +1689,26 @@ impl Projectile {
     /// by 1e-5, `checkInsideBlocks`) met between `from` and where it is now
     /// sets `stuck_speed`, which the next block's push (`Entity.move`) spends.
     fn stuck_tick(&mut self, w: &impl ProjectileWorld, from: Vec3) {
-        let end = self.bounds();
-        let start = end.move_by(from.subtract(self.position));
-        let lo = Vec3::new(
-            start.min_position().x.min(end.min_position().x) + 1.0e-5,
-            start.min_position().y.min(end.min_position().y) + 1.0e-5,
-            start.min_position().z.min(end.min_position().z) + 1.0e-5,
-        );
-        let hi = Vec3::new(
-            start.max_position().x.max(end.max_position().x) - 1.0e-5,
-            start.max_position().y.max(end.max_position().y) - 1.0e-5,
-            start.max_position().z.max(end.max_position().z) - 1.0e-5,
-        );
-        for x in lo.x.floor() as i32..=hi.x.floor() as i32 {
-            for y in lo.y.floor() as i32..=hi.y.floor() as i32 {
-                for z in lo.z.floor() as i32..=hi.z.floor() as i32 {
-                    if let Some(stuck) = w.stuck_speed([x, y, z]) {
-                        self.stuck_speed = stuck;
-                    }
+        // The blocks the deflated box swept through, in the sweep's order,
+        // bounded by the same step cap as `bubble_columns_since`. A sweep past
+        // the cap leaves `stuck_speed` as it was.
+        let eps = f64::from(1.0e-5_f32);
+        let deflated = self.bounds().deflate(Vec3::new(eps, eps, eps));
+        let mut stuck = None;
+        let swept = horizon_core::geometry::sweep_intersected_blocks(
+            from,
+            self.position,
+            deflated,
+            1_000_000,
+            |p, _| {
+                if let Some(speed) = w.stuck_speed([p.x, p.y, p.z]) {
+                    stuck = Some(speed);
                 }
-            }
+                true
+            },
+        );
+        if let (Ok(_), Some(speed)) = (swept, stuck) {
+            self.stuck_speed = speed;
         }
     }
     /// The first-tick notification branch of vanilla's base projectile tick.
@@ -2042,6 +2057,73 @@ mod tests {
         p.touching_water = true;
         p
     }
+    /// Counts the cobweb lookups a tick makes, and touches nothing else.
+    struct CountingWorld {
+        lookups: std::cell::Cell<u64>,
+    }
+    impl ProjectileWorld for CountingWorld {
+        fn clip(&self, _: Vec3, _: Vec3) -> Option<(Vec3, [i32; 3], [i32; 3])> {
+            None
+        }
+        fn in_water(&self, _: Aabb) -> bool {
+            false
+        }
+        fn targets(&self) -> &[(Who, Aabb)] {
+            &[]
+        }
+        fn stuck_speed(&self, _: [i32; 3]) -> Option<Vec3> {
+            self.lookups.set(self.lookups.get() + 1);
+            None
+        }
+    }
+    #[test]
+    fn a_fast_arrow_in_open_air_does_bounded_block_work() {
+        // A script's velocity of 500 blocks a tick used to make the cobweb
+        // scan visit every cell of a 500-cube: about 1.25e8 lookups in one tick.
+        let w = CountingWorld {
+            lookups: std::cell::Cell::new(0),
+        };
+        let mut arrow = Projectile::new(
+            ProjectileKind::Arrow {
+                base_damage: 2.0,
+                critical: false,
+                effect: None,
+            },
+            Vec3::new(0.5, 100.0, 0.5),
+            None,
+        );
+        arrow.age = 5;
+        arrow.velocity = Vec3::new(500.0, 500.0, 500.0);
+        let _ = arrow.tick(&w);
+        assert!(
+            w.lookups.get() <= 1_000_000,
+            "one tick made {} block lookups",
+            w.lookups.get()
+        );
+        let v = arrow.velocity;
+        assert!(
+            v.x.is_finite() && v.y.is_finite() && v.z.is_finite(),
+            "velocity became {v:?}"
+        );
+    }
+    #[test]
+    fn a_deflect_past_the_motion_limit_is_refused_unchanged() {
+        // `velocity * power` overflows to infinity here: nothing may change.
+        let mut ball = Projectile::new(ProjectileKind::Snowball, Vec3::new(0.5, 100.0, 0.5), None);
+        ball.age = 5;
+        ball.velocity = Vec3::new(500.0, 500.0, 500.0);
+        let before = ball.clone();
+        let refused = !ball.deflect(
+            Turn::Reverse,
+            [1.0e308; 3],
+            (Some(Who::Player), None, None),
+            false,
+        );
+        assert!(refused, "a turn past the limit was applied");
+        assert_eq!(ball.velocity, before.velocity);
+        assert_eq!(ball.owner, before.owner);
+    }
+
     #[test]
     fn a_pearl_in_a_bubble_column_is_pushed_after_it_moves() {
         // ThrowableProjectile.tick: gravity 0.03, the water drag 0.8F, the

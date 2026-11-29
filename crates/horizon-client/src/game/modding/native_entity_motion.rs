@@ -6,6 +6,7 @@
 //! entities the server shows the window, and nothing moves one.
 use super::entity::{Entity as _, EntityHandle, with_entity, with_entity_mut};
 use super::{Game, commands::Target};
+use horizon_client::projectiles::MAX_MOTION_PER_TICK;
 use horizon_core::geometry::{Aabb, Axis, Vec3};
 use horizon_core::position::BlockPos;
 use mod_api::{ClipBlock, ClipFluid, ClipHit, EntityRef};
@@ -147,11 +148,14 @@ impl Game<'_> {
     }
     /// Sets the entity's velocity (`Entity.setDeltaMovement`); clients see it
     /// as they see the entity move. False for a player (its client moves
-    /// it), an entity Horizon doesn't simulate, a value that isn't finite,
-    /// or on a client. API 379.
+    /// it), an entity Horizon doesn't simulate, a value that isn't finite or
+    /// a component past `MAX_MOTION_PER_TICK` blocks a tick, or on a client.
+    /// API 379.
     pub(super) fn entity_set_velocity(&mut self, entity: EntityRef, velocity: [f64; 3]) -> bool {
         if self.remote.is_some()
-            || !velocity.iter().all(|v| v.is_finite())
+            || !velocity
+                .iter()
+                .all(|v| v.is_finite() && v.abs() <= MAX_MOTION_PER_TICK)
             || self.native_entity_target(entity).is_none()
         {
             return false;

@@ -7,6 +7,9 @@ use super::{
 use horizon_world::registry::BlockStateId;
 use mod_api::{EntityRef, MinecartKind, MinecartRef};
 
+/// The largest wobble a script may set on a minecart, in ticks.
+const MINECART_MAX_HURT_TIME: i32 = 100;
+
 impl Game<'_> {
     fn native_minecart_index(&self, cart: MinecartRef) -> Option<usize> {
         let Target::Cart(id) = self.native_entity_target(cart.entity())? else {
@@ -86,8 +89,12 @@ impl Game<'_> {
     }
 
     /// `VehicleEntity.setDamage`: synced to clients. The tick counts it down
-    /// only while positive.
+    /// only while positive. False for a value that isn't finite (a NaN or an
+    /// infinity never counts down and turns the wobble into NaN).
     pub(super) fn minecart_set_damage(&mut self, cart: MinecartRef, damage: f32) -> bool {
+        if !damage.is_finite() {
+            return false;
+        }
         self.native_minecart_edit(cart, None, |c| c.damage = damage)
     }
 
@@ -96,8 +103,12 @@ impl Game<'_> {
         Some(self.native_minecart(cart)?.hurt_time)
     }
 
-    /// `VehicleEntity.setHurtTime`: synced to clients.
+    /// `VehicleEntity.setHurtTime`: synced to clients. False for a value
+    /// outside 0..=`MINECART_MAX_HURT_TIME` (vanilla's hit sets 10).
     pub(super) fn minecart_set_hurt_time(&mut self, cart: MinecartRef, ticks: i32) -> bool {
+        if !(0..=MINECART_MAX_HURT_TIME).contains(&ticks) {
+            return false;
+        }
         self.native_minecart_edit(cart, None, |c| c.hurt_time = ticks)
     }
 
@@ -435,17 +446,22 @@ mod tests {
             assert!(!tnt.prime_fuse(game));
             assert_eq!(tnt.fuse(game), Some(-1));
 
+            // A wobble outside 0..=100 and a damage that isn't finite are refused, unchanged.
+            assert!(!rideable.set_hurt_time(game, i32::MIN));
+            assert!(!rideable.set_hurt_time(game, 101));
+            assert!(!rideable.set_damage(game, f32::NAN));
+            assert!(!rideable.set_damage(game, f32::INFINITY));
+            assert_eq!(
+                (rideable.hurt_time(game), rideable.damage(game)),
+                (Some(7), Some(12.5))
+            );
             // The tick counts wobble down only while positive.
-            assert!(rideable.set_hurt_time(game, i32::MIN));
-            assert!(rideable.set_damage(game, 0.0));
-            game.tick_carts();
-            assert_eq!(rideable.hurt_time(game), Some(i32::MIN));
-            assert!(rideable.set_hurt_time(game, -1));
+            assert!(rideable.set_hurt_time(game, 0));
             assert!(rideable.set_damage(game, -0.5));
             game.tick_carts();
             assert_eq!(
                 (rideable.hurt_time(game), rideable.damage(game)),
-                (Some(-1), Some(-0.5))
+                (Some(0), Some(-0.5))
             );
             assert!(rideable.set_hurt_time(game, 3));
             assert!(rideable.set_damage(game, 2.5));

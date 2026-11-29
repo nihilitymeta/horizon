@@ -168,3 +168,23 @@ fn nested_held_out_entities_both_refuse() {
         }
     });
 }
+
+#[test]
+#[ignore = "daily"]
+fn set_velocity_refuses_a_component_past_the_motion_limit() {
+    with_observer(|game, _state| {
+        let boat = Boat::new(101, "oak".into(), Vec3::new(0.5, 64.0, 0.5), 0.0);
+        game.boats.push(boat);
+        let handle = game.entity(101).unwrap();
+        let before = handle.velocity(game);
+        assert!(!handle.set_velocity(game, [101.0, 0.0, 0.0]));
+        assert!(!handle.set_velocity(game, [0.0, f64::NAN, 0.0]));
+        assert_eq!(
+            handle.velocity(game),
+            before,
+            "a refused velocity changed the entity"
+        );
+        assert!(handle.set_velocity(game, [100.0, 0.0, -100.0]));
+        assert_eq!(handle.velocity(game), Some([100.0, 0.0, -100.0]));
+    });
+}

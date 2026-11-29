@@ -226,7 +226,7 @@ impl Game<'_> {
                 applied
             }),
             Backing::Trident(i) => {
-                if owner.0 != Some(Who::Player) {
+                if owner.0 != Some(Who::Player) || turn.exceeds_limit(self.tridents[i].velocity, power) {
                     return false;
                 }
                 let t = &mut self.tridents[i];
@@ -238,6 +238,9 @@ impl Game<'_> {
                 true
             }
             Backing::Rocket(i) => {
+                if turn.exceeds_limit(self.rockets[i].velocity, power) {
+                    return false;
+                }
                 let r = &mut self.rockets[i];
                 if let Some((velocity, _)) = turn.apply(r.velocity, power, &mut r.random) {
                     r.velocity = velocity;
