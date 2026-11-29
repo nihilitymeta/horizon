@@ -109,6 +109,12 @@ pub struct LuaMod {
     client_commands: Vec<ClientCommandRecord>,
     /// The server commands the mod declared with `horizon.command`.
     commands: Vec<CommandRecord>,
+    /// The roots of the commands the mod declared that a native mod's command already uses. They are not
+    /// handed to the game, and `run_mod_command` is not delivered for them (`commands::delivers_to`).
+    /// Rebuilt by each `declared_commands` call (`refresh_commands` asks again).
+    shadowed: Mutex<std::collections::BTreeSet<String>>,
+    /// The notices for those shadowed commands, one per root, rebuilt with `shadowed`.
+    shadow_notices: Mutex<Vec<String>>,
     /// The configs the mod declared with `horizon.config`, each owned by this mod's id.
     configs: Vec<mod_api::Config>,
     /// The data map types the mod declared with `horizon.data_map_type`, and the data pack files
@@ -398,6 +404,8 @@ impl LuaMod {
             behaviors: declaration.behaviors,
             client_commands: declaration.client_commands,
             commands: declaration.commands,
+            shadowed: Mutex::new(std::collections::BTreeSet::new()),
+            shadow_notices: Mutex::new(Vec::new()),
             configs: declaration.configs,
             data_map_types: declaration.data_map_types,
             data_pack_files: declaration.data_pack_files,
@@ -547,6 +555,48 @@ impl LuaMod {
     /// declaration order (`commands::refuse_shared_names`).
     pub(crate) fn refuse_commands(&mut self, mut refuse: impl FnMut(&str) -> bool) {
         self.commands.retain(|command| !refuse(command.name()));
+    }
+
+    /// Whether the mod's command `name` is shadowed by a native mod's command: the mod does not hear
+    /// its invocations (`commands::delivers_to`).
+    pub(crate) fn is_shadowed(&self, name: &str) -> bool {
+        self.shadowed
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .contains(name)
+    }
+
+    /// Forgets the shadowed commands and their notices: `declared_commands` rebuilds them on each call.
+    fn clear_shadowed(&self) {
+        self.shadowed
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clear();
+        self.shadow_notices
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clear();
+    }
+
+    /// Records that the command `name` is shadowed, with the notice the mod gets for it.
+    fn shadow(&self, name: &str, notice: String) {
+        self.shadowed
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(name.to_owned());
+        self.shadow_notices
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .push(notice);
+    }
+
+    /// The notices for the commands the last `declared_commands` shadowed.
+    #[cfg(test)]
+    pub(crate) fn shadow_notices(&self) -> Vec<String> {
+        self.shadow_notices
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
     }
 
     /// Whether the mod runs on a client: a client or a both-sides mod.
@@ -711,7 +761,13 @@ impl LuaHost {
                 subscribed.push(Some(id));
                 listeners.push(mod_api::Listener {
                     hook: Some(id),
-                    priority: 0,
+                    // The commands go last: every native mod's command is in the list before the Lua
+                    // host checks its own names against it (`declared_commands`).
+                    priority: if name == "register_commands" {
+                        i32::MIN
+                    } else {
+                        0
+                    },
                     receive_cancelled: false,
                 });
             }
@@ -1030,14 +1086,35 @@ impl LuaHost {
 
     /// The server commands of every loaded mod that runs on a server and was not refused, in load and
     /// declaration order: the answer to the game's `register_commands` hook. A client-only mod's
-    /// commands are left out, since no server runs that mod.
+    /// commands are left out, since no server runs that mod. A command whose root a native mod's
+    /// command already uses (`out` holds those: this listener runs last) is left out and shadowed:
+    /// the mod gets a notice and does not hear its invocations.
     pub(crate) fn declared_commands(&self, out: &mut Vec<mod_api::Command>) {
+        let native: std::collections::BTreeSet<String> = out
+            .iter()
+            .map(|command| crate::commands::command_root(&command.usage).to_owned())
+            .collect();
+        for m in self.mods.iter() {
+            m.clear_shadowed();
+        }
         for m in self
             .mods
             .iter()
             .filter(|m| m.runs_on_server() && !self.is_refused(m))
         {
-            out.extend(m.commands.iter().map(CommandRecord::to_command));
+            for command in &m.commands {
+                let name = command.name();
+                if native.contains(name) {
+                    let notice = format!(
+                        "{}: command '{name}' is refused: its name '{name}' is already used by a native mod's command, and a name belongs to one mod",
+                        m.id
+                    );
+                    warn_once(&m.id, &notice);
+                    m.shadow(name, notice);
+                } else {
+                    out.push(command.to_command());
+                }
+            }
         }
     }
 
@@ -2721,6 +2798,22 @@ pub(crate) mod tests {
     fn a_host_with_no_mods_gives_the_game_no_listeners() {
         let host = LuaHost::new(Vec::new());
         assert!(mod_api::Hooks::listeners(&host).is_empty());
+    }
+
+    #[test]
+    fn the_command_listener_runs_after_every_native_mod() {
+        let root = tempfile::tempdir().unwrap();
+        let source = "horizon.command{usage = \"login\"}\n\
+                      horizon.on(\"run_mod_command\", function(event) event.ran = true end)";
+        let found = mod_folder(root.path(), "order_spy", source, Side::Both);
+        let host = LuaHost::new(vec![LuaMod::load(&found).unwrap()]);
+        let commands = hook_id("register_commands").map(|id| id as usize);
+        let priority = mod_api::Hooks::listeners(&host)
+            .iter()
+            .find(|l| l.hook.map(|id| id as usize) == commands)
+            .expect("the Lua host listens to register_commands")
+            .priority;
+        assert_eq!(priority, i32::MIN);
     }
 
     /// The client host the generated `compute_fov` gets: it has no state the Lua hooks read.

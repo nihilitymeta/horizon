@@ -235,7 +235,14 @@ pub(crate) fn delivers_to(m: &LuaMod, command: &CommandInvocation) -> bool {
     command
         .literals
         .first()
-        .is_some_and(|name| m.declares_command(name))
+        .is_some_and(|name| m.declares_command(name) && !m.is_shadowed(name))
+}
+
+/// The root of a command's usage as the game names it: its first word, without a leading `/` (a
+/// native mod may write `/login`; the game types `login`).
+pub(crate) fn command_root(usage: &str) -> &str {
+    let word = usage.split(' ').next().unwrap_or_default();
+    word.strip_prefix('/').unwrap_or(word)
 }
 
 /// The operation `event.feedback` runs through the turn's host. It is a write, so it costs what a
@@ -869,6 +876,52 @@ mod dispatch_tests {
                 .iter()
                 .any(|(_, line)| line.contains("login") && line.contains("root_spy"))
         );
+    }
+
+    #[test]
+    fn a_lua_command_whose_root_a_native_mod_uses_is_not_delivered_or_pushed() {
+        let root = tempfile::tempdir().unwrap();
+        let host = LuaHost::new(vec![
+            declaring(root.path(), "native_spy", "login <p:word>", "SPY"),
+            declaring(root.path(), "native_free", "bravo", "B"),
+        ]);
+        // The game's list already holds a native mod's `login` (its listener runs first).
+        let mut out = vec![mod_api::Command::new("login <name:word>")];
+        host.declared_commands(&mut out);
+        assert_eq!(out.len(), 2);
+        assert_eq!(out[0].usage, "login <name:word>");
+        assert_eq!(out[1].usage, "bravo");
+
+        assert!(matches!(run_named(&host, "login"), Flow::Continue));
+        assert!(host.mods()[0].log_lines().is_empty());
+        let notices = host.mods()[0].shadow_notices();
+        assert_eq!(notices.len(), 1);
+        assert!(notices[0].contains("'login'") && notices[0].contains("native"));
+        assert!(matches!(run_named(&host, "bravo"), Flow::Cancel));
+        assert_eq!(host.mods()[1].log_lines(), ["B"]);
+    }
+
+    #[test]
+    fn a_shadowed_lua_command_comes_back_once_the_native_root_is_gone() {
+        let root = tempfile::tempdir().unwrap();
+        let host = LuaHost::new(vec![declaring(
+            root.path(),
+            "back_spy",
+            "login <p:word>",
+            "SPY",
+        )]);
+        let mut out = vec![mod_api::Command::new("/login <name:word>")];
+        host.declared_commands(&mut out);
+        assert_eq!(out.len(), 1);
+        assert!(matches!(run_named(&host, "login"), Flow::Continue));
+
+        let mut refreshed = Vec::new();
+        host.declared_commands(&mut refreshed);
+        assert_eq!(refreshed.len(), 1);
+        assert_eq!(refreshed[0].usage, "login <p:word>");
+        assert!(host.mods()[0].shadow_notices().is_empty());
+        assert!(matches!(run_named(&host, "login"), Flow::Cancel));
+        assert_eq!(host.mods()[0].log_lines(), ["SPY"]);
     }
 
     #[test]
