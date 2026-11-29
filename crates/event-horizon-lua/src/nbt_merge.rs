@@ -16,6 +16,7 @@
 //! Runs after the power check and before the host is called; a refusal costs one unit, as a guard
 //! refusal does.
 
+use event_horizon_lua_convert::nbt::MAX_ENTRIES;
 use mlua::{AnyUserData, Error, MultiValue, Value};
 use mod_api::EntityRef;
 
@@ -62,7 +63,14 @@ pub(crate) fn check(
         }
     }
     if let Some(Value::Table(table)) = args.front() {
-        for pair in table.pairs::<Value, Value>() {
+        for (count, pair) in table.pairs::<Value, Value>().enumerate() {
+            // The walk stops at the first key past the converter's cap: a bigger table is refused here, before
+            // its keys are read any further. A table at the cap goes on to the converter, which refuses it.
+            if count >= MAX_ENTRIES {
+                return Err(Error::runtime(format!(
+                    "horizon: {method} refused: the table has more than {MAX_ENTRIES} entries"
+                )));
+            }
             let (key, _) = pair.map_err(|_| Error::runtime("cannot read the NBT table"))?;
             if let Value::String(text) = key {
                 let name = text.to_str()?;

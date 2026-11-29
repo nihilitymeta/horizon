@@ -153,3 +153,25 @@ fn return_and_schedule_are_never_run_even_with_a_wildcard() {
     );
     assert!(run("say hi", Some(&["*"])).is_ok());
 }
+
+/// A line of 100 KB is refused as an invalid line; a line of 1024 two-byte characters (2 KB) still passes.
+/// The check runs on the Lua arguments, where the byte cap is read.
+#[test]
+fn a_huge_line_is_refused_by_its_bytes_and_a_full_multibyte_line_passes() {
+    let lua = mlua::Lua::new();
+    let args = |line: &str| {
+        mlua::MultiValue::from_vec(vec![
+            mlua::Value::String(lua.create_string(line).unwrap()),
+            mlua::Value::String(lua.create_string("gamemasters").unwrap()),
+        ])
+    };
+    let huge = args(&format!("say {}", "a".repeat(100_000)));
+    let err = crate::command_guard::check(&huge, &policy(None), "run_command").unwrap_err();
+    assert!(
+        err.to_string()
+            .contains("horizon: run_command refused: the command line is not valid"),
+        "{err}"
+    );
+    let multibyte = format!("say {}", "\u{e9}".repeat(1024 - 4));
+    assert!(crate::command_guard::check(&args(&multibyte), &policy(None), "run_command").is_ok());
+}

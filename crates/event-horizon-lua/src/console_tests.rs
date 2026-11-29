@@ -231,3 +231,15 @@ fn mc_profile_in_the_vm_gives_the_profiler_rows() {
     assert_eq!(result.error, None);
     assert_eq!(result.lines, ["hook_v\t1\t1\tnumber\tnumber"]);
 }
+
+#[test]
+fn a_long_error_comes_back_capped_at_the_log_line_length() {
+    let result = run("error(string.rep('x', 5000))");
+    let error = result.error.expect("an error");
+    assert!(
+        error.chars().count() <= crate::host::MAX_LOG_LINE,
+        "{}",
+        error.len()
+    );
+    assert!(error.starts_with("chunk:1: xxx"), "{error:.40}");
+}

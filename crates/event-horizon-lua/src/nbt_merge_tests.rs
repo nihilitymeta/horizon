@@ -5,6 +5,7 @@
 use std::collections::HashMap;
 use std::path::Path;
 
+use event_horizon_lua_convert::nbt::MAX_ENTRIES;
 use mlua::Lua;
 use mod_api::__private::game::{BackendMutRefOf, BackendRefOf};
 use mod_api::prelude::{
@@ -336,4 +337,38 @@ fn an_empty_merge_changes_nothing_and_is_still_a_merge() {
     );
     assert_eq!(world.merges, 1);
     assert_eq!(lines, ["true nil"]);
+}
+
+#[test]
+fn a_table_of_more_entries_than_the_nbt_cap_is_refused_before_the_host_sees_it() {
+    let root = tempfile::tempdir().unwrap();
+    let body: String = (0..=MAX_ENTRIES).map(|i| format!("k{i} = 1, ")).collect();
+    let (lines, world) = merge(
+        root.path(),
+        "nbt_entry_cap",
+        &format!("event.pig:merge_nbt({{ {body} }})"),
+        &[Power::Nbt],
+    );
+    assert_eq!(world.merges, 0, "the host is not called");
+    assert!(
+        lines[0].contains("horizon: merge_nbt refused: the table has more than 4096 entries"),
+        "{lines:?}"
+    );
+}
+
+#[test]
+fn a_table_of_exactly_the_nbt_cap_passes_the_guard_and_the_converter_refuses_it() {
+    let root = tempfile::tempdir().unwrap();
+    let body: String = (0..MAX_ENTRIES).map(|i| format!("k{i} = 1, ")).collect();
+    let (lines, world) = merge(
+        root.path(),
+        "nbt_entry_full",
+        &format!("event.pig:merge_nbt({{ {body} }})"),
+        &[Power::Nbt],
+    );
+    assert_eq!(world.merges, 0, "{lines:?}");
+    assert!(
+        lines[0].contains("NBT value has more than 4096 tags"),
+        "the guard must not refuse this table itself: {lines:?}"
+    );
 }

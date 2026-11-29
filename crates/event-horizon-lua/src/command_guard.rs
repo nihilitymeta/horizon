@@ -83,10 +83,17 @@ pub(crate) fn check(args: &MultiValue, policy: &CommandPolicy, method: &str) -> 
     check_text_for(method, line.as_deref(), level.as_deref(), policy).map_err(Error::runtime)
 }
 
-/// The string at `index` of the Lua arguments, or `None` for a missing argument or another type.
+/// The most bytes of a string argument that is read: four per character of the longest line, so every
+/// valid line fits. A longer string is not copied or counted; it is refused as the invalid line it is.
+const MAX_ARG_BYTES: usize = 4 * MAX_LINE_CHARS;
+
+/// The string at `index` of the Lua arguments, or `None` for a missing argument, another type, or a
+/// string longer than [`MAX_ARG_BYTES`] (its length is checked before anything else is done with it).
 fn string_arg(args: &MultiValue, index: usize) -> Option<String> {
     match args.iter().nth(index) {
-        Some(Value::String(text)) => text.to_str().ok().map(|text| text.to_owned()),
+        Some(Value::String(text)) if text.as_bytes().len() <= MAX_ARG_BYTES => {
+            text.to_str().ok().map(|text| text.to_owned())
+        }
         _ => None,
     }
 }

@@ -57,9 +57,7 @@ pub(crate) fn check(
         }
     }
     let reason = match args.front() {
-        Some(Value::String(text)) if args.len() == 1 => {
-            text.to_str().ok().map(|text| text.to_owned())
-        }
+        Some(Value::String(text)) if args.len() == 1 => text.to_str().ok(),
         _ => None,
     };
     let Some(reason) = reason else {
@@ -72,16 +70,53 @@ pub(crate) fn check(
         )));
     }
     counts.kicks += 1;
-    let text: String = format!("[{owner}] {reason}")
-        .chars()
-        .take(MAX_REASON_CHARS)
-        .collect();
+    let text = prefixed_reason(owner, &reason);
     Ok(Some(MultiValue::from_vec(vec![Value::String(
         lua.create_string(&text)?,
     )])))
 }
 
+/// `[owner] reason`, cut to [`MAX_REASON_CHARS`] characters. Only the first characters of the reason are
+/// read, so a long reason costs no more than a short one; the result is what the whole text cut would be.
+fn prefixed_reason(owner: &str, reason: &str) -> String {
+    let head: String = reason.chars().take(MAX_REASON_CHARS).collect();
+    format!("[{owner}] {head}")
+        .chars()
+        .take(MAX_REASON_CHARS)
+        .collect()
+}
+
 /// The refusal text of `disconnect`: the method and the reason, never the arguments.
 fn refusal(reason: &str) -> Error {
     Error::runtime(format!("horizon: disconnect refused: {reason}"))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The result of cutting the whole text, as the rule states it: the reference for `prefixed_reason`.
+    fn whole(owner: &str, reason: &str) -> String {
+        format!("[{owner}] {reason}")
+            .chars()
+            .take(MAX_REASON_CHARS)
+            .collect()
+    }
+
+    #[test]
+    fn a_short_reason_gets_the_owner_in_front_and_nothing_is_cut() {
+        assert_eq!(prefixed_reason("alpha", "bye"), "[alpha] bye");
+    }
+
+    #[test]
+    fn a_long_reason_is_cut_to_the_limit_as_the_whole_text_would_be() {
+        let long = "é".repeat(100_000);
+        for owner in ["a", "a-much-longer-owner-name"] {
+            let cut = prefixed_reason(owner, &long);
+            assert_eq!(cut.chars().count(), MAX_REASON_CHARS);
+            assert_eq!(cut, whole(owner, &long));
+        }
+        let mixed = format!("{}{}", "x".repeat(150), "y".repeat(100_000));
+        assert_eq!(prefixed_reason("alpha", &mixed), whole("alpha", &mixed));
+    }
 }

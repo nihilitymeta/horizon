@@ -122,8 +122,10 @@ A change takes effect at the next start. The Mods screen shows a restart note
 
 ## Write powers
 
-Scripts can read the world freely, but a write that changes the world needs a
-power. A power is effective only when two things both hold (`powers.rs`):
+Scripts can read the world freely. The gated writes in the tables below need a
+power; the plain writes need none (each was reviewed by name, see
+`crates/event-horizon-lua/src/reviewed_writes.txt`), and a write that is not bound
+at all is denied. A power is effective only when two things both hold (`powers.rs`):
 
 1. the mod's manifest asks for it (`powers = [...]`), and
 2. the owner grants it in `lua-mods/enabled.toml`:
@@ -150,7 +152,7 @@ A disabled, skipped or refused mod holds no power at all.
 | `registration`, `transactions` | named in the manifest and the Mods screen; no write is gated by them yet, so granting them does nothing |
 | `network`, `files` | reserved: they can be requested and granted, but they are never effective |
 
-The gated list is generated (`generated/powers.rs`). Every other write stays denied, among them the writes that are loot or world operations: `LevelRef::destroy_block`, `LevelRef::block_drops` and `LevelRef::roll_loot`.
+The gated list is generated (`generated/powers.rs`). A write outside it is either plain, so it needs no power (the plain writes are the first section of `reviewed_writes.txt`, and each new one is reviewed by name against the powerful-name rules), or not bound at all, and then it is denied. The loot and world operations `LevelRef::destroy_block`, `LevelRef::block_drops` and `LevelRef::roll_loot` are among the denied ones.
 Gated under `players`: `PlayerRef::award_recipes`, `PlayerRef::reset_recipes`,
 `PlayerRef::send_map` and `PlayerRef::disconnect`. Gated under `commands`:
 `EntityRef::run_command` and `EntityRef::run_command_with_output`.

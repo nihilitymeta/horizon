@@ -2,6 +2,7 @@
 //! a folder and an archive give the same pack, that an existing pack is reused or refused, that a
 //! failure leaves nothing, that hostile names never reach the disk, and that stale packs go.
 
+use std::collections::BTreeSet;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
@@ -764,3 +765,106 @@ fn an_interrupted_extraction_leaves_no_temp_folder_behind() {
     assert!(packs_of(game.path(), ".tmp-").is_empty());
     assert!(packs_of(game.path(), "lua_alpha").is_empty());
 }
+
+const A_PACK: &str = "lua_gone-0123456789abcdef";
+const OTHER_PACK: &str = "lua_here-0123456789abcdef";
+
+#[test]
+fn an_old_orphan_pack_goes_while_a_fresh_or_kept_pack_stays() {
+    let game = tempfile::tempdir().unwrap();
+    let root = lua_root(game.path());
+    std::fs::create_dir_all(&root).unwrap();
+    let orphan = old_folder(&root, A_PACK, ORPHAN_AGE_PLUS);
+    let fresh = old_folder(&root, "lua_newer-0123456789abcdef", A_MINUTE);
+    let kept = old_folder(&root, OTHER_PACK, ORPHAN_AGE_PLUS);
+    let keep = BTreeSet::from([OTHER_PACK.to_owned()]);
+    assets::prune_in(&root, &keep, SystemTime::now(), assets::ORPHAN_AGE);
+    assert!(!orphan.exists(), "the old orphan stays");
+    assert!(fresh.is_dir(), "a fresh pack was removed");
+    assert!(kept.is_dir(), "a pack in use was removed");
+    assert!(root.is_dir(), "the root was removed");
+}
+
+#[test]
+fn a_symlink_named_like_a_pack_is_not_followed() {
+    let game = tempfile::tempdir().unwrap();
+    let root = lua_root(game.path());
+    std::fs::create_dir_all(&root).unwrap();
+    let outside = tempfile::tempdir().unwrap();
+    std::fs::write(outside.path().join("precious"), b"keep").unwrap();
+    let link = root.join(A_PACK);
+    std::os::unix::fs::symlink(outside.path(), &link).unwrap();
+    let at = SystemTime::now() - ORPHAN_AGE_PLUS;
+    std::fs::File::open(outside.path())
+        .unwrap()
+        .set_modified(at)
+        .unwrap();
+    assets::prune_in(
+        &root,
+        &BTreeSet::new(),
+        SystemTime::now(),
+        assets::ORPHAN_AGE,
+    );
+    assert!(
+        std::fs::symlink_metadata(&link)
+            .unwrap()
+            .file_type()
+            .is_symlink(),
+        "the symlink was removed"
+    );
+    assert_eq!(
+        std::fs::read(outside.path().join("precious")).unwrap(),
+        b"keep"
+    );
+}
+
+#[test]
+fn a_file_or_an_odd_name_is_left_alone() {
+    let game = tempfile::tempdir().unwrap();
+    let root = lua_root(game.path());
+    std::fs::create_dir_all(&root).unwrap();
+    let odd = [
+        "lua_Bad-0123456789abcdef",
+        "lua_x-0123456789ABCDEF",
+        "lua_x-0123456789abcde",
+        "lua_x0123456789abcdef",
+        "notes",
+        ".tmp-lua_x-0123456789abcdef-1-2-3",
+    ];
+    for name in odd {
+        old_folder(&root, name, ORPHAN_AGE_PLUS);
+    }
+    let file = root.join("lua_file-0123456789abcdef");
+    std::fs::write(&file, b"a file").unwrap();
+    let at = SystemTime::now() - ORPHAN_AGE_PLUS;
+    std::fs::File::open(&file)
+        .unwrap()
+        .set_modified(at)
+        .unwrap();
+    assets::prune_in(
+        &root,
+        &BTreeSet::new(),
+        SystemTime::now(),
+        assets::ORPHAN_AGE,
+    );
+    for name in odd {
+        assert!(root.join(name).is_dir(), "{name} was removed");
+    }
+    assert!(file.is_file(), "the file was removed");
+}
+
+#[test]
+fn a_publication_removes_an_old_orphan_of_another_mod() {
+    let work = tempfile::tempdir().unwrap();
+    let game = tempfile::tempdir().unwrap();
+    let dir = folder_mod(work.path(), LUA_MANIFEST, &sample());
+    let root = lua_root(game.path());
+    std::fs::create_dir_all(&root).unwrap();
+    let orphan = old_folder(&root, A_PACK, ORPHAN_AGE_PLUS);
+    let published = publish(game.path(), &open(&dir)).unwrap().unwrap();
+    assert!(published.is_dir());
+    assert!(!orphan.exists(), "the publication left the old orphan");
+}
+
+/// Older than `assets::ORPHAN_AGE`, so the orphan rule applies to it.
+const ORPHAN_AGE_PLUS: Duration = Duration::from_secs(8 * 24 * 60 * 60);

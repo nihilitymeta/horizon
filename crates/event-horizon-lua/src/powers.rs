@@ -16,7 +16,8 @@
 //!   (`explode`, `explosion_destroy_blocks`, with the power cap in [`guard`]), `game_rules`
 //!   (`set_game_rule`), `inventory` (the player's and the living's item writes), `commands`
 //!   (`EntityRef::run_command`, checked by `command_guard.rs`) and `players` (`award_recipes`,
-//!   `reset_recipes`, `send_map`, checked in [`guard`]). Every other write stays denied.
+//!   `reset_recipes`, `send_map`, checked in [`guard`]). A write outside this table is plain, so it needs no power
+//!   (the first section of `reviewed_writes.txt` lists them), or it is not bound at all, and then it is denied.
 //! - Declarations, `event.feedback`, the `horizon.attachment_*` calls and settings are NOT gated, and stay
 //!   that way.
 

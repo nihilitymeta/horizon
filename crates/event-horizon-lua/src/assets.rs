@@ -18,6 +18,7 @@ use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::fs::OpenOptions;
 use std::io::{Read, Write};
 use std::path::{Component, Path, PathBuf};
+use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
@@ -42,6 +43,13 @@ pub const MAX_FILE: u64 = 8 * 1024 * 1024;
 pub const MAX_TOTAL: u64 = 64 * 1024 * 1024;
 /// Most stale packs of one mod removed by one publication.
 pub const MAX_REMOVALS: usize = 8;
+/// How old an orphaned pack folder must be before a publication may remove it: a newer one may be the
+/// pack of another game sharing this folder, in use.
+pub const ORPHAN_AGE: Duration = Duration::from_secs(7 * 24 * 60 * 60);
+/// Most orphaned pack folders one publication removes.
+pub const MAX_ORPHAN_REMOVALS: usize = 8;
+/// The pack folders this process has published. A pack in use is never an orphan, even an old one.
+static IN_USE: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
 /// Most stale temp folders removed by one publication.
 pub const MAX_TEMP_REMOVALS: usize = 8;
 /// How old a temp folder must be before a publication may remove it: a younger one may be another
@@ -294,8 +302,118 @@ pub fn publish(game_dir: &Path, package: &Package) -> Result<Option<PathBuf>, As
 }
 
 /// `publish`, with a test's fault: `fail_at` makes the write of the file with that index fail, after
-/// the files before it were written, so the test sees a publication fail in the middle.
+/// the files before it were written, so the test sees a publication fail in the middle. A publication
+/// that succeeds also removes the orphaned packs under its cache (`prune_orphans`).
 pub(crate) fn publish_with(
+    game_dir: &Path,
+    package: &Package,
+    fail_at: Option<usize>,
+) -> Result<Option<PathBuf>, AssetError> {
+    let published = publish_in(game_dir, package, fail_at)?;
+    if let Some(target) = &published
+        && let Some(root) = target.parent()
+    {
+        prune_orphans(root, target);
+    }
+    Ok(published)
+}
+
+/// Records `target` as in use by this process and removes the orphaned packs under `root`: those of
+/// mods that were uninstalled or disabled, which nothing else would remove.
+fn prune_orphans(root: &Path, target: &Path) {
+    let keep = {
+        let mut in_use = IN_USE
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some(name) = target.file_name().and_then(|name| name.to_str()) {
+            in_use.insert(name.to_owned());
+        }
+        in_use.clone()
+    };
+    prune_in(root, &keep, SystemTime::now(), ORPHAN_AGE);
+}
+
+/// Removes the orphaned pack folders under `root`, at most `MAX_ORPHAN_REMOVALS`. One goes only when it
+/// is a real folder (a symlink is neither followed nor removed), its name is a pack's (`is_pack_name`),
+/// it is not in `keep`, and its last change is more than `max_age` before `now`. Every other entry is
+/// left alone. A folder that cannot be removed is logged once, and the rest still go. Returns the count.
+pub(crate) fn prune_in(
+    root: &Path,
+    keep: &BTreeSet<String>,
+    now: SystemTime,
+    max_age: Duration,
+) -> usize {
+    let Ok(entries) = std::fs::read_dir(root) else {
+        return 0;
+    };
+    let mut removed = 0;
+    let mut failed: Option<String> = None;
+    for entry in entries.flatten() {
+        if removed >= MAX_ORPHAN_REMOVALS {
+            break;
+        }
+        let Some(name) = entry.file_name().to_str().map(str::to_owned) else {
+            continue;
+        };
+        if !is_pack_name(&name) || keep.contains(&name) {
+            continue;
+        }
+        let path = entry.path();
+        // The entry itself: a symlink is not a real folder, so it is neither followed nor removed.
+        let Ok(meta) = std::fs::symlink_metadata(&path) else {
+            continue;
+        };
+        if !meta.is_dir() {
+            continue;
+        }
+        let old = meta
+            .modified()
+            .ok()
+            .and_then(|at| now.duration_since(at).ok())
+            .is_some_and(|age| age > max_age);
+        if !old {
+            continue;
+        }
+        match std::fs::remove_dir_all(&path) {
+            Ok(()) => removed += 1,
+            Err(error) => {
+                failed.get_or_insert(format!("{name}: {error}"));
+            }
+        }
+    }
+    if let Some(first) = failed {
+        crate::host::warn_once(
+            "host",
+            &format!("an orphaned Lua pack could not be removed: {first}"),
+        );
+    }
+    removed
+}
+
+/// Whether `name` is a pack folder in exactly the format `plan` writes: `lua_<id>-<hash>`, with `<id>` a
+/// valid mod id, the whole pack id at most `MAX_PACK_ID` bytes, and the hash `HASH_LEN` lowercase hex.
+fn is_pack_name(name: &str) -> bool {
+    let Some(split) = name.len().checked_sub(HASH_LEN + 1) else {
+        return false;
+    };
+    let Some((pack, tail)) = name.split_at_checked(split) else {
+        return false;
+    };
+    let Some(hash) = tail.strip_prefix('-') else {
+        return false;
+    };
+    let Some(id) = pack.strip_prefix("lua_") else {
+        return false;
+    };
+    pack.len() <= MAX_PACK_ID
+        && crate::manifest::valid_id(id)
+        && hash
+            .bytes()
+            .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+}
+
+/// The body of `publish_with`: writes the pack (or finds it) and returns its folder.
+fn publish_in(
     game_dir: &Path,
     package: &Package,
     fail_at: Option<usize>,

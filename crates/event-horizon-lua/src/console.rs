@@ -25,6 +25,7 @@ use mlua::{Error as LuaError, Function, Lua, MultiValue, Value};
 use mod_api::ServerHost;
 
 use crate::budget;
+use crate::host::{MAX_LOG_LINE, escape_capped};
 use crate::profile;
 use crate::state::new_state;
 
@@ -153,7 +154,7 @@ impl ConsoleVm {
             },
             Ok(Err(error)) => RunResult {
                 lines,
-                error: Some(error),
+                error: Some(escape_capped(&error, MAX_LOG_LINE)),
                 value: None,
             },
             Err(panic) => RunResult {
