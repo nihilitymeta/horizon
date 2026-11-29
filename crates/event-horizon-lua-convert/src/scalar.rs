@@ -16,6 +16,10 @@ const MAX_DURATION_SECS: f64 = 1e9;
 /// Lua numbers at or above this magnitude are out of range for every integer type here.
 const INTEGER_LIMIT: f64 = 1e30;
 
+/// The longest string a mod may pass as a Rust `String`, in bytes. A longer one is refused
+/// before it is copied, so a mod cannot copy a huge text into the host's saved data.
+pub const MAX_STRING_BYTES: usize = 65536;
+
 /// A Lua value that does not convert to the Rust type asked for.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ConvertError(String);
@@ -197,9 +201,19 @@ impl ToLuaValue for f32 {
 impl FromLuaValue for String {
     fn from_lua_value(value: &Value) -> Result<Self, ConvertError> {
         match value {
-            Value::String(s) => std::str::from_utf8(&s.as_bytes())
-                .map(str::to_owned)
-                .map_err(|_| ConvertError::new("expected UTF-8 string, got invalid bytes")),
+            Value::String(s) => {
+                let bytes = s.as_bytes();
+                // The length is checked before any copy: a longer string is refused, not cut.
+                if bytes.len() > MAX_STRING_BYTES {
+                    return Err(ConvertError::new(format!(
+                        "expected string of at most {MAX_STRING_BYTES} bytes, got {} bytes",
+                        bytes.len()
+                    )));
+                }
+                std::str::from_utf8(&bytes)
+                    .map(str::to_owned)
+                    .map_err(|_| ConvertError::new("expected UTF-8 string, got invalid bytes"))
+            }
             other => Err(ConvertError::expected("string", other)),
         }
     }
@@ -491,6 +505,36 @@ mod tests {
         let lua = Lua::new();
         assert!(String::from_lua_value(&text(&lua, &[0xff])).is_err());
         assert!(String::from_lua_value(&num(1.0)).is_err());
+    }
+
+    #[test]
+    fn string_at_the_cap_converts_and_the_empty_string_too() {
+        let lua = Lua::new();
+        let at_cap = vec![b'a'; MAX_STRING_BYTES];
+        let converted = String::from_lua_value(&text(&lua, &at_cap)).expect("at the cap");
+        assert_eq!(converted.len(), MAX_STRING_BYTES);
+        assert_eq!(String::from_lua_value(&text(&lua, b"")), Ok(String::new()));
+    }
+
+    #[test]
+    fn string_one_byte_over_the_cap_is_refused_with_its_size() {
+        let lua = Lua::new();
+        let over = vec![b'a'; MAX_STRING_BYTES + 1];
+        let err = String::from_lua_value(&text(&lua, &over)).expect_err("over the cap");
+        assert_eq!(
+            err.to_string(),
+            format!(
+                "expected string of at most {MAX_STRING_BYTES} bytes, got {} bytes",
+                MAX_STRING_BYTES + 1
+            )
+        );
+    }
+
+    #[test]
+    fn a_megabyte_string_is_refused_before_it_is_copied() {
+        let lua = Lua::new();
+        let huge = vec![b'x'; 1 << 20];
+        assert!(String::from_lua_value(&text(&lua, &huge)).is_err());
     }
 
     #[test]
