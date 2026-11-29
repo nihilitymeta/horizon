@@ -239,26 +239,49 @@ pub fn scan(game_dir: &Path, dev_paths: &[PathBuf]) -> Scan {
 /// `scan`, for the game's role: on a dedicated server (`dedicated`) a client-only mod is skipped,
 /// as `Scan::skipped`, and counts as disabled for the mods that depend on it.
 pub fn scan_on(game_dir: &Path, dev_paths: &[PathBuf], dedicated: bool) -> Scan {
+    let executable_natives = std::env::current_exe()
+        .ok()
+        .map(|exe| exe.with_file_name(horizon_mod_package::mod_list::NATIVE_DIR));
+    scan_with_natives(
+        game_dir,
+        dev_paths,
+        dedicated,
+        executable_natives.as_deref(),
+    )
+}
+
+/// `scan_on` with the folder of the native packages beside the executable given (`None`: none).
+/// Its installed mods are the ones the id check reads.
+pub(crate) fn scan_with_natives(
+    game_dir: &Path,
+    dev_paths: &[PathBuf],
+    dedicated: bool,
+    executable_natives: Option<&Path>,
+) -> Scan {
     scan_among(
         game_dir,
         dev_paths,
         dedicated,
-        &installed_other_ids(game_dir),
+        &installed_other_ids(game_dir, executable_natives),
     )
 }
 
-/// The ids of the installed code mods (native and wasm, compiled in or in `horizon-native-mods`)
-/// and of the installed content mods (`horizon-mods`), whether enabled or not. A package that does
-/// not read is not installed for this purpose: it could not load either.
-fn installed_other_ids(game_dir: &Path) -> HashSet<String> {
+/// The ids of the installed code mods (native and wasm, compiled in, or packages in the native
+/// folder beside the executable, `executable_natives`, or in `<game_dir>/horizon-native-mods`) and
+/// of the installed content mods (`<game_dir>/horizon-mods`), whether enabled or not. A package
+/// that does not read is not installed for this purpose: it could not load either.
+fn installed_other_ids(game_dir: &Path, executable_natives: Option<&Path>) -> HashSet<String> {
     let mut ids: HashSet<String> = mod_api::__private::installed_code_ids()
         .map(str::to_string)
         .collect();
-    for dir in [
-        horizon_mod_package::mod_list::DIR,
-        horizon_mod_package::mod_list::NATIVE_DIR,
-    ] {
-        for path in horizon_mod_package::find(&game_dir.join(dir)) {
+    let mut folders: Vec<PathBuf> = executable_natives
+        .map(Path::to_path_buf)
+        .into_iter()
+        .collect();
+    folders.push(game_dir.join(horizon_mod_package::mod_list::NATIVE_DIR));
+    folders.push(game_dir.join(horizon_mod_package::mod_list::DIR));
+    for folder in folders {
+        for path in horizon_mod_package::find(&folder) {
             if let Ok(package) = horizon_mod_package::Package::read(&path) {
                 ids.insert(package.manifest.id.clone());
             }

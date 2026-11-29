@@ -981,3 +981,93 @@ fn a_scan_of_many_archives_holds_no_descriptor_for_them() {
     );
     drop(scan);
 }
+
+/// The files of a native package with `id`, as the launcher lays one out beside the executable:
+/// a manifest with its `[native]` pins, a `Cargo.toml` and a `src/` folder.
+fn native_files(id: &str) -> Vec<(String, String)> {
+    let pin = "0".repeat(40);
+    vec![
+        (
+            "horizon-mod.toml".to_string(),
+            format!(
+                "id = '{id}'\nname = 'Native fixture'\nversion = '0.1.0'\napi = '0.2'\nside = 'server'\ncapabilities = ['registries']\n\
+                 [native]\ngame = '26.3'\nhorizon = '{pin}'\nmixins = '{pin}'\n"
+            ),
+        ),
+        (
+            "Cargo.toml".to_string(),
+            "[package]\nname = 'fixture'\nversion = '0.1.0'\n".to_string(),
+        ),
+        ("src/lib.rs".to_string(), "\n".to_string()),
+    ]
+}
+
+/// A content mod folder `<dir>` with `id`, as `horizon-mods` holds one.
+fn content_mod_folder(dir: &Path, id: &str) -> PathBuf {
+    let text = format!(
+        "id = '{id}'\nname = 'Content fixture'\nversion = '0.1.0'\napi = '0.2'\ncapabilities = ['registries']\n"
+    );
+    write_folder(dir, &[("horizon-mod.toml".to_string(), text)])
+}
+
+#[test]
+fn a_lua_mod_with_the_id_of_a_native_package_beside_the_executable_is_refused() {
+    let root = tempfile::tempdir().unwrap();
+    let executable_natives = root.path().join("exe").join("horizon-native-mods");
+    write_folder(
+        &executable_natives.join("native_clash"),
+        &native_files("native_clash"),
+    );
+    folder(root.path(), "clash", "native_clash", "");
+    folder(root.path(), "free", "free_mod", "");
+    let scan = scan_with_natives(root.path(), &[], false, Some(&executable_natives));
+    assert_eq!(loaded_ids(&scan), ["free_mod"], "{:?}", refused_keys(&scan));
+    assert_eq!(
+        fault_of(&scan, "clash"),
+        Some(&Fault::TakenByMod {
+            id: "native_clash".into()
+        })
+    );
+}
+
+#[test]
+fn a_lua_mod_with_the_id_of_a_native_package_in_the_game_folder_is_refused() {
+    let root = tempfile::tempdir().unwrap();
+    write_folder(
+        &root
+            .path()
+            .join(horizon_mod_package::mod_list::NATIVE_DIR)
+            .join("native_clash"),
+        &native_files("native_clash"),
+    );
+    folder(root.path(), "clash", "native_clash", "");
+    let scan = scan_with_natives(root.path(), &[], false, None);
+    assert!(loaded_ids(&scan).is_empty(), "{:?}", loaded_ids(&scan));
+    assert_eq!(
+        fault_of(&scan, "clash"),
+        Some(&Fault::TakenByMod {
+            id: "native_clash".into()
+        })
+    );
+}
+
+#[test]
+fn a_lua_mod_with_the_id_of_a_content_mod_in_the_game_folder_is_refused() {
+    let root = tempfile::tempdir().unwrap();
+    content_mod_folder(
+        &root
+            .path()
+            .join(horizon_mod_package::mod_list::DIR)
+            .join("content_clash"),
+        "content_clash",
+    );
+    folder(root.path(), "clash", "content_clash", "");
+    let scan = scan_with_natives(root.path(), &[], false, None);
+    assert!(loaded_ids(&scan).is_empty(), "{:?}", loaded_ids(&scan));
+    assert_eq!(
+        fault_of(&scan, "clash"),
+        Some(&Fault::TakenByMod {
+            id: "content_clash".into()
+        })
+    );
+}
