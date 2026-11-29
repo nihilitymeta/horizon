@@ -921,13 +921,17 @@ impl Attachments {
                 Entry::Decoded(value) => envelope(value),
             };
             if let Some(value) = value {
+                // A saved tag that is not a compound under this namespace holds no attachment
+                // data (`from_nbt` skips it too), so the live entries replace it.
                 let tag = raw
                     .entry(namespace.clone())
-                    .or_insert_with(|| Tag::Compound(Compound::new()));
-                let Tag::Compound(names) = tag else {
-                    unreachable!("attachment namespace checked before mutation");
-                };
-                names.insert(name.clone(), Tag::Compound(value));
+                    .or_insert(Tag::Compound(Compound::new()));
+                if !matches!(tag, Tag::Compound(_)) {
+                    *tag = Tag::Compound(Compound::new());
+                }
+                if let Tag::Compound(names) = tag {
+                    names.insert(name.clone(), Tag::Compound(value));
+                }
             }
         }
         raw
@@ -1711,6 +1715,30 @@ mod tests {
         assert_eq!(old.read(&SYNCED), Ok(&9));
         assert_eq!(SYNCED.get_existing(&mut map, Holder::Level), Ok(None));
     }
+    #[test]
+    fn a_non_compound_saved_namespace_is_replaced_not_a_panic() {
+        // A listener set a value under `test`, then the saved data holds a non-compound `test`.
+        let mut map = Attachments::default();
+        COUNTER.set(&mut map, Holder::Level, 1).unwrap();
+        map.read_saved_over([("test".into(), Tag::Int(5))].into());
+        let nbt = map.to_nbt();
+        let Some(Tag::Compound(names)) = nbt.get(&"test".into()) else {
+            panic!("the namespace is a compound again: {nbt:?}");
+        };
+        assert!(names.contains_key(&"counter".into()));
+        let mut reloaded = Attachments::from_nbt(nbt);
+        assert_eq!(COUNTER.get(&mut reloaded, Holder::Level), Ok(1));
+
+        // A non-compound namespace in the map's own saved data is refused by the attachment
+        // API and kept as it is, so no write can overwrite it by accident.
+        let mut own = Attachments::from_nbt([("test".into(), Tag::Int(5))].into());
+        assert_eq!(
+            COUNTER.set(&mut own, Holder::Level, 2),
+            Err(AttachmentError::InvalidNamespace)
+        );
+        assert_eq!(own.to_nbt().get(&"test".into()), Some(&Tag::Int(5)));
+    }
+
     #[test]
     fn saved_values_round_trip_and_memory_values_do_not() {
         let mut map = Attachments::default();
