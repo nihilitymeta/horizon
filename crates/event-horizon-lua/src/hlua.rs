@@ -30,6 +30,11 @@ use crate::settings::SettingFault;
 pub const MAX_ARCHIVE: u64 = 64 * 1024 * 1024;
 /// Longest zip comment, in bytes.
 pub const MAX_COMMENT: usize = 1024;
+/// The most bytes of one central-directory record's extra field, and of its file comment. Each is kept
+/// by the zip reader for as long as the archive is pooled.
+pub const MAX_RECORD_FIELD: usize = 1024;
+/// The most characters of an entry name a refusal shows. The name is only quoted, never read.
+pub const MAX_SHOWN_NAME: usize = 256;
 /// Most entries (files and folders) a package may hold.
 pub const MAX_ENTRIES: usize = 4096;
 /// Longest entry name, in bytes.
@@ -125,6 +130,7 @@ pub enum Refusal {
     NotZip,
     TrailingData,
     CommentTooLong,
+    RecordTooLong,
     MultiDisk,
     TooManyEntries,
     BadName { name: String, fault: NameFault },
@@ -185,6 +191,7 @@ impl Refusal {
             Refusal::NotZip => "lua_mod.refused.not_zip",
             Refusal::TrailingData => "lua_mod.refused.trailing_data",
             Refusal::CommentTooLong => "lua_mod.refused.comment_too_long",
+            Refusal::RecordTooLong => "lua_mod.refused.record_too_long",
             Refusal::MultiDisk => "lua_mod.refused.multi_disk",
             Refusal::TooManyEntries => "lua_mod.refused.too_many_entries",
             Refusal::BadName { fault, .. } => fault.key(),
@@ -292,6 +299,9 @@ impl Refusal {
             }
             Refusal::TrailingData => "there are bytes before or after the archive".into(),
             Refusal::CommentTooLong => "the zip comment is over 1 KiB".into(),
+            Refusal::RecordTooLong => {
+                "an extra field or comment of the archive's file list is over 1 KiB".into()
+            }
             Refusal::MultiDisk => "the archive spans several disks".into(),
             Refusal::TooManyEntries => "the archive holds more than 4096 entries".into(),
             Refusal::BadName { name, fault } => format!("{:?}: {}", name, fault.reason()),
@@ -920,6 +930,12 @@ fn read_bytes(source: &Source, entry: &Entry, limit: u64) -> Result<Vec<u8>, Ref
     }
 }
 
+/// An entry name as a refusal shows it: at most `MAX_SHOWN_NAME` characters. The name is never read from
+/// this text, so the cut only bounds the refusal and the log line.
+fn shown_name(name: &str) -> String {
+    name.chars().take(MAX_SHOWN_NAME).collect()
+}
+
 /// The account of one archive entry, from its central-directory record. Nothing is read.
 /// Encrypted entries, other methods, symlinks and special files are refused by name.
 fn archive_entry(raw: &ZipFile<'_, File>, index: usize) -> Result<Entry, Refusal> {
@@ -927,13 +943,13 @@ fn archive_entry(raw: &ZipFile<'_, File>, index: usize) -> Result<Entry, Refusal
         Ok(name) => name.to_string(),
         Err(_) => {
             return Err(Refusal::BadName {
-                name: String::from_utf8_lossy(raw.name_raw()).into_owned(),
+                name: shown_name(&String::from_utf8_lossy(raw.name_raw())),
                 fault: NameFault::Utf8,
             });
         }
     };
     check_name(&name).map_err(|fault| Refusal::BadName {
-        name: name.clone(),
+        name: shown_name(&name),
         fault,
     })?;
     if raw.encrypted() {
@@ -1095,6 +1111,10 @@ fn check_directory(file: &mut File, directory: &Directory) -> Result<(), Refusal
         let name_len = u64::from(le16(&header, 28));
         let extra_len = u64::from(le16(&header, 30));
         let comment_len = u64::from(le16(&header, 32));
+        // The zip reader keeps every record's extra field and comment in memory, so they are capped here.
+        if extra_len > MAX_RECORD_FIELD as u64 || comment_len > MAX_RECORD_FIELD as u64 {
+            return Err(Refusal::RecordTooLong);
+        }
         let next = at + 46 + name_len + extra_len + comment_len;
         if next > directory.end {
             return Err(Refusal::NotZip);

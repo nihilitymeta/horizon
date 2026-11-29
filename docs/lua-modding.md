@@ -59,6 +59,8 @@ Limits a package must respect (`hlua.rs`):
 The reader never extracts part of a package. A package that breaks a limit is
 refused whole, and the other mods still load.
 
+- An archive's central directory keeps each file's extra field and each file's comment: each is at most 1 KiB (`MAX_RECORD_FIELD`), and an archive with a longer one is refused as `lua_mod.refused.comment_too_long`.
+
 ## The manifest
 
 `lua-mod.toml` must name the mod's `id`, `version` and `side`. Every key is known;
@@ -313,6 +315,8 @@ Limits on declarations, per mod (`declare.rs`):
 | `horizon.entity_part` | 16 (one per entity type) |
 | `horizon.menu_part` | 16 (one per menu type) |
 | `horizon.command` | 64 (`horizon.d.luau`, `CommandRecord`: "At most 64 per mod") |
+
+- An id (`horizon.block`, `horizon.item`, `horizon.block_entity_type`, `horizon.world_fluid`, a part's id, a template) is at most 128 bytes (`MAX_ID_CHARS`). A path has no `..` segment and does not start with `/`.
 
 ## Writing handlers
 

@@ -49,6 +49,8 @@ pub const NEVER_ALLOW: &[&str] = &[
     "whitelist",
     "perf",
     "debug",
+    "return",
+    "schedule",
 ];
 
 /// The longest command line a mod may pass, in characters.

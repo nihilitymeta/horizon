@@ -138,3 +138,18 @@ fn the_guard_honours_the_list_of_its_own_mod_only() {
         "{alpha_refusal}"
     );
 }
+
+/// `return run <cmd>` redirects to the command root and `schedule function` runs a function later: both
+/// are refused with the never-list reason even when the owner lists `*`, and `say` still passes.
+#[test]
+fn return_and_schedule_are_never_run_even_with_a_wildcard() {
+    assert_eq!(
+        run("return run reload", Some(&["*"])).unwrap_err(),
+        "horizon: run_command refused: \"return\" cannot be run by a mod"
+    );
+    assert_eq!(
+        run("schedule function a:b 1t", Some(&["*"])).unwrap_err(),
+        "horizon: run_command refused: \"schedule\" cannot be run by a mod"
+    );
+    assert!(run("say hi", Some(&["*"])).is_ok());
+}

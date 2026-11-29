@@ -1661,7 +1661,9 @@ fn same_inode(_opened: &std::fs::File, _now: &std::fs::Metadata) -> bool {
 /// an escape, ...) as its `\u{..}` escape text, so a mod cannot start a line of its own or forge the
 /// game's own prefix. Any other character is itself.
 fn log_piece(c: char) -> String {
-    if c.is_control() {
+    // The bidi embedding, override and isolate controls reorder the text around them, so they escape too.
+    let bidi = matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}');
+    if c.is_control() || bidi {
         format!("\\u{{{:x}}}", u32::from(c))
     } else {
         c.to_string()
@@ -2201,6 +2203,11 @@ pub(crate) mod tests {
     fn escaped_text_in_a_host_message_has_no_control_characters() {
         assert_eq!(format!("{}", Escaped("a\nb\u{1b}")), r"a\u{a}b\u{1b}");
         assert_eq!(escape_capped("a\u{7f}b", 100), r"a\u{7f}b");
+        // The bidi embedding and isolate controls are escaped too, so a mod cannot reorder a log line.
+        assert_eq!(
+            escape_capped("a\u{202e}b\u{2066}c", 100),
+            r"a\u{202e}b\u{2066}c"
+        );
     }
 
     #[test]

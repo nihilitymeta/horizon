@@ -566,6 +566,7 @@ fn every_key() -> Vec<&'static str> {
             | Refusal::NotZip
             | Refusal::TrailingData
             | Refusal::CommentTooLong
+            | Refusal::RecordTooLong
             | Refusal::MultiDisk
             | Refusal::TooManyEntries
             | Refusal::BadName { .. }

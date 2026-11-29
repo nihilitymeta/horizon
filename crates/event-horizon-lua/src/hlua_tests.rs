@@ -9,8 +9,8 @@ use zip::CompressionMethod;
 use zip::write::{SimpleFileOptions, ZipWriter};
 
 use crate::hlua::{
-    MAX_ARCHIVE, MAX_COMMENT, MAX_ENTRIES, MAX_ENTRY, MAX_SCRIPT, MAX_TOTAL, MAX_TOTAL_SOURCE,
-    NameFault, Package, Refusal, check_name, read_counted, same_file,
+    MAX_ARCHIVE, MAX_COMMENT, MAX_ENTRIES, MAX_ENTRY, MAX_RECORD_FIELD, MAX_SCRIPT, MAX_SHOWN_NAME,
+    MAX_TOTAL, MAX_TOTAL_SOURCE, NameFault, Package, Refusal, check_name, read_counted, same_file,
 };
 
 /// Writes `root/rel` with `bytes`, creating its folders.
@@ -659,10 +659,11 @@ fn a_name_that_leaves_the_package_or_is_not_plain_is_refused_by_name() {
         files.push((placeholder.clone(), b"{}".to_vec()));
         let mut bytes = zip(&files, true);
         rename(&mut bytes, &placeholder, &name);
+        // A refusal shows the name at most `MAX_SHOWN_NAME` characters long.
         assert_eq!(
             refused_bytes(&bytes),
             Refusal::BadName {
-                name: name.clone(),
+                name: name.chars().take(MAX_SHOWN_NAME).collect(),
                 fault
             },
             "{name:?}"
@@ -1267,4 +1268,80 @@ fn reading_many_files_of_one_archive_opens_it_at_most_twice() {
     }
     let opened = crate::hlua::READ_OPENS.with(|c| c.get()) - before;
     assert!(opened <= 2, "{opened} opens for 200 reads");
+}
+
+/// Which field of a central-directory record `with_record_bytes` grows.
+#[derive(Clone, Copy)]
+enum Field {
+    Extra,
+    Comment,
+}
+
+/// `bytes` with `count` more bytes in the central record of `name`: an extra field (a custom id whose
+/// length fills it; `count` at least 4) or a file comment. The end record's directory size grows with them.
+fn with_record_bytes(bytes: &[u8], name: &str, count: usize, field: Field) -> Vec<u8> {
+    let at = record_of(bytes, name, true);
+    let name_len = usize::from(le16(bytes, at + 28));
+    let extra_len = usize::from(le16(bytes, at + 30));
+    let comment_len = usize::from(le16(bytes, at + 32));
+    let (insert_at, filler, field_at, value) = match field {
+        Field::Extra => {
+            let mut blob = vec![0x42, 0x42];
+            blob.extend(((count - 4) as u16).to_le_bytes());
+            blob.resize(count, 0);
+            (
+                at + 46 + name_len + extra_len,
+                blob,
+                at + 30,
+                extra_len + count,
+            )
+        }
+        Field::Comment => (
+            at + 46 + name_len + extra_len + comment_len,
+            vec![b'c'; count],
+            at + 32,
+            comment_len + count,
+        ),
+    };
+    let mut out = bytes.to_vec();
+    out.splice(insert_at..insert_at, filler);
+    poke(&mut out, field_at, &(value as u16).to_le_bytes());
+    let end = end_record(&out);
+    let size = le32_of(&out, end + 12) + count as u32;
+    poke(&mut out, end + 12, &size.to_le_bytes());
+    out
+}
+
+fn le32_of(bytes: &[u8], at: usize) -> u32 {
+    u32::from_le_bytes([bytes[at], bytes[at + 1], bytes[at + 2], bytes[at + 3]])
+}
+
+/// A central record's extra field or file comment over 1 KiB is refused, and one at 1 KiB is not: each
+/// is kept by the zip reader for as long as the archive is pooled.
+#[test]
+fn a_central_record_extra_field_or_comment_over_1_kib_is_refused() {
+    let base = zip(&good(), false);
+    for field in [Field::Extra, Field::Comment] {
+        let fits = with_record_bytes(&base, "main.luau", MAX_RECORD_FIELD, field);
+        assert!(open_bytes(&fits).is_ok(), "at the cap");
+        let over = with_record_bytes(&base, "main.luau", MAX_RECORD_FIELD + 1, field);
+        assert_eq!(refused_bytes(&over), Refusal::RecordTooLong);
+    }
+}
+
+/// An entry name that is refused by name is shown in the refusal only up to `MAX_SHOWN_NAME` characters.
+#[test]
+fn a_refused_entry_name_is_capped_in_the_refusal() {
+    let name = format!("{}.luau", "a".repeat(5000));
+    let bytes = zip(&with(good(), &name, b"x"), false);
+    match refused_bytes(&bytes) {
+        Refusal::BadName { name, .. } => {
+            assert!(
+                name.chars().count() <= MAX_SHOWN_NAME,
+                "kept {} characters",
+                name.chars().count()
+            )
+        }
+        other => panic!("got {other:?}"),
+    }
 }

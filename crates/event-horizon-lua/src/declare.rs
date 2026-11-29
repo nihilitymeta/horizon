@@ -16,6 +16,8 @@ use crate::data_maps;
 use crate::setting_api;
 use crate::settings::Settings;
 
+/// The longest id of a block, item, block entity type, fluid, template or part, in bytes (ids are ASCII).
+pub const MAX_ID_CHARS: usize = 128;
 /// The most `horizon.on` calls one mod may make.
 pub const MAX_HANDLERS: usize = 256;
 
@@ -1007,7 +1009,24 @@ fn declare_block_entity_type(
                 for item in list.pairs::<Value, Value>() {
                     match item? {
                         (Value::Integer(at), Value::String(block)) => {
-                            named.push((at, block.to_str()?.to_string()));
+                            // Refuse at the cap before the entry is read or copied, so a long list
+                            // costs at most `MAX_BLOCKS_PER_TYPE` copies of ids no longer than the cap.
+                            if named.len() == MAX_BLOCKS_PER_TYPE {
+                                return Err(at_line(
+                                    lua,
+                                    format!(
+                                        "a block entity type may name at most {MAX_BLOCKS_PER_TYPE} blocks"
+                                    ),
+                                ));
+                            }
+                            let text = block.to_str()?;
+                            check_id_length(&text).map_err(|reason| {
+                                at_line(
+                                    lua,
+                                    format!("horizon.block_entity_type field 'blocks': {reason}"),
+                                )
+                            })?;
+                            named.push((at, text.to_string()));
                         }
                         _ => {
                             return Err(at_line(
@@ -2066,7 +2085,7 @@ fn check_part_handler(kind: PartKind, name: &str) -> Result<(), String> {
 
 /// The id of `horizon.block_part` or `horizon.item_part`: `namespace:path` in any namespace, with a
 /// valid path. A part may attach to a block or item of another mod or a vanilla one, so the namespace
-/// is not checked here.
+/// is not checked beyond being non-empty with no whitespace or control character.
 fn part_id(lua: &Lua, kind: PartKind, value: Value) -> mlua::Result<String> {
     let keyword = kind.keyword();
     let Value::String(text) = value else {
@@ -2075,9 +2094,25 @@ fn part_id(lua: &Lua, kind: PartKind, value: Value) -> mlua::Result<String> {
             format!("horizon.{keyword} needs the {} id as a string", kind.noun()),
         ));
     };
-    let id = text.to_str()?.to_string();
+    let raw = text.to_str()?;
+    if check_id_length(&raw).is_err() {
+        return Err(at_line(
+            lua,
+            format!(
+                "horizon.{keyword}: the {} id is longer than {MAX_ID_CHARS} characters",
+                kind.noun()
+            ),
+        ));
+    }
+    let id = raw.to_string();
     let valid = match id.split_once(':') {
-        Some((namespace, path)) => !namespace.is_empty() && check_path(&id, path).is_ok(),
+        Some((namespace, path)) => {
+            !namespace.is_empty()
+                && !namespace
+                    .chars()
+                    .any(|c| c.is_whitespace() || c.is_control())
+                && check_path(&id, path).is_ok()
+        }
         None => false,
     };
     if !valid {
@@ -2102,6 +2137,7 @@ fn part_id(lua: &Lua, kind: PartKind, value: Value) -> mlua::Result<String> {
 
 /// An id `namespace:path` in `owner`'s own namespace, with a valid path.
 fn check_id(owner: &str, id: &str) -> Result<(), String> {
+    check_id_length(id)?;
     let Some((namespace, path)) = id.split_once(':') else {
         return Err(format!("'{id}' needs a namespaced id such as {owner}:name"));
     };
@@ -2111,8 +2147,19 @@ fn check_id(owner: &str, id: &str) -> Result<(), String> {
     check_path(id, path)
 }
 
+/// The longest id or template, `MAX_ID_CHARS` bytes. The refusal does not echo the id, so a long one is
+/// never copied into an error.
+pub(crate) fn check_id_length(id: &str) -> Result<(), String> {
+    if id.len() > MAX_ID_CHARS {
+        Err(format!("the id is longer than {MAX_ID_CHARS} characters"))
+    } else {
+        Ok(())
+    }
+}
+
 /// A vanilla template `minecraft:<path>`.
 fn check_template(template: &str) -> Result<(), String> {
+    check_id_length(template)?;
     match template.split_once(':') {
         Some(("minecraft", path)) => check_path(template, path),
         _ => Err(format!(
@@ -2121,9 +2168,12 @@ fn check_template(template: &str) -> Result<(), String> {
     }
 }
 
-/// A path of lowercase letters, digits, `_`, `-`, `.` and `/`, not empty.
+/// A path of lowercase letters, digits, `_`, `-`, `.` and `/`, not empty, not starting with `/`, and with
+/// no `..` segment.
 pub(crate) fn check_path(whole: &str, path: &str) -> Result<(), String> {
     let valid = !path.is_empty()
+        && !path.starts_with('/')
+        && !path.split('/').any(|segment| segment == "..")
         && path.chars().all(|c| {
             c.is_ascii_lowercase() || c.is_ascii_digit() || matches!(c, '_' | '-' | '.' | '/')
         });
@@ -3901,5 +3951,73 @@ mod tests {
         let lamp = "horizon.block{id = \"mymod:lamp\", template = \"minecraft:stone\"}\n";
         let err = declare_scripts_in_fresh_state(&[("=a", lamp), ("=b", lamp)]).unwrap_err();
         assert!(err.contains("declared twice"), "got {err}");
+    }
+
+    /// The longest id a declared block, item or part may have is `MAX_ID_CHARS`; a longer one is refused
+    /// by its length, before its path is read.
+    #[test]
+    fn an_id_longer_than_the_cap_is_refused_by_length() {
+        let err = block_error(&format!(
+            "horizon.block{{id = \"mymod:{}\", template = \"minecraft:stone\"}}",
+            "a".repeat(200)
+        ));
+        assert!(
+            err.contains(&format!("longer than {MAX_ID_CHARS} characters")),
+            "got {err}"
+        );
+        let template = block_error(&format!(
+            "horizon.block{{id = \"mymod:lamp\", template = \"minecraft:{}\"}}",
+            "a".repeat(200)
+        ));
+        assert!(template.contains("longer than"), "got {template}");
+    }
+
+    /// A block entity type's list stops at its cap before the next entry is read: entry 33 is not valid
+    /// UTF-8, so reading it would fail with a UTF-8 error instead of the cap's refusal.
+    #[test]
+    fn a_block_entity_type_list_is_refused_at_its_cap_before_the_next_entry_is_read() {
+        let err = block_entity_types_of(&format!(
+            "{PRESS_BLOCK}\
+             local l = {{}}\n\
+             for i = 1, {MAX_BLOCKS_PER_TYPE} do l[i] = \"mymod:press_block\" end\n\
+             l[{}] = string.char(255)\n\
+             horizon.block_entity_type{{id = \"mymod:press\", blocks = l}}",
+            MAX_BLOCKS_PER_TYPE + 1
+        ))
+        .unwrap_err();
+        assert!(
+            err.contains(&format!("at most {MAX_BLOCKS_PER_TYPE} blocks")),
+            "got {err}"
+        );
+    }
+
+    /// A path has no `..` segment and no leading `/`, in a block id or a template.
+    #[test]
+    fn a_path_with_a_parent_segment_or_a_leading_slash_is_refused() {
+        for id in ["mymod:../x", "mymod:/x", "mymod:a/../b"] {
+            let err = block_error(&format!(
+                "horizon.block{{id = \"{id}\", template = \"minecraft:stone\"}}"
+            ));
+            assert!(err.contains("invalid path"), "{id}: got {err}");
+        }
+        let err =
+            block_error("horizon.block{id = \"mymod:lamp\", template = \"minecraft:../stone\"}");
+        assert!(err.contains("invalid path"), "got {err}");
+    }
+
+    /// A part's namespace may not hold a space or a control character.
+    #[test]
+    fn a_part_id_namespace_with_a_space_or_control_character_is_refused() {
+        for id in ["a b:stone", "a\nb:stone", "a\u{7f}b:stone"] {
+            let err = declare_in_fresh_state(&format!(
+                "horizon.block_part(\"{}\", {{on_neighbor_change = function() end}})",
+                id.replace('\n', "\\n").replace('\u{7f}', "\\127")
+            ))
+            .unwrap_err();
+            assert!(
+                err.contains("needs a namespaced block id"),
+                "{id:?}: got {err}"
+            );
+        }
     }
 }

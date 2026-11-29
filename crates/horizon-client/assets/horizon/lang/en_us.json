@@ -1538,6 +1538,7 @@
   "lua_mod.refused.bad_version": "The version is not a semver version.",
   "lua_mod.refused.changed": "The package changed while it was opened.",
   "lua_mod.refused.comment_too_long": "The zip comment is over 1 KiB.",
+  "lua_mod.refused.record_too_long": "An extra field or comment in the archive's file list is over 1 KiB.",
   "lua_mod.refused.dependency_cycle": "This mod is part of a dependency cycle.",
   "lua_mod.refused.dependency_disabled": "It needs %1$s, which is disabled.",
   "lua_mod.refused.dependency_missing": "It needs %1$s %2$s, which is not installed.",

@@ -203,7 +203,7 @@ pub(crate) fn load_mods(
                 .map(|n| n.to_string_lossy().into_owned())
                 .unwrap_or_default();
             RefusedLine {
-                text: format!("{name}: {} ({})", r.fault.reason(), r.fault.key()),
+                text: refusal_line(&name, &format!("{} ({})", r.fault.reason(), r.fault.key())),
                 key: r.fault.key().to_owned(),
                 args: r
                     .fault
@@ -229,10 +229,7 @@ pub(crate) fn load_mods(
         let settings = match settings {
             Ok(settings) => Arc::new(settings),
             Err(reason) => {
-                refused.push(RefusedLine::plain(format!(
-                    "{}: {reason}",
-                    scanned.found.id
-                )));
+                refused.push(RefusedLine::plain(refusal_line(&scanned.found.id, &reason)));
                 continue;
             }
         };
@@ -259,16 +256,14 @@ pub(crate) fn load_mods(
                         }
                         mods.push(m);
                     }
-                    Err(reason) => refused.push(RefusedLine::plain(format!(
-                        "{}: {reason}",
-                        scanned.found.id
-                    ))),
+                    Err(reason) => {
+                        refused.push(RefusedLine::plain(refusal_line(&scanned.found.id, &reason)))
+                    }
                 }
             }
-            Err(reason) => refused.push(RefusedLine::plain(format!(
-                "{}: {reason}",
-                scanned.found.id
-            ))),
+            Err(reason) => {
+                refused.push(RefusedLine::plain(refusal_line(&scanned.found.id, &reason)))
+            }
         }
     }
     (
@@ -280,6 +275,12 @@ pub(crate) fn load_mods(
         packs,
         requested,
     )
+}
+
+/// The log line of one refused mod or folder: its name and its reason, escaped and capped at
+/// `MAX_LOG_LINE` characters like every line a mod shapes (`escape_capped`).
+fn refusal_line(id: &str, reason: &str) -> String {
+    crate::host::escape_capped(&format!("{id}: {reason}"), crate::host::MAX_LOG_LINE)
 }
 
 #[cfg(test)]
@@ -1902,5 +1903,17 @@ mod tests {
         );
         assert_eq!(skipped.len(), 1, "{skipped:?}");
         assert!(packs.is_empty(), "{packs:?}");
+    }
+
+    /// A load refusal's log line keeps at most `MAX_LOG_LINE` characters, whatever the mod's reason says.
+    #[test]
+    fn a_load_refusal_line_is_capped_at_the_log_line_cap() {
+        let line = refusal_line("mymod", &"y".repeat(5000));
+        assert!(line.starts_with("mymod: yyy"), "{line:.20}");
+        assert!(
+            line.chars().count() <= crate::host::MAX_LOG_LINE,
+            "{}",
+            line.chars().count()
+        );
     }
 }
