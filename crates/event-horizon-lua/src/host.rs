@@ -1784,6 +1784,8 @@ pub(crate) fn collect_load_notices<T>(load: impl FnOnce() -> T) -> (T, Vec<(Stri
 /// occurrence only. Each source has its own cap, so one mod's errors cannot silence another's.
 /// Inside a mod's load (`collect_load_notices`) the line is kept for the report instead.
 pub(crate) fn warn_once(source: &str, line: &str) {
+    let line = logged_line(line);
+    let line = line.as_str();
     let kept = LOAD_NOTICES.with(|notices| match notices.borrow_mut().as_mut() {
         Some(notices) => {
             notices.push((source.to_owned(), line.to_owned()));
@@ -1806,8 +1808,16 @@ pub(crate) fn warn_once(source: &str, line: &str) {
 /// [`warn_once`] for a mod's runtime failure or power refusal: the same log line, and the note the
 /// owner's chat line is built from (`display.rs`). Other warnings keep to `warn_once`.
 pub(crate) fn warn_problem(source: &str, line: &str) {
-    crate::display::problem(source, line);
-    warn_once(source, line);
+    let line = logged_line(line);
+    crate::display::problem(source, &line);
+    warn_once(source, &line);
+}
+
+/// A line as it is logged and kept: escaped (`escape_capped`) and cut at `MAX_LOG_LINE` characters,
+/// as `horizon.log` writes its line. A mod's error can be megabytes long; the copy kept for the life
+/// of the process is bounded by this too. Short host notices are unchanged.
+fn logged_line(line: &str) -> String {
+    escape_capped(line, MAX_LOG_LINE)
 }
 
 /// Appends `line` to a mod's buffer, dropping the oldest lines past `MAX_LOG_LINES`.
@@ -2507,6 +2517,36 @@ pub(crate) mod tests {
             .filter(|line| line.starts_with(prefix))
             .cloned()
             .collect()
+    }
+
+    #[test]
+    fn a_handlers_huge_error_is_logged_and_kept_at_the_line_cap() {
+        install_capture();
+        let root = tempfile::tempdir().unwrap();
+        let source = "horizon.on(\"block_receive_game\", function()\n\
+                      error(string.rep(\"x\", 2^22))\n\
+                      end)";
+        let found = mod_folder(root.path(), "mod_huge", source, Side::Both);
+        let host = LuaHost::new(vec![LuaMod::load(&found).unwrap()]);
+        host.fire(HOOK);
+        let lines = captured_with_prefix("mod_huge: ");
+        assert_eq!(lines.len(), 1, "the error is logged once: {lines:?}");
+        assert!(
+            lines[0].chars().count() <= MAX_LOG_LINE,
+            "the logged line is {} characters",
+            lines[0].chars().count()
+        );
+        // The copy kept for the process is the same capped text, so it is bounded too.
+        let kept = WARNED
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .sources
+            .get("mod_huge")
+            .map(|source| source.seen.iter().map(|line| line.chars().count()).max());
+        assert!(
+            kept.flatten().is_some_and(|len| len <= MAX_LOG_LINE),
+            "kept {kept:?}"
+        );
     }
 
     #[test]

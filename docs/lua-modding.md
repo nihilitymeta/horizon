@@ -260,6 +260,8 @@ Each mod runs in its own Luau state (`state.rs`):
   loader (`require`) is removed.
 - The state is limited to 64 MiB of memory (`state.rs`, `MEMORY_LIMIT`). A mod over
   that fails with a Lua memory error; other mods are not affected.
+- A runtime error is cut at 1000 characters in the log and in what is kept for the
+  process (`host.rs`, `MAX_LOG_LINE`), so one huge error message cannot fill them.
 
 Time is budgeted in several places:
 
