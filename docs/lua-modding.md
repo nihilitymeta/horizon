@@ -164,6 +164,7 @@ gated.
 A mod's private data on a player, an entity or a block entity is `horizon.attachment_get`,
 `horizon.attachment_set` and `horizon.attachment_remove` (players included), under the mod's own
 namespace. No raw NBT is needed for it. See the attachment functions in the Lua API.
+Across all holders, one mod may create at most 65536 attachment keys and hold at most 64 MiB of attachment values, per run of the game (a removal gives back its key and bytes; a restart starts the count again); a block entity keeps at most 4096 new keys by the same count.
 
 Raw NBT merges (`merge_nbt`, `merge_data`) need the `nbt` power, never target a player, and refuse the keys
 `UUID`, `id`, `Pos`, `Passengers`, `Inventory`, `EnderItems` and `horizon:attachments` (top level, case-sensitive); a block entity merge also refuses `x`, `y` and `z`.

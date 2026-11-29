@@ -12,14 +12,15 @@ use mod_api::prelude::{
     BlockEntitiesHost, ConfigHost, EntitiesHost, ModStateHost, ModStateServerHost,
 };
 use mod_api::{
-    AttachmentAccess, AttachmentError, AttachmentHost, AttachmentStore, Attachments,
-    BlockEntityRef, ClientHost, Compound, DimensionKey, EntityRef, EntityResidency, Holder, Host,
-    LevelRef, ServerHost, Tag, WorldEpoch,
+    AttachmentAccess, AttachmentError, AttachmentForm, AttachmentHost, AttachmentStore,
+    AttachmentValue, Attachments, BlockEntityRef, ClientHost, Compound, DimensionKey, EntityRef,
+    EntityResidency, Holder, Host, LevelRef, ServerHost, Tag, WorldEpoch,
 };
 
 use crate::attachments::{
-    MAX_BLOCK_ENTITY_NEW_KEYS, MAX_COPY_KEYS, MAX_FLAGGED_VALUE_BYTES, MAX_HOLDER_BYTES, MAX_KEYS,
-    MAX_NAME_BYTES, MAX_SYNC_KEYS, MAX_SYNC_WRITES, MAX_VALUE_BYTES,
+    Flags, MAX_BLOCK_ENTITY_NEW_KEYS, MAX_COPY_KEYS, MAX_FLAGGED_VALUE_BYTES, MAX_HOLDER_BYTES,
+    MAX_KEYS, MAX_NAME_BYTES, MAX_SYNC_KEYS, MAX_SYNC_WRITES, MAX_VALUE_BYTES, entry_at, index_of,
+    remove, set,
 };
 use crate::discover::{Discovered, ENTRY, Side};
 use crate::dispatch::new_event;
@@ -1132,4 +1133,319 @@ fn a_mod_creates_at_most_the_block_entity_key_guard_and_then_only_overwrites() {
             .is_empty(),
         "a refused new key stores nothing"
     );
+}
+
+// ---- sec-12: per-run caps across holders, the option-name bound, the remove order, the block-entity count ----
+
+/// A value of one entry: the smallest a set stores.
+fn one_entry() -> Compound {
+    let mut value = Compound::new();
+    value.insert("v".into(), Tag::Int(1));
+    value
+}
+
+/// A world of the entities `0..count`, each with an empty map, so a test can set one key on many holders.
+fn many_holders(count: u32) -> World {
+    let maps = (0..count)
+        .map(|id| (Holder::Entity(id), Attachments::default()))
+        .collect();
+    World {
+        maps,
+        blocks: Vec::new(),
+    }
+}
+
+/// A store that delegates to `.0`, except that every write of a mod's index (`#index`) is refused, as a
+/// holder that refuses the index write would.
+struct FailIndex<'a>(&'a mut dyn AttachmentStore);
+
+impl AttachmentStore for FailIndex<'_> {
+    fn holds(
+        &mut self,
+        holder: Holder,
+        namespace: &str,
+        name: &str,
+    ) -> Result<bool, AttachmentError> {
+        self.0.holds(holder, namespace, name)
+    }
+    fn decoded(
+        &mut self,
+        holder: Holder,
+        namespace: &str,
+        name: &str,
+    ) -> Result<Option<AttachmentValue>, AttachmentError> {
+        self.0.decoded(holder, namespace, name)
+    }
+    fn saved(
+        &mut self,
+        holder: Holder,
+        namespace: &str,
+        name: &str,
+    ) -> Result<Option<Compound>, AttachmentError> {
+        self.0.saved(holder, namespace, name)
+    }
+    fn store(
+        &mut self,
+        holder: Holder,
+        namespace: &str,
+        name: &str,
+        value: AttachmentValue,
+        form: AttachmentForm,
+    ) -> Result<(), AttachmentError> {
+        if name == "#index" {
+            return Err(AttachmentError::Encode);
+        }
+        self.0.store(holder, namespace, name, value, form)
+    }
+    fn discard(
+        &mut self,
+        holder: Holder,
+        namespace: &str,
+        name: &str,
+        sync: bool,
+    ) -> Result<(), AttachmentError> {
+        if name == "#index" {
+            return Err(AttachmentError::Encode);
+        }
+        self.0.discard(holder, namespace, name, sync)
+    }
+    fn queue_sync(
+        &mut self,
+        holder: Holder,
+        namespace: &str,
+        name: &str,
+    ) -> Result<(), AttachmentError> {
+        self.0.queue_sync(holder, namespace, name)
+    }
+}
+
+#[test]
+fn a_mod_holds_at_most_65536_new_keys_across_holders_and_a_removal_gives_one_back() {
+    const OWNER: &str = "capa";
+    let mut world = many_holders(65_537);
+    let value = one_entry();
+    for id in 0..65_536 {
+        set(
+            &mut world,
+            Holder::Entity(id),
+            OWNER,
+            "k",
+            &value,
+            1,
+            Flags::default(),
+        )
+        .unwrap_or_else(|why| panic!("key on holder {id}: {why}"));
+    }
+    let why = set(
+        &mut world,
+        Holder::Entity(65_536),
+        OWNER,
+        "k",
+        &value,
+        1,
+        Flags::default(),
+    )
+    .unwrap_err();
+    assert!(
+        why.contains("at most 65536 attachment keys in one run of the game"),
+        "{why}"
+    );
+    assert!(world.maps[&Holder::Entity(65_536)].to_nbt().is_empty());
+    assert_eq!(remove(&mut world, Holder::Entity(0), OWNER, "k"), Ok(true));
+    set(
+        &mut world,
+        Holder::Entity(65_536),
+        OWNER,
+        "k",
+        &value,
+        1,
+        Flags::default(),
+    )
+    .unwrap();
+}
+
+#[test]
+fn a_mod_holds_at_most_64_mib_of_values_across_holders() {
+    const OWNER: &str = "capb";
+    let mut world = many_holders(1_025);
+    let value = one_entry();
+    for id in 0..1_024 {
+        set(
+            &mut world,
+            Holder::Entity(id),
+            OWNER,
+            "k",
+            &value,
+            65_536,
+            Flags::default(),
+        )
+        .unwrap_or_else(|why| panic!("value on holder {id}: {why}"));
+    }
+    let why = set(
+        &mut world,
+        Holder::Entity(1_024),
+        OWNER,
+        "k",
+        &value,
+        65_536,
+        Flags::default(),
+    )
+    .unwrap_err();
+    assert!(
+        why.contains("at most 67108864 bytes of attachment data in one run of the game"),
+        "{why}"
+    );
+    assert!(world.maps[&Holder::Entity(1_024)].to_nbt().is_empty());
+}
+
+#[test]
+fn an_overwrite_changes_only_the_bytes_and_a_removal_gives_its_bytes_back() {
+    const OWNER: &str = "capd";
+    let mut world = many_holders(1_026);
+    let value = one_entry();
+    for id in 0..1_024 {
+        set(
+            &mut world,
+            Holder::Entity(id),
+            OWNER,
+            "k",
+            &value,
+            65_536,
+            Flags::default(),
+        )
+        .unwrap();
+    }
+    // The overwrite of holder 0's 65536 bytes by 1 byte leaves the mod 65535 bytes under the cap.
+    set(
+        &mut world,
+        Holder::Entity(0),
+        OWNER,
+        "k",
+        &value,
+        1,
+        Flags::default(),
+    )
+    .unwrap();
+    // Exactly 65535 more bytes fit; one byte more does not.
+    set(
+        &mut world,
+        Holder::Entity(1_024),
+        OWNER,
+        "k",
+        &value,
+        65_535,
+        Flags::default(),
+    )
+    .unwrap();
+    let why = set(
+        &mut world,
+        Holder::Entity(1_025),
+        OWNER,
+        "k",
+        &value,
+        1,
+        Flags::default(),
+    )
+    .unwrap_err();
+    assert!(why.contains("at most 67108864 bytes"), "{why}");
+    // A removal gives back the bytes of the key it drops.
+    assert_eq!(
+        remove(&mut world, Holder::Entity(1_024), OWNER, "k"),
+        Ok(true)
+    );
+    set(
+        &mut world,
+        Holder::Entity(1_025),
+        OWNER,
+        "k",
+        &value,
+        1,
+        Flags::default(),
+    )
+    .unwrap();
+}
+
+#[test]
+fn an_option_name_over_64_bytes_is_refused_without_being_copied_into_the_refusal() {
+    let mut world = World::new();
+    let body = format!(
+        "{TRY}try(\"opt\", function() horizon.attachment_set(event.entity, \"op:k\", {{ v = 1 }}, {{ [string.rep(\"x\", 100000)] = true }}) end)"
+    );
+    let lines = run(&mut world, "op", &body);
+    let line = refused(&lines, "opt");
+    assert!(line.contains("more than 64"), "{line}");
+    assert!(!line.contains(&"x".repeat(65)), "{line}");
+    assert!(world.maps[&Holder::Entity(1)].to_nbt().is_empty());
+}
+
+#[test]
+fn a_removal_whose_index_write_fails_leaves_the_value_and_the_index_agreeing() {
+    const OWNER: &str = "capf";
+    let mut world = World::new();
+    let holder = Holder::Entity(1);
+    set(
+        &mut world,
+        holder,
+        OWNER,
+        "k",
+        &one_entry(),
+        1,
+        Flags::default(),
+    )
+    .unwrap();
+    let why = remove(&mut FailIndex(&mut world), holder, OWNER, "k").unwrap_err();
+    assert!(why.contains("the attachment store refused it"), "{why}");
+    // Nothing changed: the value is still held and the index still names it.
+    assert!(world.holds(holder, OWNER, "k").unwrap());
+    assert!(entry_at(&index_of(&mut world, holder, OWNER).unwrap(), "k").is_some());
+    // With the index writes working again, the removal drops both.
+    assert_eq!(remove(&mut world, holder, OWNER, "k"), Ok(true));
+    assert!(!world.holds(holder, OWNER, "k").unwrap());
+    assert!(index_of(&mut world, holder, OWNER).unwrap().is_empty());
+}
+
+#[test]
+fn removing_a_block_entity_key_gives_its_count_back() {
+    let mut world = World::new();
+    let first = run_block(
+        &mut world,
+        "bd",
+        "for i = 1, 8 do horizon.attachment_set(event.block, \"bd:a\" .. i, { v = i }) end",
+    );
+    assert!(first.is_empty(), "{first:?}");
+    let second = run_block_on(
+        TurnHost::Server(&mut world),
+        "bd",
+        "for i = 1, 8 do horizon.attachment_set(event.block, \"bd:b\" .. i, { v = i }) end",
+        block_handle(OTHER_BLOCK, 0),
+    );
+    assert!(second.is_empty(), "{second:?}");
+    // Sixteen block-entity keys were created: the guard is full.
+    let full = run_block(
+        &mut world,
+        "bd",
+        &format!(
+            "{TRY}try(\"full\", function() horizon.attachment_set(event.block, \"bd:a9\", {{ v = 1 }}) end)"
+        ),
+    );
+    assert!(
+        refused(&full, "full").contains(&format!(
+            "at most {MAX_BLOCK_ENTITY_NEW_KEYS} block-entity attachment keys in one run of the game"
+        )),
+        "{full:?}"
+    );
+    let removed = run_block(
+        &mut world,
+        "bd",
+        "horizon.log(\"R gone \" .. tostring(horizon.attachment_remove(event.block, \"bd:a1\")))",
+    );
+    assert!(removed.contains(&"gone true".to_owned()), "{removed:?}");
+    let again = run_block(
+        &mut world,
+        "bd",
+        &format!(
+            "{TRY}try(\"again\", function() horizon.attachment_set(event.block, \"bd:a9\", {{ v = 1 }}) end)"
+        ),
+    );
+    assert_eq!(refused(&again, "again"), "again true nil");
 }

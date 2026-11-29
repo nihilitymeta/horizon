@@ -7,9 +7,11 @@
 //! copy_on_death: both are refused by name, since a block entity needs chunk-level sync and does not
 //! respawn. Its handle must be the current one of the server's level (a removed, replaced or unloaded
 //! block entity raises, as the Part state of a block entity does). A client turn cannot read it: the
-//! server does not send block entity attachments to clients. A process-wide guard counts the
-//! block-entity keys each mod creates ([`MAX_BLOCK_ENTITY_NEW_KEYS`]); it is a runaway guard, not an
-//! accounting, and resets when the process starts.
+//! server does not send block entity attachments to clients. Process-wide guards count what each mod
+//! holds in one run of the game: its keys ([`MAX_NEW_KEYS`]), their bytes ([`MAX_NEW_BYTES`]) and its
+//! block-entity keys ([`MAX_BLOCK_ENTITY_NEW_KEYS`]). A removal gives a key and its bytes back. They are
+//! runaway guards, not an accounting: they start at zero when the process starts, so a saved value
+//! loaded after a restart is not counted, and a holder that goes away without a removal is not seen.
 //!
 //! C2 adds two policies, both off by default, given as `horizon.attachment_set(h, name, value, opts)`
 //! with `opts = { sync = bool, copy_on_death = bool }`: `sync` sends the value to the clients that see
@@ -66,14 +68,23 @@ pub const MAX_FLAGGED_VALUE_BYTES: usize = 4 * 1024;
 pub const MAX_SYNC_KEYS: usize = 4;
 /// The copied-on-death keys one mod may keep on one holder.
 pub const MAX_COPY_KEYS: usize = 4;
-/// The block-entity keys one mod may create by new-key sets in one process lifetime. A runaway guard,
-/// not an accounting: an overwrite never counts, a removal does not give a key back, and the count
-/// starts at zero each time the process starts.
+/// The block-entity keys one mod may hold, created by new-key sets in one run of the game. A runaway
+/// guard: an overwrite never counts, a removal gives a key back, and the count starts at zero each time
+/// the process starts.
 #[cfg(not(test))]
 pub const MAX_BLOCK_ENTITY_NEW_KEYS: usize = 4096;
 /// The same guard with a small limit, so the test that reaches it stays fast.
 #[cfg(test)]
 pub const MAX_BLOCK_ENTITY_NEW_KEYS: usize = 16;
+/// The attachment keys one mod may hold on all its holders (entity, player and block entity alike)
+/// that it created by new-key sets in one run of the game. A removal gives a key back. A runaway
+/// guard: the count starts at zero when the process starts.
+pub const MAX_NEW_KEYS: usize = 65_536;
+/// The encoded bytes of the values one mod holds on all its holders, counted per run of the game as
+/// [`MAX_NEW_KEYS`] is: an overwrite changes the count by the size difference, a removal gives it back.
+pub const MAX_NEW_BYTES: usize = 64 * 1024 * 1024;
+/// The longest option name a set accepts, in bytes; a longer one is refused without being copied.
+const MAX_OPTION_NAME_BYTES: usize = 64;
 /// The synced writes one mod may make, or try, in one turn. The host has no server tick counter, so the
 /// cap is per turn (see `hostcall::Void`): a mod that runs many turns in a tick is limited per turn only.
 pub const MAX_SYNC_WRITES: u32 = 16;
@@ -241,10 +252,18 @@ fn flags_of(value: &Value) -> Result<Flags, String> {
     for pair in table.clone().pairs::<Value, Value>() {
         let (key, value) = pair.map_err(|err| format!("the options are refused: {err}"))?;
         let name = match &key {
-            Value::String(name) => name
-                .to_str()
-                .map_err(|err| format!("the options are refused: {err}"))?
-                .to_owned(),
+            Value::String(name) => {
+                let text = name
+                    .to_str()
+                    .map_err(|err| format!("the options are refused: {err}"))?;
+                if text.len() > MAX_OPTION_NAME_BYTES {
+                    return Err(format!(
+                        "an option name is {} bytes, more than {MAX_OPTION_NAME_BYTES}",
+                        text.len()
+                    ));
+                }
+                text.to_owned()
+            }
             other => {
                 return Err(format!(
                     "the options key must be a name, not {}",
@@ -477,7 +496,7 @@ fn keep(
 }
 
 /// The mod's index on `holder`: each key it holds, with the key's encoded size and policies.
-fn index_of(
+pub(crate) fn index_of(
     store: &mut dyn AttachmentStore,
     holder: Holder,
     owner: &str,
@@ -548,7 +567,7 @@ fn entry_of(tag: &Tag) -> (usize, Flags) {
 }
 
 /// The index entry of `key`, when the mod holds it on the holder.
-fn entry_at(index: &Compound, key: &str) -> Option<(usize, Flags)> {
+pub(crate) fn entry_at(index: &Compound, key: &str) -> Option<(usize, Flags)> {
     index
         .iter()
         .find(|(stored, _)| is_key(&stored.0, key))
@@ -572,7 +591,7 @@ fn total_of(index: &Compound) -> usize {
 /// Nothing is written when a limit refuses. A value written before an index write that fails is put
 /// back as it was, so the index and the stored values keep agreeing. Turning sync off queues the
 /// clients' removal of the value, in the store.
-fn set(
+pub(crate) fn set(
     store: &mut dyn AttachmentStore,
     holder: Holder,
     owner: &str,
@@ -590,8 +609,14 @@ fn set(
         ));
     }
     let block_entity = matches!(holder, Holder::BlockEntity(_));
-    if block_entity && before.is_none() && new_block_entity_keys(owner) >= MAX_BLOCK_ENTITY_NEW_KEYS
-    {
+    let new_key = before.is_none();
+    let counts = run_count(owner);
+    if new_key && counts.keys >= MAX_NEW_KEYS {
+        return Err(format!(
+            "a mod may create at most {MAX_NEW_KEYS} attachment keys in one run of the game, and it has created them"
+        ));
+    }
+    if block_entity && new_key && counts.block_keys >= MAX_BLOCK_ENTITY_NEW_KEYS {
         return Err(format!(
             "a mod may create at most {MAX_BLOCK_ENTITY_NEW_KEYS} block-entity attachment keys in one run of the game, and it has created them"
         ));
@@ -615,6 +640,12 @@ fn set(
             "the holder's values would be {total} bytes, more than {MAX_HOLDER_BYTES}"
         ));
     }
+    let bytes = counts.bytes.saturating_sub(before_len) + len;
+    if bytes > MAX_NEW_BYTES {
+        return Err(format!(
+            "a mod may hold at most {MAX_NEW_BYTES} bytes of attachment data in one run of the game, and this write would make it {bytes}"
+        ));
+    }
     let previous = read(store, holder, owner, key)?;
     keep(store, holder, owner, key, value, flags)?;
     index.retain(|stored, _| !is_key(&stored.0, key));
@@ -630,35 +661,49 @@ fn set(
         };
         return Err(why);
     }
-    if block_entity && before.is_none() {
-        count_block_entity_key(owner);
-    }
+    count_change(
+        owner,
+        isize::from(new_key),
+        len as isize - before_len as isize,
+        isize::from(block_entity && new_key),
+    );
     Ok(())
 }
 
-/// The block-entity keys each mod has created by new-key sets in this process, by mod id. A runaway
-/// guard only: nothing is saved, so it starts at zero when the process starts.
-static BLOCK_ENTITY_NEW_KEYS: Mutex<BTreeMap<String, usize>> = Mutex::new(BTreeMap::new());
-
-/// How many block-entity keys `owner` has created in this process.
-fn new_block_entity_keys(owner: &str) -> usize {
-    let counts = BLOCK_ENTITY_NEW_KEYS
-        .lock()
-        .unwrap_or_else(|poisoned| poisoned.into_inner());
-    counts.get(owner).copied().unwrap_or(0)
+/// What one mod holds in this process, on all its holders: its keys, their encoded bytes and its
+/// block-entity keys. Nothing is saved, so each count starts at zero when the process starts.
+#[derive(Clone, Copy, Default)]
+struct RunCount {
+    keys: usize,
+    bytes: usize,
+    block_keys: usize,
 }
 
-/// Counts one block-entity key `owner` has created.
-fn count_block_entity_key(owner: &str) {
-    let mut counts = BLOCK_ENTITY_NEW_KEYS
+/// The run counts of each mod, by mod id.
+static RUN_COUNTS: Mutex<BTreeMap<String, RunCount>> = Mutex::new(BTreeMap::new());
+
+/// The run counts of `owner`.
+fn run_count(owner: &str) -> RunCount {
+    let counts = RUN_COUNTS
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
-    *counts.entry(owner.to_owned()).or_insert(0) += 1;
+    counts.get(owner).copied().unwrap_or_default()
+}
+
+/// Adds signed changes to `owner`'s run counts; a count never goes below zero.
+fn count_change(owner: &str, keys: isize, bytes: isize, block_keys: isize) {
+    let mut counts = RUN_COUNTS
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let count = counts.entry(owner.to_owned()).or_default();
+    count.keys = count.keys.saturating_add_signed(keys);
+    count.bytes = count.bytes.saturating_add_signed(bytes);
+    count.block_keys = count.block_keys.saturating_add_signed(block_keys);
 }
 
 /// Removes `key` from `holder`: true when a value was there, false when not. The index drops the key.
 /// A synced key's removal is queued in the store, so the clients drop their copy.
-fn remove(
+pub(crate) fn remove(
     store: &mut dyn AttachmentStore,
     holder: Holder,
     owner: &str,
@@ -668,12 +713,24 @@ fn remove(
         return Ok(false);
     }
     let mut index = index_of(store, holder, owner)?;
-    let flags = entry_at(&index, key).map_or(Flags::default(), |(_, flags)| flags);
-    store
-        .discard(holder, owner, key, flags.sync)
-        .map_err(store_error)?;
+    let before = entry_at(&index, key);
+    let flags = before.map_or(Flags::default(), |(_, flags)| flags);
+    let earlier = index.clone();
     index.retain(|stored, _| !is_key(&stored.0, key));
+    // The index goes first: a holder that refuses it leaves the value and the index as they were.
     write_index(store, holder, owner, &index)?;
+    if let Err(why) = store
+        .discard(holder, owner, key, flags.sync)
+        .map_err(store_error)
+    {
+        // The value is still there, so the index names it again.
+        let _ = write_index(store, holder, owner, &earlier);
+        return Err(why);
+    }
+    if let Some((len, _)) = before {
+        let block_entity = matches!(holder, Holder::BlockEntity(_));
+        count_change(owner, -1, -(len as isize), -isize::from(block_entity));
+    }
     Ok(true)
 }
 
