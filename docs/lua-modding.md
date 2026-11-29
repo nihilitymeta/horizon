@@ -264,6 +264,10 @@ Each mod runs in its own Luau state (`state.rs`):
   that fails with a Lua memory error; other mods are not affected.
 - A runtime error is cut at 1000 characters in the log and in what is kept for the
   process (`host.rs`, `MAX_LOG_LINE`), so one huge error message cannot fill them.
+- NBT arrays (`byte_array`, `int_array`, `long_array`) hold at most 65536 elements in total
+  per conversion (`event-horizon-lua-convert`, `nbt.rs`, `MAX_ARRAY`): a table referenced from
+  several keys costs its elements at each reference. A nonzero number too small for a float
+  (it would round to 0) is refused; an exact 0 is fine.
 
 Time is budgeted in several places:
 
