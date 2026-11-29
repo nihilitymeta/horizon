@@ -42,6 +42,7 @@ use event_horizon_lua_convert::scalar::{FromLuaValue, ToLuaValue};
 use mlua::{AnyUserData, Error, Lua, MultiValue, Table, UserData, Value};
 use std::collections::BTreeMap;
 use std::sync::Mutex;
+use std::time::{Duration, Instant};
 
 use mod_api::{
     AttachmentError, AttachmentForm, AttachmentPolicy, AttachmentStore, AttachmentValue,
@@ -88,6 +89,12 @@ const MAX_OPTION_NAME_BYTES: usize = 64;
 /// The synced writes one mod may make, or try, in one turn. The host has no server tick counter, so the
 /// cap is per turn (see `hostcall::Void`): a mod that runs many turns in a tick is limited per turn only.
 pub const MAX_SYNC_WRITES: u32 = 16;
+/// The bytes of synced attachment data one mod may queue in one second, across all its turns, entities
+/// and ticks. A synced write charges its value's length; turning sync off or removing a synced key
+/// charges [`SYNC_REMOVAL_BYTES`] for the client message it queues.
+pub const MAX_SYNC_BYTES_PER_SECOND: usize = 512 * 1024;
+/// What a queued removal of a synced key costs the mod's per-second sync budget, in bytes.
+pub const SYNC_REMOVAL_BYTES: usize = 64;
 /// The store key of the mod's own index: the keys it holds on a holder and their sizes. Outside the
 /// game's id charset, so no name a Lua mod gives reaches it.
 const INDEX: &str = "#index";
@@ -600,6 +607,21 @@ pub(crate) fn set(
     len: usize,
     flags: Flags,
 ) -> Result<(), String> {
+    set_at(store, holder, owner, key, value, len, flags, Instant::now())
+}
+
+/// [`set`] with the clock given: `now` starts or continues the mod's one-second sync window.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn set_at(
+    store: &mut dyn AttachmentStore,
+    holder: Holder,
+    owner: &str,
+    key: &str,
+    value: &Compound,
+    len: usize,
+    flags: Flags,
+    now: Instant,
+) -> Result<(), String> {
     let mut index = index_of(store, holder, owner)?;
     let before = entry_at(&index, key);
     let (before_len, before_flags) = before.unwrap_or((0, Flags::default()));
@@ -646,6 +668,17 @@ pub(crate) fn set(
             "a mod may hold at most {MAX_NEW_BYTES} bytes of attachment data in one run of the game, and this write would make it {bytes}"
         ));
     }
+    // A synced write queues its value, and turning sync off queues the clients' removal.
+    let queued = if flags.sync {
+        len
+    } else if before_flags.sync {
+        SYNC_REMOVAL_BYTES
+    } else {
+        0
+    };
+    if queued > 0 {
+        check_sync_budget(owner, queued, now)?;
+    }
     let previous = read(store, holder, owner, key)?;
     keep(store, holder, owner, key, value, flags)?;
     index.retain(|stored, _| !is_key(&stored.0, key));
@@ -667,23 +700,67 @@ pub(crate) fn set(
         len as isize - before_len as isize,
         isize::from(block_entity && new_key),
     );
+    if queued > 0 {
+        charge_sync(owner, queued, now);
+    }
     Ok(())
 }
 
 /// What one mod holds in this process, on all its holders: its keys, their encoded bytes and its
 /// block-entity keys. Nothing is saved, so each count starts at zero when the process starts.
 #[derive(Clone, Copy, Default)]
-struct RunCount {
+pub(crate) struct RunCount {
     keys: usize,
-    bytes: usize,
+    pub(crate) bytes: usize,
     block_keys: usize,
 }
 
 /// The run counts of each mod, by mod id.
 static RUN_COUNTS: Mutex<BTreeMap<String, RunCount>> = Mutex::new(BTreeMap::new());
 
+/// The synced bytes each mod has queued in its current one-second window, by mod id: the window's
+/// start and its bytes. A window older than one second counts as empty.
+static SYNC_WINDOWS: Mutex<BTreeMap<String, (Instant, usize)>> = Mutex::new(BTreeMap::new());
+
+/// The length of a sync window.
+const SYNC_WINDOW: Duration = Duration::from_secs(1);
+
+/// Refuses `bytes` more synced data for `owner` when its window in `now` cannot take them.
+fn check_sync_budget(owner: &str, bytes: usize, now: Instant) -> Result<(), String> {
+    if sync_used(owner, now).saturating_add(bytes) > MAX_SYNC_BYTES_PER_SECOND {
+        return Err(format!(
+            "a mod may sync at most {MAX_SYNC_BYTES_PER_SECOND} bytes of attachment data per second, and it has used them"
+        ));
+    }
+    Ok(())
+}
+
+/// Adds `bytes` to `owner`'s window in `now`, which starts afresh when the last one is a second old.
+/// Called only after the write it pays for has succeeded.
+fn charge_sync(owner: &str, bytes: usize, now: Instant) {
+    let mut windows = SYNC_WINDOWS
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    let window = windows.entry(owner.to_owned()).or_insert((now, 0));
+    if now.saturating_duration_since(window.0) >= SYNC_WINDOW {
+        *window = (now, 0);
+    }
+    window.1 = window.1.saturating_add(bytes);
+}
+
+/// The synced bytes `owner` has queued in the window `now` falls in.
+pub(crate) fn sync_used(owner: &str, now: Instant) -> usize {
+    let windows = SYNC_WINDOWS
+        .lock()
+        .unwrap_or_else(|poisoned| poisoned.into_inner());
+    match windows.get(owner) {
+        Some((start, used)) if now.saturating_duration_since(*start) < SYNC_WINDOW => *used,
+        _ => 0,
+    }
+}
+
 /// The run counts of `owner`.
-fn run_count(owner: &str) -> RunCount {
+pub(crate) fn run_count(owner: &str) -> RunCount {
     let counts = RUN_COUNTS
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
@@ -709,12 +786,28 @@ pub(crate) fn remove(
     owner: &str,
     key: &str,
 ) -> Result<bool, String> {
+    remove_at(store, holder, owner, key, Instant::now())
+}
+
+/// [`remove`] with the clock given: `now` starts or continues the mod's one-second sync window.
+pub(crate) fn remove_at(
+    store: &mut dyn AttachmentStore,
+    holder: Holder,
+    owner: &str,
+    key: &str,
+    now: Instant,
+) -> Result<bool, String> {
     if !store.holds(holder, owner, key).map_err(store_error)? {
         return Ok(false);
     }
     let mut index = index_of(store, holder, owner)?;
     let before = entry_at(&index, key);
     let flags = before.map_or(Flags::default(), |(_, flags)| flags);
+    // A synced key's removal queues the clients' removal.
+    let queued = if flags.sync { SYNC_REMOVAL_BYTES } else { 0 };
+    if queued > 0 {
+        check_sync_budget(owner, queued, now)?;
+    }
     let earlier = index.clone();
     index.retain(|stored, _| !is_key(&stored.0, key));
     // The index goes first: a holder that refuses it leaves the value and the index as they were.
@@ -730,6 +823,9 @@ pub(crate) fn remove(
     if let Some((len, _)) = before {
         let block_entity = matches!(holder, Holder::BlockEntity(_));
         count_change(owner, -1, -(len as isize), -isize::from(block_entity));
+    }
+    if queued > 0 {
+        charge_sync(owner, queued, now);
     }
     Ok(true)
 }

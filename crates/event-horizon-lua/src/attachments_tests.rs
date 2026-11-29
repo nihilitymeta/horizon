@@ -5,6 +5,7 @@
 
 use std::collections::HashMap;
 use std::path::Path;
+use std::time::{Duration, Instant};
 
 use horizon_mod_runtime::attachments::AttachmentSync;
 use mlua::Lua;
@@ -19,8 +20,9 @@ use mod_api::{
 
 use crate::attachments::{
     Flags, MAX_BLOCK_ENTITY_NEW_KEYS, MAX_COPY_KEYS, MAX_FLAGGED_VALUE_BYTES, MAX_HOLDER_BYTES,
-    MAX_KEYS, MAX_NAME_BYTES, MAX_SYNC_KEYS, MAX_SYNC_WRITES, MAX_VALUE_BYTES, entry_at, index_of,
-    remove, set,
+    MAX_KEYS, MAX_NAME_BYTES, MAX_SYNC_BYTES_PER_SECOND, MAX_SYNC_KEYS, MAX_SYNC_WRITES,
+    MAX_VALUE_BYTES, SYNC_REMOVAL_BYTES, entry_at, index_of, remove, remove_at, run_count, set,
+    set_at, sync_used,
 };
 use crate::discover::{Discovered, ENTRY, Side};
 use crate::dispatch::new_event;
@@ -1448,4 +1450,172 @@ fn removing_a_block_entity_key_gives_its_count_back() {
         ),
     );
     assert_eq!(refused(&again, "again"), "again true nil");
+}
+
+/// The bytes of one synced test value: the largest a synced attachment may be.
+const SYNC_VALUE: usize = MAX_FLAGGED_VALUE_BYTES;
+
+/// The flags of a synced write, and nothing else.
+fn synced() -> Flags {
+    Flags {
+        sync: true,
+        copy_on_death: false,
+    }
+}
+
+/// The synced values one mod may queue in a second: the budget over the value size.
+const SYNC_VALUES_PER_SECOND: usize = MAX_SYNC_BYTES_PER_SECOND / SYNC_VALUE;
+
+/// Fills holders `0..SYNC_VALUES_PER_SECOND` of `world` with one synced write each at `now`.
+fn fill_sync_window(world: &mut World, owner: &str, now: Instant) {
+    for id in 0..SYNC_VALUES_PER_SECOND as u32 {
+        set_at(
+            world,
+            Holder::Entity(id),
+            owner,
+            "k",
+            &one_entry(),
+            SYNC_VALUE,
+            synced(),
+            now,
+        )
+        .unwrap_or_else(|why| panic!("synced write on holder {id}: {why}"));
+    }
+}
+
+#[test]
+fn synced_writes_stop_at_512_kib_a_second_and_the_refused_write_changes_nothing() {
+    const OWNER: &str = "sya";
+    let now = Instant::now();
+    let mut world = many_holders(200);
+    fill_sync_window(&mut world, OWNER, now);
+    assert_eq!(sync_used(OWNER, now), MAX_SYNC_BYTES_PER_SECOND);
+    let before = run_count(OWNER).bytes;
+    for id in SYNC_VALUES_PER_SECOND as u32..200 {
+        let why = set_at(
+            &mut world,
+            Holder::Entity(id),
+            OWNER,
+            "k",
+            &one_entry(),
+            SYNC_VALUE,
+            synced(),
+            now,
+        )
+        .unwrap_err();
+        assert!(
+            why.contains(
+                "a mod may sync at most 524288 bytes of attachment data per second, and it has used them"
+            ),
+            "{why}"
+        );
+        // A refused write stores nothing and counts no bytes.
+        assert!(world.maps[&Holder::Entity(id)].to_nbt().is_empty());
+    }
+    assert_eq!(run_count(OWNER).bytes, before);
+    assert_eq!(sync_used(OWNER, now), MAX_SYNC_BYTES_PER_SECOND);
+}
+
+#[test]
+fn the_sync_budget_is_fresh_after_a_second() {
+    const OWNER: &str = "syb";
+    let now = Instant::now();
+    let later = now + Duration::from_millis(1_100);
+    let mut world = many_holders(SYNC_VALUES_PER_SECOND as u32 + 1);
+    fill_sync_window(&mut world, OWNER, now);
+    let next = Holder::Entity(SYNC_VALUES_PER_SECOND as u32);
+    assert!(
+        set_at(
+            &mut world,
+            next,
+            OWNER,
+            "k",
+            &one_entry(),
+            SYNC_VALUE,
+            synced(),
+            now
+        )
+        .is_err()
+    );
+    set_at(
+        &mut world,
+        next,
+        OWNER,
+        "k",
+        &one_entry(),
+        SYNC_VALUE,
+        synced(),
+        later,
+    )
+    .unwrap_or_else(|why| panic!("after a second: {why}"));
+    assert_eq!(sync_used(OWNER, later), SYNC_VALUE);
+}
+
+#[test]
+fn plain_writes_are_never_charged_by_the_sync_budget() {
+    const OWNER: &str = "syc";
+    let now = Instant::now();
+    let mut world = many_holders(201);
+    for id in 0..200 {
+        set_at(
+            &mut world,
+            Holder::Entity(id),
+            OWNER,
+            "k",
+            &one_entry(),
+            SYNC_VALUE,
+            Flags::default(),
+            now,
+        )
+        .unwrap_or_else(|why| panic!("plain write on holder {id}: {why}"));
+    }
+    assert_eq!(sync_used(OWNER, now), 0);
+    // The whole budget is still there for a synced write.
+    set_at(
+        &mut world,
+        Holder::Entity(200),
+        OWNER,
+        "k",
+        &one_entry(),
+        SYNC_VALUE,
+        synced(),
+        now,
+    )
+    .unwrap_or_else(|why| panic!("synced write after plain ones: {why}"));
+}
+
+#[test]
+fn two_mods_have_separate_sync_budgets() {
+    let now = Instant::now();
+    let mut world = many_holders(SYNC_VALUES_PER_SECOND as u32 + 1);
+    fill_sync_window(&mut world, "syd", now);
+    set_at(
+        &mut world,
+        Holder::Entity(SYNC_VALUES_PER_SECOND as u32),
+        "sye",
+        "k",
+        &one_entry(),
+        SYNC_VALUE,
+        synced(),
+        now,
+    )
+    .unwrap_or_else(|why| panic!("the other mod's budget: {why}"));
+    assert_eq!(sync_used("sye", now), SYNC_VALUE);
+}
+
+#[test]
+fn removing_a_synced_key_charges_64_bytes_and_is_refused_when_the_window_is_full() {
+    const OWNER: &str = "syf";
+    let now = Instant::now();
+    let later = now + Duration::from_millis(1_100);
+    let mut world = many_holders(SYNC_VALUES_PER_SECOND as u32);
+    fill_sync_window(&mut world, OWNER, now);
+    let why = remove_at(&mut world, Holder::Entity(0), OWNER, "k", now).unwrap_err();
+    assert!(why.contains("a mod may sync at most 524288 bytes"), "{why}");
+    assert!(world.holds(Holder::Entity(0), OWNER, "k").unwrap());
+    assert_eq!(
+        remove_at(&mut world, Holder::Entity(0), OWNER, "k", later),
+        Ok(true)
+    );
+    assert_eq!(sync_used(OWNER, later), SYNC_REMOVAL_BYTES);
 }
