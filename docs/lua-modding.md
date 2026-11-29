@@ -279,13 +279,18 @@ Time is budgeted in several places:
 |---|---|---|
 | Loading a mod's scripts (declaration) | 2 seconds, shared by all of a mod's scripts | `declare.rs`, `DECLARE_BUDGET` |
 | One hook handler | 50 ms | `host.rs`, `HANDLER_BUDGET` |
-| One goal turn (a mob goal's handler) | 1 ms | `goal_budget.rs`, `GOAL_TURN_BUDGET` |
-| All goal turns of all mobs in a window | 4 ms per 50 ms window | `goal_budget.rs`, `GOAL_WINDOW_BUDGET`, `GOAL_WINDOW` |
-| A goal handler stopped by its turn budget, in a row | 3 strikes, then the goal is quarantined | `goal_budget.rs`, `GOAL_STRIKES` |
+| One goal turn (a mob goal's or behavior's handler, `stop` included) | 1 ms | `goal_budget.rs`, `GOAL_TURN_BUDGET` |
+| All goal and behavior turns of all mobs in a window | 4 ms per 50 ms window; one mod may take at most 2 ms of it while another mod has goals or behaviors | `goal_budget.rs`, `GOAL_WINDOW_BUDGET`, `GOAL_WINDOW`, `GOAL_MOD_SHARE` |
+| A goal handler stopped by its turn budget, in a row | 3 strikes, then that handler is quarantined (its `stop` included) | `goal_budget.rs`, `GOAL_STRIKES` |
 | One developer console run | 500 ms | `event-horizon-lua/src/console.rs`, `CHUNK_BUDGET` |
 
 A handler that runs over its budget stops with an error. `pcall` cannot swallow the
 stop: the failure is repeated at every interrupt point (`budget.rs`).
+
+A goal's or behavior's `stop` handler runs under the goal deadline (1 ms) and counts toward
+quarantine like its other handlers. While the window's budget is spent, or the mod is at its share
+of the window while another mod has goals or behaviors, `stop` is skipped: the goal or behavior
+stops either way, and only the Lua notification is lost.
 
 A mod's host calls share a budget per turn of 10,000 units (`hostcall.rs`,
 `TURN_BUDGET`). Each operation costs 1, 10 or 100 units, from the cost table in

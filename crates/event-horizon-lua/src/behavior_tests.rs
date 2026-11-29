@@ -861,13 +861,13 @@ fn a_spent_budget_refuses_a_check_without_running_lua() {
     let clock = ManualClock::new();
     let budget = budget_on(&clock);
     let mut brain = brain_on(&mods, budget.clone());
-    budget.charge(GOAL_WINDOW_BUDGET);
+    budget.charge("charged", GOAL_WINDOW_BUDGET);
     assert!(!check(brain[0].as_mut(), &mut Cx::default()));
     assert!(lines(&mods).is_empty(), "the refused check runs no Lua");
 }
 
 #[test]
-fn a_spent_budget_keeps_can_still_use_and_skips_tick_but_stop_always_runs() {
+fn a_spent_budget_keeps_can_still_use_and_skips_tick_and_stop() {
     let root = tempfile::tempdir().unwrap();
     let mods = one_behavior(
         root.path(),
@@ -884,32 +884,31 @@ fn a_spent_budget_keeps_can_still_use_and_skips_tick_but_stop_always_runs() {
     let mut brain = brain_on(&mods, budget.clone());
     let mut cx = Cx::default();
     assert!(check(brain[0].as_mut(), &mut cx));
-    budget.charge(GOAL_WINDOW_BUDGET);
+    budget.charge("charged", GOAL_WINDOW_BUDGET);
     assert!(
         still(brain[0].as_mut(), &mut cx),
         "keeps its last answer, true"
     );
     run(brain[0].as_mut(), &mut cx, "tick");
     run(brain[0].as_mut(), &mut cx, "stop");
-    assert_eq!(
-        lines(&mods),
-        ["stop"],
-        "the spent budget runs no still or tick"
+    assert!(
+        lines(&mods).is_empty(),
+        "the spent budget runs no tick or stop"
     );
 }
 
 #[test]
-fn stop_is_charged_to_the_budget_even_when_the_budget_is_spent() {
+fn a_stop_is_skipped_and_charges_nothing_when_the_budget_is_spent() {
     let root = tempfile::tempdir().unwrap();
     let mods = one_behavior(root.path(), "charged", &[("stop", "horizon.log(\"stop\")")]);
     let clock = StepClock::new();
     let budget = Arc::new(Budget::new(clock.clone()));
     let mut brain = brain_on(&mods, budget.clone());
-    budget.charge(GOAL_WINDOW_BUDGET);
+    budget.charge("charged", GOAL_WINDOW_BUDGET);
     let before = budget.spent();
     run(brain[0].as_mut(), &mut Cx::default(), "stop");
-    assert!(budget.spent() > before, "stop's time is charged");
-    assert_eq!(lines(&mods), ["stop"]);
+    assert_eq!(budget.spent(), before, "a skipped stop charges nothing");
+    assert!(lines(&mods).is_empty(), "a skipped stop runs no Lua");
 }
 
 #[test]
@@ -923,7 +922,7 @@ fn the_next_window_gives_the_budget_back() {
     let clock = ManualClock::new();
     let budget = budget_on(&clock);
     let mut brain = brain_on(&mods, budget.clone());
-    budget.charge(GOAL_WINDOW_BUDGET);
+    budget.charge("charged", GOAL_WINDOW_BUDGET);
     assert!(!check(brain[0].as_mut(), &mut Cx::default()));
     clock.advance(GOAL_WINDOW);
     assert!(check(brain[0].as_mut(), &mut Cx::default()));
@@ -958,11 +957,14 @@ fn a_check_skipped_before_gets_the_reserve_first_in_the_next_window() {
     let mut brain = brain_on(&mods, budget.clone());
     let mut cx = Cx::default();
     // Window one: the budget is spent, so the late behavior is skipped and remembers it.
-    budget.charge(GOAL_WINDOW_BUDGET);
+    budget.charge("charged", GOAL_WINDOW_BUDGET);
     assert!(!check(brain[1].as_mut(), &mut cx));
     // Window two: less than the reserve is left. A behavior never skipped waits; the skipped one runs.
     clock.advance(GOAL_WINDOW);
-    budget.charge(GOAL_WINDOW_BUDGET - GOAL_RESERVE + Duration::from_micros(1));
+    budget.charge(
+        "charged",
+        GOAL_WINDOW_BUDGET - GOAL_RESERVE + Duration::from_micros(1),
+    );
     assert!(
         !check(brain[0].as_mut(), &mut cx),
         "never skipped: waits for the reserve"
@@ -1136,7 +1138,7 @@ fn three_budget_failures_in_a_row_quarantine_the_behavior_handler() {
 }
 
 #[test]
-fn a_stop_over_the_handler_budget_is_dropped_and_never_a_strike() {
+fn a_stop_over_the_turn_deadline_is_dropped_and_counts_one_strike() {
     let root = tempfile::tempdir().unwrap();
     let mods = one_behavior(
         root.path(),

@@ -15,7 +15,9 @@ use mod_api::{
 use crate::declare::{self, GoalRecord};
 use crate::discover::{Discovered, ENTRY, Side};
 use crate::goal::add_declared_on;
-use crate::goal_budget::{Budget, Clock, GOAL_RESERVE, GOAL_WINDOW, GOAL_WINDOW_BUDGET};
+use crate::goal_budget::{
+    Budget, Clock, GOAL_RESERVE, GOAL_STRIKES, GOAL_WINDOW, GOAL_WINDOW_BUDGET,
+};
 use crate::host::tests::HANG_GUARD;
 use crate::host::{LuaEntityPart, LuaMod, LuaPart};
 use crate::state::new_state;
@@ -624,7 +626,7 @@ fn a_spent_budget_stops_can_use_without_running_lua() {
     let clock = ManualClock::new();
     let budget = budget_on(&clock);
     let mut registrar = mob_goals(&mods, budget.clone());
-    budget.charge(GOAL_WINDOW_BUDGET);
+    budget.charge("charged", GOAL_WINDOW_BUDGET);
     let mut cx = Cx::new();
     assert!(!can_use(&mut registrar, 0, &mut cx));
     assert!(lines(&mods).is_empty(), "no Lua ran");
@@ -646,7 +648,7 @@ fn a_spent_budget_keeps_can_continue_at_its_last_answer_and_never_stops_a_runnin
     let mut registrar = mob_goals(&mods, budget.clone());
     let mut cx = Cx::new();
     assert!(can_use(&mut registrar, 0, &mut cx));
-    budget.charge(GOAL_WINDOW_BUDGET);
+    budget.charge("charged", GOAL_WINDOW_BUDGET);
     assert!(
         can_continue(&mut registrar, 0, &mut cx),
         "the last answer, true"
@@ -655,7 +657,7 @@ fn a_spent_budget_keeps_can_continue_at_its_last_answer_and_never_stops_a_runnin
 }
 
 #[test]
-fn a_spent_budget_skips_tick_but_stop_always_runs_and_is_charged() {
+fn a_spent_budget_skips_tick_and_stop() {
     let root = tempfile::tempdir().unwrap();
     let mods = one_goal(
         root.path(),
@@ -671,11 +673,15 @@ fn a_spent_budget_skips_tick_but_stop_always_runs_and_is_charged() {
     let mut registrar = mob_goals(&mods, budget.clone());
     let mut cx = Cx::new();
     assert!(can_use(&mut registrar, 0, &mut cx));
-    budget.charge(GOAL_WINDOW_BUDGET);
+    budget.charge("charged", GOAL_WINDOW_BUDGET);
+    let spent = budget.spent();
     run(&mut registrar, 0, &mut cx, "tick");
     run(&mut registrar, 0, &mut cx, "stop");
-    assert_eq!(lines(&mods), ["stop"]);
-    assert!(budget.spent() >= GOAL_WINDOW_BUDGET);
+    assert!(
+        lines(&mods).is_empty(),
+        "the spent window runs no tick or stop"
+    );
+    assert_eq!(budget.spent(), spent, "the skipped turns charge nothing");
 }
 
 #[test]
@@ -686,7 +692,7 @@ fn the_next_window_gives_the_budget_back() {
     let budget = budget_on(&clock);
     let mut registrar = mob_goals(&mods, budget.clone());
     let mut cx = Cx::new();
-    budget.charge(GOAL_WINDOW_BUDGET);
+    budget.charge("charged", GOAL_WINDOW_BUDGET);
     assert!(!can_use(&mut registrar, 0, &mut cx));
     clock.advance(GOAL_WINDOW);
     assert!(can_use(&mut registrar, 0, &mut cx));
@@ -714,11 +720,14 @@ fn a_goal_skipped_before_gets_the_reserve_first_in_the_next_window() {
     let mut fresh_mob = mob_goals(&mods, budget.clone());
     let mut cx = Cx::new();
     // Window one: the budget is spent, so the late goal (index 1) is skipped and remembers it.
-    budget.charge(GOAL_WINDOW_BUDGET);
+    budget.charge("charged", GOAL_WINDOW_BUDGET);
     assert!(!can_use(&mut fresh_mob, 1, &mut cx));
     // Window two: less than the reserve is left. A goal never skipped waits; the skipped one runs.
     clock.advance(GOAL_WINDOW);
-    budget.charge(GOAL_WINDOW_BUDGET - GOAL_RESERVE + Duration::from_micros(1));
+    budget.charge(
+        "charged",
+        GOAL_WINDOW_BUDGET - GOAL_RESERVE + Duration::from_micros(1),
+    );
     assert!(
         !can_use(&mut fresh_mob, 0, &mut cx),
         "never skipped: waits for the reserve"
@@ -739,7 +748,7 @@ fn an_overrun_is_warned_once_per_mod_not_per_skip() {
     let budget = budget_on(&clock);
     let mut registrar = mob_goals(&mods, budget.clone());
     let mut cx = Cx::new();
-    budget.charge(GOAL_WINDOW_BUDGET);
+    budget.charge("charged", GOAL_WINDOW_BUDGET);
     for _ in 0..5 {
         assert!(!can_use(&mut registrar, 0, &mut cx));
     }
@@ -1091,7 +1100,7 @@ fn an_exhausted_budget_stops_a_tick_and_its_actions_with_it() {
     let mut registrar = mob_goals(&mods, budget.clone());
     let mut cx = Cx::new();
     assert!(can_use(&mut registrar, 0, &mut cx));
-    budget.charge(GOAL_WINDOW_BUDGET);
+    budget.charge("charged", GOAL_WINDOW_BUDGET);
     run(&mut registrar, 0, &mut cx, "tick");
     assert!(
         cx.calls.is_empty(),
@@ -1188,7 +1197,7 @@ fn a_success_between_budget_failures_resets_the_strikes() {
 }
 
 #[test]
-fn a_quarantined_running_goal_gets_its_stop_exactly_once() {
+fn a_quarantined_can_use_does_not_silence_the_stop_handler() {
     crate::host::tests::install_capture();
     let root = tempfile::tempdir().unwrap();
     let mods = one_goal(
@@ -1220,7 +1229,7 @@ fn a_quarantined_running_goal_gets_its_stop_exactly_once() {
     assert_eq!(
         logged.iter().filter(|line| *line == "stop").count(),
         1,
-        "got {logged:?}"
+        "quarantine is per handler: the stop handler still runs once; got {logged:?}"
     );
     let uses = logged.iter().filter(|line| *line == "use").count();
     assert_eq!(
@@ -1230,7 +1239,7 @@ fn a_quarantined_running_goal_gets_its_stop_exactly_once() {
 }
 
 #[test]
-fn a_stop_that_runs_over_the_handler_budget_is_dropped_without_a_strike() {
+fn a_stop_that_runs_over_the_goal_deadline_is_dropped_and_counts_one_strike() {
     let root = tempfile::tempdir().unwrap();
     let mods = one_goal(
         root.path(),
@@ -1241,22 +1250,133 @@ fn a_stop_that_runs_over_the_handler_budget_is_dropped_without_a_strike() {
         ],
     );
     let mut registrar = mob_goals(&mods, budget_on(&ManualClock::new()));
+    turn_deadline(None);
     let mut cx = Cx::new();
     let started = Instant::now();
     run(&mut registrar, 0, &mut cx, "stop");
     let elapsed = started.elapsed();
     assert!(
         elapsed < HANG_GUARD,
-        "stopped by the handler budget: {elapsed:?}"
+        "stopped by the goal deadline: {elapsed:?}"
     );
     assert!(
         cx.calls.is_empty(),
-        "a stop stopped by its budget drops its actions"
+        "a stop stopped by its deadline drops its actions"
     );
-    assert!(!crate::quarantine::is_quarantined(
-        "stopt",
-        "goal stopt:g stop"
-    ));
+    assert!(
+        !crate::quarantine::is_quarantined("stopt", "goal stopt:g stop"),
+        "one strike does not quarantine"
+    );
+}
+
+/// The time one goal turn costs in the two-mod test: a `StepClock` moves this much on every read, and a
+/// turn reads it twice, so the turn is measured as this long (a loaded machine does not change it).
+const TURN_COST: Duration = Duration::from_micros(900);
+
+/// A clock that moves `TURN_COST` on every read: a goal turn costs `TURN_COST` of the window.
+struct StepClock(Mutex<Instant>);
+
+impl Clock for StepClock {
+    fn now(&self) -> Instant {
+        let mut at = self.0.lock().unwrap();
+        let now = *at;
+        *at += TURN_COST;
+        now
+    }
+}
+
+#[test]
+fn a_stop_over_the_goal_deadline_counts_strikes_and_is_quarantined_like_a_tick() {
+    let root = tempfile::tempdir().unwrap();
+    let mods = one_goal(
+        root.path(),
+        "stopstrike",
+        &[
+            ("can_use", "return true"),
+            ("stop", "horizon.log(\"stop\") while true do end"),
+        ],
+    );
+    let clock = ManualClock::new();
+    let mut registrar = mob_goals(&mods, budget_on(&clock));
+    turn_deadline(Some(STRIKE_TURN));
+    let mut cx = Cx::new();
+    for strike in 1..=GOAL_STRIKES {
+        clock.advance(GOAL_WINDOW);
+        run(&mut registrar, 0, &mut cx, "stop");
+        assert_eq!(
+            crate::quarantine::is_quarantined("stopstrike", "goal stopstrike:g stop"),
+            strike == GOAL_STRIKES,
+            "after stop number {strike}"
+        );
+    }
+    let before = lines(&mods).len();
+    clock.advance(GOAL_WINDOW);
+    run(&mut registrar, 0, &mut cx, "stop");
+    assert_eq!(lines(&mods).len(), before, "a quarantined stop runs no Lua");
+}
+
+#[test]
+fn a_spent_window_skips_the_stops_and_charges_nothing_for_them() {
+    let root = tempfile::tempdir().unwrap();
+    let mods = one_goal(
+        root.path(),
+        "stopspent",
+        &[
+            ("can_use", "return true"),
+            ("stop", "horizon.log(\"stop\")"),
+        ],
+    );
+    let clock = ManualClock::new();
+    let budget = budget_on(&clock);
+    let mut registrar = mob_goals(&mods, budget.clone());
+    budget.charge("charged", GOAL_WINDOW_BUDGET);
+    let mut cx = Cx::new();
+    for _ in 0..100 {
+        run(&mut registrar, 0, &mut cx, "stop");
+    }
+    assert!(lines(&mods).is_empty(), "no stop ran in a spent window");
+    assert_eq!(
+        budget.spent(),
+        GOAL_WINDOW_BUDGET,
+        "the skipped stops charge nothing"
+    );
+}
+
+#[test]
+fn a_mod_that_spends_half_the_window_leaves_another_mods_goal_its_turns() {
+    let root = tempfile::tempdir().unwrap();
+    let spender = load_one(
+        root.path(),
+        "share_a",
+        "horizon.entity_part(\"minecraft:zombie\", {goals = {{name = \"mymod:g\", priority = 1, \
+         can_use = function(e) return true end}}})",
+    );
+    let other = load_one(
+        root.path(),
+        "share_b",
+        "horizon.entity_part(\"minecraft:zombie\", {goals = {{name = \"mymod:g\", priority = 1, \
+         can_use = function(e) horizon.log(\"other\") return true end}}})",
+    );
+    let mods: Arc<[LuaMod]> = Arc::from(vec![spender, other]);
+    let clock = Arc::new(StepClock(Mutex::new(Instant::now())));
+    let budget = Arc::new(Budget::new(clock));
+    turn_deadline(Some(Duration::from_secs(2)));
+    let mut registrar = Registrar::default();
+    let mut goals = GoalRegistrar::new(&mut registrar);
+    add_declared_on(&mods, 0, "minecraft:zombie", &mut goals, budget.clone());
+    add_declared_on(&mods, 1, "minecraft:zombie", &mut goals, budget);
+    let mut cx = Cx::new();
+    // Each of the spender's turns costs TURN_COST: it may take the window up to its share, then it is
+    // refused, and the other mod's goal still starts in the same window.
+    for turn in 0..4 {
+        let answer = can_use(&mut registrar, 0, &mut cx);
+        assert_eq!(answer, turn < 3, "spender turn {turn}");
+    }
+    assert!(
+        can_use(&mut registrar, 1, &mut cx),
+        "the other mod's goal starts"
+    );
+    assert_eq!(mods[1].log_lines(), ["other"]);
 }
 
 #[test]

@@ -22,7 +22,7 @@ use crate::declare::{GoalRecord, goal_handler_key};
 use crate::dispatch;
 use crate::goal_actions::{self, GoalCtx};
 use crate::goal_budget::Budget;
-use crate::host::{LuaMod, handler_budget, warn_once};
+use crate::host::{LuaMod, warn_once};
 use crate::hostcall::TurnHost;
 use crate::mob_turn::{self, Handler, STOP};
 
@@ -50,6 +50,7 @@ pub(crate) fn add_declared_on(
 ) {
     for (goal, record) in mods[index].goal_records().iter().enumerate() {
         if record.entity == entity {
+            budget.enroll(mods[index].id());
             goals.add_goal(
                 record.priority,
                 LuaGoal {
@@ -160,16 +161,15 @@ impl LuaGoal {
         (answer, failed.get())
     }
 
-    /// Runs the `tick`, `start` or `stop` handler as one turn, applies the actions it queued, and
-    /// charges the time to the budget. `tick` and `start` run on the goal's own deadline and count
-    /// strikes; `stop` runs whatever the quarantine, under the handler budget, and a `stop` stopped by
-    /// that budget is dropped with its actions (no strike: the goal is leaving anyway).
+    /// Runs the `tick`, `start` or `stop` handler as one turn on the goal's own deadline, applies the
+    /// actions it queued, and charges the time to the budget. A quarantined handler runs nothing, `stop`
+    /// included; a turn stopped by its deadline is a budget failure and counts a strike.
     fn run(&self, hook: &str, cx: &mut GoalContext<'_>) {
         if !self.has(hook) {
             return;
         }
         let handler = self.handler(hook);
-        if hook != STOP && handler.quarantined() {
+        if handler.quarantined() {
             return;
         }
         let mob = cx.mob();
@@ -178,32 +178,36 @@ impl LuaGoal {
         let failed = Cell::new(false);
         let started = self.budget.now();
         let build = mob_turn::event(mob, GoalCtx::userdata);
-        let (limit, message) = if hook == STOP {
-            (handler_budget(), "the handler ran over its time budget")
-        } else {
-            (mob_turn::turn_budget(), GOAL_TURN_MESSAGE)
-        };
-        mob_turn::run_turn(&handler, limit, message, &failed, &mut actions, |actions| {
-            dispatch::turns_in_reporting(
-                &self.mods,
-                &[self.index],
-                hook,
-                &handler.key,
-                TurnHost::Goal {
-                    host: cx.host(),
-                    actions,
-                    call,
-                },
-                &|_| true,
-                &|| false,
-                &build,
-                &mut |_, _, _| true,
-                &failed,
-            )
-        });
+        mob_turn::run_turn(
+            &handler,
+            mob_turn::turn_budget(),
+            GOAL_TURN_MESSAGE,
+            &failed,
+            &mut actions,
+            |actions| {
+                dispatch::turns_in_reporting(
+                    &self.mods,
+                    &[self.index],
+                    hook,
+                    &handler.key,
+                    TurnHost::Goal {
+                        host: cx.host(),
+                        actions,
+                        call,
+                    },
+                    &|_| true,
+                    &|| false,
+                    &build,
+                    &mut |_, _, _| true,
+                    &failed,
+                )
+            },
+        );
         goal_actions::apply(cx, actions, self.module().id(), hook);
-        self.budget
-            .charge(self.budget.now().saturating_duration_since(started));
+        self.budget.charge(
+            self.module().id(),
+            self.budget.now().saturating_duration_since(started),
+        );
     }
 }
 
@@ -213,7 +217,7 @@ impl Goal for LuaGoal {
     }
 
     fn can_use(&mut self, cx: &mut GoalContext<'_>) -> bool {
-        if !self.budget.may_start(self.skipped) {
+        if !self.budget.may_start(self.module().id(), self.skipped) {
             self.skipped = true;
             warn_once(
                 self.module().id(),
@@ -227,8 +231,10 @@ impl Goal for LuaGoal {
         self.skipped = false;
         let started = self.budget.now();
         let (answer, _failed) = self.ask("can_use", cx);
-        self.budget
-            .charge(self.budget.now().saturating_duration_since(started));
+        self.budget.charge(
+            self.module().id(),
+            self.budget.now().saturating_duration_since(started),
+        );
         self.last = answer.unwrap_or(false);
         self.last
     }
@@ -242,13 +248,15 @@ impl Goal for LuaGoal {
         if crate::quarantine::is_quarantined(self.module().id(), "can_continue") {
             return false;
         }
-        if !self.budget.may_run() {
+        if !self.budget.may_run(self.module().id()) {
             return self.last;
         }
         let started = self.budget.now();
         let (answer, failed) = self.ask("can_continue", cx);
-        self.budget
-            .charge(self.budget.now().saturating_duration_since(started));
+        self.budget.charge(
+            self.module().id(),
+            self.budget.now().saturating_duration_since(started),
+        );
         // A nil answer keeps the goal running; a failed turn stops it, so a broken goal releases its flags.
         self.last = answer.unwrap_or(!failed);
         self.last
@@ -260,14 +268,17 @@ impl Goal for LuaGoal {
     }
 
     fn tick(&mut self, cx: &mut GoalContext<'_>) {
-        if self.budget.may_run() {
+        if self.budget.may_run(self.module().id()) {
             self.run("tick", cx);
         }
     }
 
     fn stop(&mut self, cx: &mut GoalContext<'_>) {
-        // Always runs, so a goal can release its locks; its time is charged but never refused.
-        self.run(STOP, cx);
+        // Skipped while the window or the mod's share is spent, like tick: the goal stops either way, and
+        // the skipped Lua notification is the only thing lost. A stop that runs is charged.
+        if self.budget.may_run(self.module().id()) {
+            self.run(STOP, cx);
+        }
     }
 
     fn name(&self) -> &'static str {

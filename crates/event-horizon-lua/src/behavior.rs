@@ -14,9 +14,9 @@
 //! Budget (the same `Budget` as goals, goal_budget.rs): `check_extra_start_conditions` is gated like a goal's
 //! `can_use` (its reserve rule and skipped flag), `can_still_use` like `can_continue` (it keeps its last
 //! answer while the budget is spent), `tick` is skipped while the budget is spent, `start` is not gated (it
-//! follows a check that answered true), and `stop` always runs, charged and exempt. Each turn runs under
-//! `GOAL_TURN_BUDGET` (1 ms) except `stop`, which runs under the handler budget. Budget failures and strikes
-//! are settled by `mob_turn::Handler`, keyed `behavior <name> <hook>`.
+//! follows a check that answered true), and `stop` is skipped like `tick` while the budget is spent. Each turn,
+//! `stop` included, runs under `GOAL_TURN_BUDGET` (1 ms). Budget failures and strikes are settled by
+//! `mob_turn::Handler`, keyed `behavior <name> <hook>`.
 
 use std::cell::Cell;
 use std::sync::Arc;
@@ -28,7 +28,7 @@ use crate::declare::{BehaviorRecord, behavior_handler_key};
 use crate::dispatch;
 use crate::goal_actions;
 use crate::goal_budget::Budget;
-use crate::host::{LuaMod, handler_budget, warn_once};
+use crate::host::{LuaMod, warn_once};
 use crate::hostcall::TurnHost;
 use crate::mob_turn::{self, Handler, STOP};
 
@@ -66,6 +66,7 @@ pub(crate) fn add_declared_on(
         if record.entity != entity {
             continue;
         }
+        budget.enroll(module.id());
         let added = behaviors.add(
             record.activity,
             record.priority,
@@ -182,15 +183,15 @@ impl LuaBehavior {
         (answer, failed.get())
     }
 
-    /// Runs the `start`, `tick` or `stop` handler as one turn, applies the actions it queued, and charges the
-    /// time to the budget. `start` and `tick` run on the behavior's own deadline and count strikes; `stop`
-    /// runs whatever the quarantine, under the handler budget, and a `stop` stopped by that budget is dropped.
+    /// Runs the `start`, `tick` or `stop` handler as one turn on the behavior's own deadline, applies the
+    /// actions it queued, and charges the time to the budget. A quarantined handler runs nothing, `stop`
+    /// included; a turn stopped by its deadline is a budget failure and counts a strike.
     fn run(&self, hook: &str, cx: &mut BehaviorCx<'_>) {
         if !self.has(hook) {
             return;
         }
         let handler = self.handler(hook);
-        if hook != STOP && handler.quarantined() {
+        if handler.quarantined() {
             return;
         }
         let mob = cx.mob();
@@ -199,32 +200,36 @@ impl LuaBehavior {
         let failed = Cell::new(false);
         let started = self.budget.now();
         let build = mob_turn::event(mob, BehaviorCtx::userdata);
-        let (limit, message) = if hook == STOP {
-            (handler_budget(), "the handler ran over its time budget")
-        } else {
-            (mob_turn::turn_budget(), BEHAVIOR_TURN_MESSAGE)
-        };
-        mob_turn::run_turn(&handler, limit, message, &failed, &mut actions, |actions| {
-            dispatch::turns_in_reporting(
-                &self.mods,
-                &[self.index],
-                hook,
-                &handler.key,
-                TurnHost::Behavior {
-                    host: cx.host(),
-                    actions,
-                    call,
-                },
-                &|_| true,
-                &|| false,
-                &build,
-                &mut |_, _, _| true,
-                &failed,
-            )
-        });
+        mob_turn::run_turn(
+            &handler,
+            mob_turn::turn_budget(),
+            BEHAVIOR_TURN_MESSAGE,
+            &failed,
+            &mut actions,
+            |actions| {
+                dispatch::turns_in_reporting(
+                    &self.mods,
+                    &[self.index],
+                    hook,
+                    &handler.key,
+                    TurnHost::Behavior {
+                        host: cx.host(),
+                        actions,
+                        call,
+                    },
+                    &|_| true,
+                    &|| false,
+                    &build,
+                    &mut |_, _, _| true,
+                    &failed,
+                )
+            },
+        );
         behavior_actions::apply(cx, actions, self.module().id(), hook);
-        self.budget
-            .charge(self.budget.now().saturating_duration_since(started));
+        self.budget.charge(
+            self.module().id(),
+            self.budget.now().saturating_duration_since(started),
+        );
     }
 }
 
@@ -234,7 +239,7 @@ impl Behavior for LuaBehavior {
             // No handler of its own: the trait's default, which starts the behavior.
             return true;
         }
-        if !self.budget.may_start(self.skipped) {
+        if !self.budget.may_start(self.module().id(), self.skipped) {
             self.skipped = true;
             warn_once(
                 self.module().id(),
@@ -248,8 +253,10 @@ impl Behavior for LuaBehavior {
         self.skipped = false;
         let started = self.budget.now();
         let (answer, _failed) = self.ask(CHECK, cx);
-        self.budget
-            .charge(self.budget.now().saturating_duration_since(started));
+        self.budget.charge(
+            self.module().id(),
+            self.budget.now().saturating_duration_since(started),
+        );
         self.last = answer.unwrap_or(false);
         self.last
     }
@@ -268,27 +275,32 @@ impl Behavior for LuaBehavior {
         if crate::quarantine::is_quarantined(self.module().id(), STILL) {
             return false;
         }
-        if !self.budget.may_run() {
+        if !self.budget.may_run(self.module().id()) {
             return self.last;
         }
         let started = self.budget.now();
         let (answer, failed) = self.ask(STILL, cx);
-        self.budget
-            .charge(self.budget.now().saturating_duration_since(started));
+        self.budget.charge(
+            self.module().id(),
+            self.budget.now().saturating_duration_since(started),
+        );
         // A nil answer keeps the behavior running; a failed turn stops it.
         self.last = answer.unwrap_or(!failed);
         self.last
     }
 
     fn tick(&mut self, cx: &mut BehaviorCx<'_>) {
-        if self.budget.may_run() {
+        if self.budget.may_run(self.module().id()) {
             self.run(TICK, cx);
         }
     }
 
     fn stop(&mut self, cx: &mut BehaviorCx<'_>) {
-        // Always runs, so a behavior can release what it holds; its time is charged but never refused.
-        self.run(STOP, cx);
+        // Skipped while the window or the mod's share is spent, like tick: the behavior is left either way,
+        // and the skipped Lua notification is the only thing lost. A stop that runs is charged.
+        if self.budget.may_run(self.module().id()) {
+            self.run(STOP, cx);
+        }
     }
 
     fn name(&self) -> &'static str {

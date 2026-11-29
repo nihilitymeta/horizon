@@ -5,7 +5,7 @@
 //! - [`intern`]: a record's name as the `&'static str` a game trait wants, leaked once per name;
 //! - [`Handler`]: one handler of one record on one mod, with its strikes and quarantine. A turn that
 //!   overruns its deadline is a budget failure: [`GOAL_STRIKES`] of them in a row quarantine the handler,
-//!   and a `stop` is never counted;
+//!   a `stop` included;
 //! - [`run_turn`]: one turn on its deadline, which settles the strikes and drops the actions of a budget
 //!   failure. The caller applies the actions that are left;
 //! - [`event`]: the `e` table a handler gets (`mob`, and `ctx` made for the call);
@@ -30,7 +30,8 @@ use crate::host::{LuaMod, warn_once};
 use crate::hostcall::{TurnHost, refused};
 use crate::quarantine;
 
-/// The hook a handler runs under the handler budget, not the turn deadline: never counted as a strike.
+/// The hook a goal or behavior runs when it is left. It runs under the turn deadline like the others, and
+/// it is the one hook the window's spent budget (or the mod's share) skips.
 pub(crate) const STOP: &str = "stop";
 
 /// The names this process has seen, each leaked once: a trait names its items with `&'static str`, and
@@ -88,12 +89,8 @@ impl Handler<'_> {
 
     /// Records how a turn of this handler ended: a budget failure (the turn failed with its deadline
     /// passed) adds a strike, and any other turn clears them. Returns whether the turn's actions are
-    /// dropped: a budget failure drops them, and so does a `stop` stopped by its budget (which is not
-    /// counted). The third strike quarantines the handler.
+    /// dropped: a budget failure drops them. The third strike quarantines the handler.
     pub(crate) fn settle(&self, failed: bool, expired: bool) -> bool {
-        if self.hook == STOP {
-            return failed && expired;
-        }
         let id = self.module.id();
         let mut strikes = STRIKES.lock().unwrap_or_else(PoisonError::into_inner);
         let count = strikes
