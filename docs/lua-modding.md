@@ -375,7 +375,7 @@ Settings are read with `horizon.setting(key)` and changes are seen once with
 ## Loot hooks
 
 Four hooks take part in a loot roll. Each has one answer field, which the handler sets to
-change the result. A value of the wrong type is refused and the game keeps its own value. A block's or a player's use `loot_drops` answer may add at most 64 stacks and 4096 items to the game's own drops; a larger one is refused whole and the drops stay as the game rolled them (`native_hooks/shared/loot.rs`, `LOOT_DROP_STACKS`, `LOOT_DROP_ITEMS`).
+change the result. A value of the wrong type is refused and the game keeps its own value. A `loot_drops` answer (a block, a mob death, an explosion or a player's use) may add at most 64 stacks and 4096 items to the game's own drops; a larger one is refused whole and the drops stay as the game rolled them (`native_hooks/shared/loot.rs`, `LOOT_DROP_STACKS`, `LOOT_DROP_ITEMS`).
 
 | Hook | Answer | Runs when |
 |---|---|---|
