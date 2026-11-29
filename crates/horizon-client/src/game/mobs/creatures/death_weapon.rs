@@ -354,7 +354,7 @@ impl Game<'_> {
             explosion: None,
             used: false,
         });
-        self.native_loot_drops(&context, &mut stacks);
+        self.native_mod_loot(&context, &mut stacks);
 
         // Stack-only modifiers may replace or reorder table results. Custom
         // item-entity state stays on complete records outside that list.

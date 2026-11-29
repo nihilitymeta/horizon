@@ -271,7 +271,8 @@ Each mod runs in its own Luau state (`state.rs`):
   process (`host.rs`, `MAX_LOG_LINE`), so one huge error message cannot fill them.
 - NBT arrays (`byte_array`, `int_array`, `long_array`) hold at most 65536 elements in total
   per conversion (`event-horizon-lua-convert`, `nbt.rs`, `MAX_ARRAY`): a table referenced from
-  several keys costs its elements at each reference. A nonzero number too small for a float
+  several keys costs its elements at each reference. A list of entries (a list of item stacks,
+  for one) shares that budget across all its entries, so the whole list is one conversion. A nonzero number too small for a float
   (it would round to 0) is refused; an exact 0 is fine.
 - A sound id is at most 256 characters (`native_hooks/shared.rs`, `sound_id`); a longer one is refused and the sound is not played.
 - A sound is heard within 16 blocks, times its volume above 1, and never farther than 256 blocks (`lan/containers.rs`, `sound_range`); the volume itself is sent as given. A sound name a hook gives is refused past 256 bytes, as a sound id is (`level_sounds.rs`).
@@ -374,7 +375,7 @@ Settings are read with `horizon.setting(key)` and changes are seen once with
 ## Loot hooks
 
 Four hooks take part in a loot roll. Each has one answer field, which the handler sets to
-change the result. A value of the wrong type is refused and the game keeps its own value.
+change the result. A value of the wrong type is refused and the game keeps its own value. A block's or a player's use `loot_drops` answer may add at most 64 stacks and 4096 items to the game's own drops; a larger one is refused whole and the drops stay as the game rolled them (`native_hooks/shared/loot.rs`, `LOOT_DROP_STACKS`, `LOOT_DROP_ITEMS`).
 
 | Hook | Answer | Runs when |
 |---|---|---|

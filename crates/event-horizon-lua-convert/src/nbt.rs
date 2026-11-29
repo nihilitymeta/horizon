@@ -17,6 +17,8 @@
 //! non-finite number is an error. Table fields are read raw, so no metamethod runs. Output is
 //! bounded by the same limits, and refuses what Lua cannot hold.
 
+use std::cell::Cell;
+
 use mlua::{Lua, Table, Value};
 use mod_api::{Compound, Tag};
 
@@ -30,6 +32,39 @@ pub const MAX_ENTRIES: usize = 4096;
 pub const MAX_STRING: usize = 32767;
 /// The most elements one array may hold.
 pub const MAX_ARRAY: usize = 65536;
+
+thread_local! {
+    /// The array elements charged so far to the conversion scope of this thread, if one is open.
+    static SHARED_ELEMENTS: Cell<Option<usize>> = const { Cell::new(None) };
+}
+
+/// Closes the scope it opened (if it opened one) when it drops, panic or not.
+struct ScopeGuard {
+    owner: bool,
+}
+
+impl Drop for ScopeGuard {
+    fn drop(&mut self) {
+        if self.owner {
+            SHARED_ELEMENTS.with(|total| total.set(None));
+        }
+    }
+}
+
+/// Runs `f` with one array budget shared by everything converted inside it: the list conversion
+/// (`Vec<T>`) opens one, so the elements of all a list's entries together stay within
+/// [`MAX_ARRAY`]. A scope opened inside another joins it.
+pub fn with_shared_array_budget<R>(f: impl FnOnce() -> R) -> R {
+    let owner = SHARED_ELEMENTS.with(|total| {
+        let open = total.get().is_some();
+        if !open {
+            total.set(Some(0));
+        }
+        !open
+    });
+    let _guard = ScopeGuard { owner };
+    f()
+}
 
 /// The key that marks a tagged value. A compound may not hold it.
 const TAG_KEY: &str = "__nbt";
@@ -76,7 +111,12 @@ impl Budget {
 
     fn elements(&mut self, count: usize) -> Result<(), ConvertError> {
         self.elements = self.elements.saturating_add(count);
-        if self.elements > MAX_ARRAY {
+        let shared = SHARED_ELEMENTS.with(|total| {
+            let next = total.get().map(|sum| sum.saturating_add(count));
+            total.set(next);
+            next
+        });
+        if self.elements > MAX_ARRAY || shared.is_some_and(|sum| sum > MAX_ARRAY) {
             return Err(ConvertError::new(format!(
                 "NBT arrays hold more than {MAX_ARRAY} elements in total"
             )));
@@ -649,6 +689,67 @@ mod tests {
         let mixed = small.replace("for i = 1, 10 do", "for i = 1, 22 do");
         let err = read(&mixed).expect_err("66000 elements");
         assert!(err.to_string().contains("65536 elements in total"), "{err}");
+    }
+
+    /// A Lua chunk that makes `big`: 65536 integers, the elements of one long array.
+    const BIG: &str = "local big = {} for i = 1, 65536 do big[i] = i end ";
+
+    /// A list of compounds converted by `Vec::<Compound>`, from a Lua chunk.
+    fn list_read(source: &str) -> Result<Vec<Compound>, ConvertError> {
+        let lua = Lua::new();
+        let nbt = install_constructors(&lua).expect("constructors");
+        lua.globals().raw_set("nbt", nbt).expect("global");
+        let value = lua
+            .load(source)
+            .eval::<Value>()
+            .map_err(|e| ConvertError::new(e.to_string()))?;
+        Vec::<Compound>::from_lua_value(&value)
+    }
+
+    #[test]
+    fn a_list_shares_one_array_budget_across_its_entries() {
+        // 1024 entries referencing one 65536-element array: 67,108,864 elements in all
+        let source = format!(
+            "{BIG} local arr = {{__nbt = \"long_array\", value = big}} \
+             local list = {{}} for i = 1, 1024 do list[i] = {{a = arr}} end return list"
+        );
+        let err = list_read(&source)
+            .map(|v| v.len())
+            .expect_err("a shared array over a whole list");
+        assert!(err.to_string().contains("65536 elements in total"), "{err}");
+    }
+
+    #[test]
+    fn a_list_of_small_arrays_within_the_total_converts() {
+        // 10 entries of 1000 elements each: 10000 in all
+        let source = "local t = {} for i = 1, 1000 do t[i] = 1 end local list = {} \
+             for i = 1, 10 do list[i] = {a = {__nbt = \"long_array\", value = t}} end return list";
+        assert_eq!(list_read(source).expect("10000 elements").len(), 10);
+    }
+
+    #[test]
+    fn a_list_holding_one_full_array_converts() {
+        let source = format!("{BIG} return {{ {{a = {{__nbt = \"long_array\", value = big}}}} }}");
+        assert_eq!(list_read(&source).expect("65536 elements").len(), 1);
+        // and a second list converted after it gets a fresh budget
+        assert_eq!(list_read(&source).expect("a fresh budget").len(), 1);
+    }
+
+    #[test]
+    fn a_panic_inside_the_budget_scope_leaves_no_scope_behind() {
+        let caught = std::panic::catch_unwind(|| {
+            with_shared_array_budget(|| {
+                // charge 1000 elements to the scope, then panic inside it
+                let small = "local t = {} for i = 1, 1000 do t[i] = 1 end \
+                     return { {a = {__nbt = \"long_array\", value = t}} }";
+                let _ = list_read(small);
+                panic!("inside the scope");
+            })
+        });
+        assert!(caught.is_err());
+        // a leaked count of 1000 would refuse this 65536-element array
+        let source = format!("{BIG} return {{ {{a = {{__nbt = \"long_array\", value = big}}}} }}");
+        assert_eq!(list_read(&source).expect("no leftover count").len(), 1);
     }
 
     #[test]

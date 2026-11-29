@@ -691,6 +691,51 @@ mod tests {
         assert!(stack_value(&host, &bad).is_err());
     }
 
+    /// A list of stacks from a Lua chunk that builds `count` apples, each with `nbt` as its tag.
+    fn apples_source(count: usize, nbt: &str) -> String {
+        format!(
+            "local big = {{}} for i = 1, 65536 do big[i] = i end \
+             local arr = {{__nbt = \"long_array\", value = big}} \
+             local list = {{}} for i = 1, {count} do list[i] = {{id = \"minecraft:apple\", count = 1, nbt = {nbt}}} end return list"
+        )
+    }
+
+    #[test]
+    fn a_stack_list_shares_one_array_budget_across_its_entries() {
+        let host = Items {
+            calls: Cell::new(0),
+        };
+        let lua = mlua::Lua::new();
+        let source = apples_source(1024, "{a = arr}");
+        let value = lua_value(&lua, &source);
+        let err = stack_list_value(&host, &value)
+            .map(|v| v.len())
+            .expect_err("1024 stacks sharing one array");
+        assert!(err.contains("65536 elements in total"), "{err}");
+    }
+
+    #[test]
+    fn a_stack_list_of_small_arrays_within_the_total_converts() {
+        let host = Items {
+            calls: Cell::new(0),
+        };
+        let lua = mlua::Lua::new();
+        let source = "local t = {} for i = 1, 1000 do t[i] = 1 end local list = {} \
+             for i = 1, 10 do list[i] = {id = \"minecraft:apple\", count = 1, nbt = {a = {__nbt = \"long_array\", value = t}}} end return list";
+        let value = lua_value(&lua, source);
+        assert_eq!(stack_list_value(&host, &value).map(|v| v.len()), Ok(10));
+    }
+
+    #[test]
+    fn a_single_stack_with_one_full_array_converts() {
+        let host = Items {
+            calls: Cell::new(0),
+        };
+        let lua = mlua::Lua::new();
+        let value = lua_value(&lua, &apples_source(1, "{a = arr}"));
+        assert_eq!(stack_list_value(&host, &value).map(|v| v.len()), Ok(1));
+    }
+
     #[test]
     fn a_list_with_an_empty_entry_is_refused_whole() {
         let host = Items {

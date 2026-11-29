@@ -528,7 +528,7 @@ impl Game<'_> {
             explosion: None,
             used,
         });
-        self.native_loot_drops(&context, &mut drops);
+        self.native_mod_loot(&context, &mut drops);
         for stack in drops {
             if stack.count > 0 && &*stack.item != "minecraft:air" {
                 self.spawn_item_own(stack, at, 10);

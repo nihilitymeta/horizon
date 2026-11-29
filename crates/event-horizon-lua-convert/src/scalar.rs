@@ -267,41 +267,47 @@ pub const MAX_LIST_ITEMS: usize = 1024;
 /// most [`MAX_LIST_ITEMS`] items. A bad item refuses the whole list, and the error names the item.
 impl<T: FromLuaValue> FromLuaValue for Vec<T> {
     fn from_lua_value(value: &Value) -> Result<Self, ConvertError> {
-        let Value::Table(table) = value else {
-            return Err(ConvertError::expected("array table", value));
+        crate::nbt::with_shared_array_budget(|| list_from_lua_value(value))
+    }
+}
+
+/// The list conversion of [`Vec`], run inside a shared array budget: the array elements of all
+/// the entries together stay within the NBT limit.
+fn list_from_lua_value<T: FromLuaValue>(value: &Value) -> Result<Vec<T>, ConvertError> {
+    let Value::Table(table) = value else {
+        return Err(ConvertError::expected("array table", value));
+    };
+    let mut entries: Vec<(i64, Value)> = Vec::new();
+    for pair in table.pairs::<Value, Value>() {
+        let (key, item) =
+            pair.map_err(|err| ConvertError::new(format!("cannot read the list: {err}")))?;
+        let index = match key {
+            Value::Integer(i) => i,
+            Value::Number(n) if n.is_finite() && n.fract() == 0.0 && n.abs() < 1e15 => n as i64,
+            _ => return Err(ConvertError::new("a list has a key that is not an index")),
         };
-        let mut entries: Vec<(i64, Value)> = Vec::new();
-        for pair in table.pairs::<Value, Value>() {
-            let (key, item) =
-                pair.map_err(|err| ConvertError::new(format!("cannot read the list: {err}")))?;
-            let index = match key {
-                Value::Integer(i) => i,
-                Value::Number(n) if n.is_finite() && n.fract() == 0.0 && n.abs() < 1e15 => n as i64,
-                _ => return Err(ConvertError::new("a list has a key that is not an index")),
-            };
-            if entries.len() == MAX_LIST_ITEMS {
+        if entries.len() == MAX_LIST_ITEMS {
+            return Err(ConvertError::new(format!(
+                "a list is over the cap of {MAX_LIST_ITEMS} items"
+            )));
+        }
+        entries.push((index, item));
+    }
+    entries.sort_unstable_by_key(|(index, _)| *index);
+    entries
+        .into_iter()
+        .enumerate()
+        .map(|(position, (index, item))| {
+            if index != position as i64 + 1 {
                 return Err(ConvertError::new(format!(
-                    "a list is over the cap of {MAX_LIST_ITEMS} items"
+                    "a list has a hole at item {}",
+                    position + 1
                 )));
             }
-            entries.push((index, item));
-        }
-        entries.sort_unstable_by_key(|(index, _)| *index);
-        entries
-            .into_iter()
-            .enumerate()
-            .map(|(position, (index, item))| {
-                if index != position as i64 + 1 {
-                    return Err(ConvertError::new(format!(
-                        "a list has a hole at item {}",
-                        position + 1
-                    )));
-                }
-                T::from_lua_value(&item)
-                    .map_err(|err| ConvertError::new(format!("item {index}: {err}")))
-            })
-            .collect()
-    }
+            T::from_lua_value(&item)
+                .map_err(|err| ConvertError::new(format!("item {index}: {err}")))
+        })
+        .collect()
 }
 
 impl<T: ToLuaValue> ToLuaValue for Vec<T> {
