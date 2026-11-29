@@ -21,7 +21,6 @@ BossBarRef::set_play_boss_music
 BossBarRef::set_value
 BossBarRef::set_visible
 ChunkRef::resend
-ChunkRef::set_forced
 DisplayRef::set_alignment
 DisplayRef::set_background
 DisplayRef::set_billboard
@@ -199,6 +198,7 @@ RaidRef::stop
 # gated writes (power)
 BossBarRef::remove world
 BossBarRef::remove_player world
+ChunkRef::set_forced world
 EntityRef::run_command commands
 EntityRef::run_command_with_output commands
 EntityRef::discard world

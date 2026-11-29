@@ -4114,6 +4114,7 @@ export type ChunkRef = {
 	loaded: (ChunkRef) -> boolean,
 	pos: (ChunkRef) -> { x: number, y: number },
 	resend: (ChunkRef) -> (),
+	-- needs the "world" power (granted by the owner in lua-mods/enabled.toml)
 	set_forced: (ChunkRef, boolean) -> boolean,
 	status: (ChunkRef) -> ChunkStatus?,
 	tickets: (ChunkRef) -> {ChunkTicket}?,

@@ -199,6 +199,7 @@ fn is_server_write(member: &MemberIr) -> bool {
 pub const GATED_WRITES: &[(&str, &str)] = &[
     ("BossBarRef::remove", "world"),
     ("BossBarRef::remove_player", "world"),
+    ("ChunkRef::set_forced", "world"),
     ("EntityRef::discard", "world"),
     ("EntityRef::remove_tag", "world"),
     ("EntityRef::teleport_to_level", "world"),

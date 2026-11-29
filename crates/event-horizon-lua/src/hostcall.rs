@@ -941,6 +941,10 @@ mod tests {
     }
 
     impl LevelsBackendMut for Fake {
+        fn chunk_set_forced(&mut self, _: ChunkRef, _: bool) -> bool {
+            self.writes += 1;
+            true
+        }
         fn level_set_weather(&mut self, _: LevelRef, _: i32, _: i32, _: bool, _: bool) -> bool {
             self.writes += 1;
             true
@@ -3029,6 +3033,57 @@ mod tests {
         assert_eq!(lines, ["true nil"]);
         assert_eq!(fake.writes, 1);
         assert_eq!(fake.glowing, Some(true));
+    }
+
+    /// Mod `id` whose handler on `HOOK` runs `event.chunk:set_forced(true)` under pcall and logs `ok err`,
+    /// with the powers the scan gives it.
+    fn forcing(root: &Path, id: &str, requested: &[Power], granted: &[Power]) -> LuaMod {
+        let source = "horizon.on(\"block_receive_game\", function(event)\n\
+               local ok, err = pcall(function() event.chunk:set_forced(true) end)\n\
+               horizon.log(tostring(ok) .. \" \" .. tostring(err))\n\
+             end)";
+        let mut m = load(root, id, source);
+        m.set_powers(crate::powers::effective(requested, granted));
+        m
+    }
+
+    /// A forced chunk is saved with the world, so it is a gated write under the real table: without
+    /// the `world` power (requested and granted) the host is not called.
+    #[test]
+    fn a_forced_chunk_needs_the_world_power_and_the_host_is_not_called_without_it() {
+        let root = tempfile::tempdir().unwrap();
+        for (id, requested, granted) in [
+            ("cf_none", &[][..], &[][..]),
+            ("cf_inert_grant", &[][..], &[Power::World][..]),
+            ("cf_not_granted", &[Power::World][..], &[][..]),
+        ] {
+            let host = LuaHost::new(vec![forcing(root.path(), id, requested, granted)]);
+            let _phase = mod_api::__private::PhaseOwner::new(mod_api::__private::ModPhase::World);
+            let mut fake = Fake::at([0.0; 3]);
+            fire_families(&host, TurnHost::Server(&mut fake));
+            let lines = host.mods()[0].log_lines();
+            assert_eq!(lines.len(), 1, "{id}");
+            assert!(
+                lines[0].starts_with("false runtime error: ")
+                    && lines[0].contains(&format!(
+                        "set_forced needs the \"world\" power; it is not in effect for {id}"
+                    )),
+                "{id}: {}",
+                lines[0]
+            );
+            assert_eq!(fake.writes, 0, "{id}: the host must not be called");
+        }
+        let host = LuaHost::new(vec![forcing(
+            root.path(),
+            "cf_both",
+            &[Power::World],
+            &[Power::World],
+        )]);
+        let _phase = mod_api::__private::PhaseOwner::new(mod_api::__private::ModPhase::World);
+        let mut fake = Fake::at([0.0; 3]);
+        fire_families(&host, TurnHost::Server(&mut fake));
+        assert_eq!(host.mods()[0].log_lines(), ["true nil"]);
+        assert_eq!(fake.writes, 1);
     }
 
     #[test]
