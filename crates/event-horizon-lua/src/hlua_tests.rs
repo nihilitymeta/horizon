@@ -449,7 +449,10 @@ fn open_bytes(bytes: &[u8]) -> Result<Package, Refusal> {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("mod.hlua");
     std::fs::write(&path, bytes).unwrap();
-    Package::open_archive(&path)
+    let package = Package::open_archive(&path);
+    // A package reads its archive by path, so the file must outlive the helper: the folder is kept.
+    std::mem::forget(dir);
+    package
 }
 
 fn refused_bytes(bytes: &[u8]) -> Refusal {
@@ -1199,4 +1202,69 @@ fn an_archive_with_two_scripts_reads_the_same_scripts_as_its_folder() {
     let scripts = archive.entry_sources().unwrap();
     assert_eq!(scripts.len(), 2);
     assert_eq!(scripts, folder.entry_sources().unwrap());
+}
+
+/// A zip archive at `path` with the valid manifest and a `main.luau` that is `script`.
+fn write_archive(path: &Path, script: &str) {
+    std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+    let file = std::fs::File::create(path).unwrap();
+    let mut writer = ZipWriter::new(file);
+    for (name, bytes) in [("lua-mod.toml", MANIFEST), ("main.luau", script)] {
+        writer
+            .start_file(name, SimpleFileOptions::default())
+            .unwrap();
+        writer.write_all(bytes.as_bytes()).unwrap();
+    }
+    writer.finish().unwrap();
+}
+
+#[test]
+fn an_archive_replaced_after_it_was_opened_is_refused_not_read() {
+    let root = tempfile::tempdir().unwrap();
+    let path = root.path().join("mod.hlua");
+    write_archive(&path, "return { first = true }\n");
+    let pkg = Package::open_archive(&path).unwrap();
+    // A read pools the handle; the replacement below must still refuse, not read the pooled one.
+    assert_eq!(
+        pkg.entry_source("main.luau").unwrap(),
+        "return { first = true }\n"
+    );
+    // Another file takes the name: a new inode, so the package must not read the old bytes or the new.
+    let other = root.path().join("other.part");
+    write_archive(&other, "return { second = true }\n");
+    std::fs::rename(&other, &path).unwrap();
+    assert_eq!(pkg.entry_source("main.luau"), Err(Refusal::Changed));
+}
+
+/// A zip archive at `path` with `files` (name, text) in order.
+fn write_zip_file(path: &Path, files: &[(String, String)]) {
+    let file = std::fs::File::create(path).unwrap();
+    let mut writer = ZipWriter::new(file);
+    for (name, text) in files {
+        writer
+            .start_file(name.as_str(), SimpleFileOptions::default())
+            .unwrap();
+        writer.write_all(text.as_bytes()).unwrap();
+    }
+    writer.finish().unwrap();
+}
+
+#[test]
+fn reading_many_files_of_one_archive_opens_it_at_most_twice() {
+    let root = tempfile::tempdir().unwrap();
+    let path = root.path().join("many.hlua");
+    let names: Vec<String> = (0..200).map(|i| format!("assets/f{i:03}.json")).collect();
+    let mut files = vec![("lua-mod.toml".to_string(), MANIFEST.to_string())];
+    files.push(("main.luau".to_string(), "return {}\n".to_string()));
+    for name in &names {
+        files.push((name.clone(), "{}".to_string()));
+    }
+    write_zip_file(&path, &files);
+    let pkg = Package::open_archive(&path).unwrap();
+    let before = crate::hlua::READ_OPENS.with(|c| c.get());
+    for name in &names {
+        assert_eq!(pkg.read_asset(name).unwrap(), b"{}");
+    }
+    let opened = crate::hlua::READ_OPENS.with(|c| c.get()) - before;
+    assert!(opened <= 2, "{opened} opens for 200 reads");
 }

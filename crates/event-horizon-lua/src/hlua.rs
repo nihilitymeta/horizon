@@ -18,7 +18,7 @@ use std::collections::{HashMap, HashSet};
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
+use std::sync::{Mutex, MutexGuard};
 
 use zip::read::{ArchiveOffset, Config, ZipFile};
 use zip::{CompressionMethod, ZipArchive};
@@ -374,8 +374,120 @@ struct Entry {
 enum Source {
     /// A folder; each entry is opened by its path under the folder, checked on every read.
     Folder(PathBuf),
-    /// An archive, opened once. Entries are read through this handle and nothing else.
-    Archive(Mutex<ZipArchive<File>>),
+    /// An archive. No handle is kept: each read opens `path` again, and refuses it if it is no
+    /// longer the file `file` says it was when the package was opened. So a package holds no
+    /// descriptor, and a thousand packages cost none.
+    Archive { path: PathBuf, file: FileId },
+}
+
+/// What a file was when it was opened: its length and, on Unix, its device and inode.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+struct FileId {
+    len: u64,
+    #[cfg(unix)]
+    dev: u64,
+    #[cfg(unix)]
+    ino: u64,
+}
+
+fn file_id(file: &File) -> Result<FileId, Refusal> {
+    Ok(id_of(&file.metadata().map_err(|_| Refusal::Unreadable)?))
+}
+
+fn id_of(meta: &std::fs::Metadata) -> FileId {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        FileId {
+            len: meta.len(),
+            dev: meta.dev(),
+            ino: meta.ino(),
+        }
+    }
+    #[cfg(not(unix))]
+    {
+        FileId { len: meta.len() }
+    }
+}
+
+/// The archive handles kept open between reads, at most this many in all, most recently used last.
+const POOL_MAX: usize = 16;
+
+/// An open archive, and the path and identity it was opened with.
+struct Pooled {
+    path: PathBuf,
+    file: FileId,
+    archive: ZipArchive<File>,
+}
+
+static POOL: Mutex<Vec<Pooled>> = Mutex::new(Vec::new());
+
+#[cfg(test)]
+thread_local! {
+    /// The archives this thread opened for a read (not pooled): a test counts the pool's misses.
+    pub(crate) static READ_OPENS: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+/// The pool's lock. A poisoned lock is taken anyway: the pool only holds handles.
+fn lock_pool() -> MutexGuard<'static, Vec<Pooled>> {
+    POOL.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+/// The identity the path names now, with `open_plain`'s checks (no symlink, a regular file), and
+/// without opening it.
+fn path_id(path: &Path) -> Result<FileId, Refusal> {
+    let meta = std::fs::symlink_metadata(path).map_err(|_| Refusal::Unreadable)?;
+    if meta.file_type().is_symlink() {
+        return Err(Refusal::Symlink);
+    }
+    if !meta.is_file() {
+        return Err(Refusal::NotPlain);
+    }
+    Ok(id_of(&meta))
+}
+
+/// An archive for a read of `path`, which must still be the file `file`: a pooled handle of it if
+/// there is one (it is taken out of the pool, so no other read uses it), else a new one.
+fn take_archive(path: &Path, file: FileId) -> Result<ZipArchive<File>, Refusal> {
+    let pooled = {
+        let mut pool = lock_pool();
+        pool.iter()
+            .position(|p| p.file == file && p.path.as_path() == path)
+            .map(|i| pool.remove(i))
+    };
+    if let Some(pooled) = pooled {
+        return Ok(pooled.archive);
+    }
+    #[cfg(test)]
+    READ_OPENS.with(|c| c.set(c.get() + 1));
+    let handle = open_plain(path)?;
+    if file_id(&handle)? != file {
+        return Err(Refusal::Changed);
+    }
+    open_archive_handle(handle)
+}
+
+/// The zip reader over an archive file, with its directory at offset zero.
+fn open_archive_handle(file: File) -> Result<ZipArchive<File>, Refusal> {
+    let config = Config {
+        archive_offset: ArchiveOffset::Known(0),
+    };
+    ZipArchive::with_config(config, file).map_err(|_| Refusal::NotZip)
+}
+
+/// Puts an archive back at the end of the pool, and drops the oldest handles past `POOL_MAX`. The
+/// handles dropped are closed after the lock is released.
+fn put_archive(path: &Path, file: FileId, archive: ZipArchive<File>) {
+    let mut pool = lock_pool();
+    pool.push(Pooled {
+        path: path.to_path_buf(),
+        file,
+        archive,
+    });
+    let overflow = pool.len().saturating_sub(POOL_MAX);
+    let evicted: Vec<Pooled> = pool.drain(..overflow).collect();
+    drop(pool);
+    drop(evicted);
 }
 
 /// A checked `.hlua` package, or a folder with the same layout.
@@ -407,7 +519,8 @@ impl Package {
     /// CRC is checked by the zip reader) before the package is returned.
     pub fn open_archive(path: &Path) -> Result<Package, Refusal> {
         let mut file = open_plain(path)?;
-        let len = file.metadata().map_err(|_| Refusal::Unreadable)?.len();
+        let file_id = file_id(&file)?;
+        let len = file_id.len;
         if len > MAX_ARCHIVE {
             return Err(Refusal::ArchiveTooLarge);
         }
@@ -418,21 +531,28 @@ impl Package {
         check_directory(&mut file, &directory)?;
         // A fixed offset of zero: the zip reader does not search for the directory, so bytes
         // in front of the archive refuse it instead of being skipped.
-        let config = Config {
-            archive_offset: ArchiveOffset::Known(0),
+        // The archive is checked through this handle, then pooled with its identity: `finish` and
+        // the later reads go through the path, which is checked against that identity on each read.
+        let (entries, archive) = {
+            let mut archive = open_archive_handle(file)?;
+            if archive.offset() != 0 || archive.len() as u64 != directory.count {
+                return Err(Refusal::NotZip);
+            }
+            let mut entries = Vec::with_capacity(archive.len());
+            for index in 0..archive.len() {
+                let raw = archive.by_index_raw(index).map_err(|_| Refusal::NotZip)?;
+                entries.push(archive_entry(&raw, index)?);
+            }
+            check_entries(&entries)?;
+            verify_contents(&mut archive, &entries)?;
+            (entries, archive)
         };
-        let mut archive = ZipArchive::with_config(config, file).map_err(|_| Refusal::NotZip)?;
-        if archive.offset() != 0 || archive.len() as u64 != directory.count {
-            return Err(Refusal::NotZip);
-        }
-        let mut entries = Vec::with_capacity(archive.len());
-        for index in 0..archive.len() {
-            let raw = archive.by_index_raw(index).map_err(|_| Refusal::NotZip)?;
-            entries.push(archive_entry(&raw, index)?);
-        }
-        check_entries(&entries)?;
-        verify_contents(&mut archive, &entries)?;
-        finish(Source::Archive(Mutex::new(archive)), entries)
+        put_archive(path, file_id, archive);
+        let source = Source::Archive {
+            path: path.to_path_buf(),
+            file: file_id,
+        };
+        finish(source, entries)
     }
 
     pub fn manifest(&self) -> &Manifest {
@@ -715,11 +835,20 @@ fn walk(root: &Path) -> Result<Vec<Entry>, Refusal> {
     let mut out: Vec<Entry> = Vec::new();
     let mut stack: Vec<(PathBuf, String)> = vec![(root.to_path_buf(), String::new())];
     while let Some((dir, prefix)) = stack.pop() {
-        // Sorted, so a refusal names the same entry every time (read_dir order is arbitrary).
-        let mut children = std::fs::read_dir(&dir)
+        // Every child is an entry, so a folder that would pass the limit stops the read at the
+        // limit: at most MAX_ENTRIES + 1 - out.len() children are read, not the whole folder.
+        let room = MAX_ENTRIES + 1 - out.len();
+        let mut children = Vec::new();
+        for child in std::fs::read_dir(&dir)
             .map_err(|_| Refusal::Unreadable)?
-            .collect::<Result<Vec<_>, _>>()
-            .map_err(|_| Refusal::Unreadable)?;
+            .take(room)
+        {
+            children.push(child.map_err(|_| Refusal::Unreadable)?);
+        }
+        if children.len() == room {
+            return Err(Refusal::TooManyEntries);
+        }
+        // Sorted, so a refusal names the same entry every time (read_dir order is arbitrary).
         children.sort_by_key(|child| child.file_name());
         for child in children {
             let file_name = child.file_name();
@@ -769,14 +898,24 @@ fn read_bytes(source: &Source, entry: &Entry, limit: u64) -> Result<Vec<u8>, Ref
             let file = open_within(root, &entry.name)?;
             read_capped(file, entry, limit)
         }
-        Source::Archive(archive) => {
-            let mut archive = archive.lock().map_err(|_| Refusal::Unreadable)?;
-            let reader = archive
-                .by_index(entry.index)
-                .map_err(|_| Refusal::Corrupt {
+        Source::Archive { path, file } => {
+            // Checked on every read, pooled or not: a path that no longer names this file is refused.
+            if path_id(path)? != *file {
+                return Err(Refusal::Changed);
+            }
+            let mut archive = take_archive(path, *file)?;
+            let result = {
+                let corrupt = || Refusal::Corrupt {
                     name: entry.name.clone(),
-                })?;
-            read_capped(reader, entry, limit)
+                };
+                let reader = archive.by_index(entry.index).map_err(|_| corrupt())?;
+                if reader.name_raw() != entry.name.as_bytes() {
+                    return Err(Refusal::Changed);
+                }
+                read_capped(reader, entry, limit)
+            };
+            put_archive(path, *file, archive);
+            result
         }
     }
 }

@@ -584,7 +584,7 @@ impl LuaMod {
 }
 
 /// `existing` (the code mods already recorded, in their order), then one record for each Lua mod
-/// that runs on the server (`Server` or `Both`), in load order. An id already in the list is not
+/// of side `Both`, in load order (`both_side_records`). An id already in the list is not
 /// added again, so merging the same mods twice changes nothing. A client-only mod does not
 /// affect a world, so it is not recorded.
 pub fn merged_records(existing: Option<Vec<ModRecord>>, mods: &[LuaMod]) -> Vec<ModRecord> {

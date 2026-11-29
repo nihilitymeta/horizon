@@ -1546,6 +1546,7 @@
   "lua_mod.refused.dev_path_missing": "The dev mod path does not exist.",
   "lua_mod.refused.dev_path_not_hlua": "A dev mod file must be a .hlua archive or a folder.",
   "lua_mod.refused.dev_paths_too_many": "More than %1$s dev mod paths are given.",
+  "lua_mod.refused.id_taken_by_mod": "The id %1$s is used by an installed mod that is not a Lua mod.",
   "lua_mod.refused.duplicate_id": "The id %1$s is already used by %2$s.",
   "lua_mod.refused.duplicate_name": "%1$s is in the package twice.",
   "lua_mod.refused.duplicate_power": "The power %1$s is listed twice.",

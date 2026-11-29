@@ -8,8 +8,10 @@
 //!
 //! Rules, in order: a symlink that names a package or points at a folder is refused by name; other
 //! entries of `lua-mods/` are ignored; at most `MAX_DEV_PATHS` dev paths and `MAX_MODS` candidates
-//! are read, the rest refused; a dev mod replaces an installed one with its id; the first of two
-//! mods with one id by file name is kept; a disabled installed mod is listed, not loaded.
+//! are read, the rest refused; a Lua mod whose id an installed code or content mod has is refused
+//! (a save keys its data by the mod's id, so two mods with one id would share it); a dev mod
+//! replaces an installed one with its id; the first of two mods with one id by file name is kept;
+//! a disabled installed mod is listed, not loaded.
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -61,6 +63,10 @@ pub enum Fault {
     ReplacedByDev {
         id: String,
     },
+    /// A Lua mod whose id an installed code or content mod (not Lua) already has.
+    TakenByMod {
+        id: String,
+    },
     DevPathMissing,
     /// A dev path that is a file and not a `.hlua` archive.
     DevPathNotHlua,
@@ -95,6 +101,7 @@ impl Fault {
             Fault::Package(refusal) => refusal.key(),
             Fault::DuplicateId { .. } => "lua_mod.refused.duplicate_id",
             Fault::ReplacedByDev { .. } => "lua_mod.refused.replaced_by_dev",
+            Fault::TakenByMod { .. } => "lua_mod.refused.id_taken_by_mod",
             Fault::DevPathMissing => "lua_mod.refused.dev_path_missing",
             Fault::DevPathNotHlua => "lua_mod.refused.dev_path_not_hlua",
             Fault::DevPathsTooMany { .. } => "lua_mod.refused.dev_paths_too_many",
@@ -115,6 +122,7 @@ impl Fault {
                 vec![("id", id.clone()), ("first", first.clone())]
             }
             Fault::ReplacedByDev { id }
+            | Fault::TakenByMod { id }
             | Fault::DependencyDisabled { id }
             | Fault::DependencyRefused { id } => vec![("id", id.clone())],
             Fault::DevPathsTooMany { max } | Fault::TooManyMods { max } => {
@@ -144,6 +152,9 @@ impl Fault {
                 format!("the id {id:?} is already used by {first:?}")
             }
             Fault::ReplacedByDev { id } => format!("a dev mod with the id {id:?} replaces it"),
+            Fault::TakenByMod { id } => {
+                format!("the id {id:?} is used by an installed mod that is not a Lua mod")
+            }
             Fault::DevPathMissing => "the dev path does not exist".into(),
             Fault::DevPathNotHlua => "a dev file must be a .hlua archive or a folder".into(),
             Fault::DevPathsTooMany { max } => format!("more than {max} dev paths are given"),
@@ -228,6 +239,42 @@ pub fn scan(game_dir: &Path, dev_paths: &[PathBuf]) -> Scan {
 /// `scan`, for the game's role: on a dedicated server (`dedicated`) a client-only mod is skipped,
 /// as `Scan::skipped`, and counts as disabled for the mods that depend on it.
 pub fn scan_on(game_dir: &Path, dev_paths: &[PathBuf], dedicated: bool) -> Scan {
+    scan_among(
+        game_dir,
+        dev_paths,
+        dedicated,
+        &installed_other_ids(game_dir),
+    )
+}
+
+/// The ids of the installed code mods (native and wasm, compiled in or in `horizon-native-mods`)
+/// and of the installed content mods (`horizon-mods`), whether enabled or not. A package that does
+/// not read is not installed for this purpose: it could not load either.
+fn installed_other_ids(game_dir: &Path) -> HashSet<String> {
+    let mut ids: HashSet<String> = mod_api::__private::installed_code_ids()
+        .map(str::to_string)
+        .collect();
+    for dir in [
+        horizon_mod_package::mod_list::DIR,
+        horizon_mod_package::mod_list::NATIVE_DIR,
+    ] {
+        for path in horizon_mod_package::find(&game_dir.join(dir)) {
+            if let Ok(package) = horizon_mod_package::Package::read(&path) {
+                ids.insert(package.manifest.id.clone());
+            }
+        }
+    }
+    ids
+}
+
+/// `scan_on` with the ids of the other installed mods given (`others`): a Lua mod with one of them
+/// is refused with `Fault::TakenByMod`, and the rest of the scan is unchanged.
+pub(crate) fn scan_among(
+    game_dir: &Path,
+    dev_paths: &[PathBuf],
+    dedicated: bool,
+    others: &HashSet<String>,
+) -> Scan {
     let mut out = Scan::default();
     let states = enabled::read(game_dir);
     out.notices.extend(states.notice.clone());
@@ -288,7 +335,9 @@ pub fn scan_on(game_dir: &Path, dev_paths: &[PathBuf], dedicated: bool) -> Scan 
             side: manifest.side,
         };
         let name = file_name(&candidate.path);
-        let fault = if candidate.dev {
+        let fault = if others.contains(&id) {
+            Some(Fault::TakenByMod { id: id.clone() })
+        } else if candidate.dev {
             match taken.get(&id) {
                 Some(first) => Some(Fault::DuplicateId {
                     id: id.clone(),

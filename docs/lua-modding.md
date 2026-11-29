@@ -90,7 +90,9 @@ dependencies = { beta = "^1" }
 | `settings` | up to 64 settings; nesting up to 4 levels; strings up to 256 bytes | `MAX_SETTINGS`, `MAX_SETTING_DEPTH`, `MAX_SETTING_TEXT` |
 
 The manifest is read only up to 64 KiB (`MAX_MANIFEST`). The ids `minecraft`, `c` and
-`horizon` are reserved and refused (`RESERVED_IDS`).
+`horizon` are reserved and refused (`RESERVED_IDS`). An id that an installed code mod or
+content mod already uses is refused too: the Lua mod shows as refused on the Mods screen, and
+the other mods still load.
 
 `side` decides where the mod runs. On a dedicated server a client-only mod is not
 loaded; it is listed with a notice, not a refusal (`discover.rs`,

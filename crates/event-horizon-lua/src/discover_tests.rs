@@ -619,6 +619,7 @@ fn every_key() -> Vec<&'static str> {
             Fault::Package(_)
             | Fault::DuplicateId { .. }
             | Fault::ReplacedByDev { .. }
+            | Fault::TakenByMod { .. }
             | Fault::DevPathMissing
             | Fault::DevPathNotHlua
             | Fault::DevPathsTooMany { .. }
@@ -898,4 +899,85 @@ fn a_dev_mod_takes_its_grants_from_the_file_by_id() {
     let scan = run_scan(root.path(), &[dev]);
     assert!(scan.loaded[0].dev);
     assert_eq!(scan.loaded[0].powers, [Power::World]);
+}
+
+/// `<root>/horizon-mods/<name>/` as an installed content package with `id` (its manifest only).
+fn content_folder(root: &Path, name: &str, id: &str) -> PathBuf {
+    let manifest = format!(
+        "id = '{id}'\nname = '{id}'\nversion = '1'\napi = '0.2'\ncapabilities = ['registries']\n"
+    );
+    let dir = root.join(horizon_mod_package::mod_list::DIR).join(name);
+    write_folder(
+        &dir,
+        &[(
+            horizon_mod_package::manifest::MANIFEST.to_string(),
+            manifest,
+        )],
+    )
+}
+
+#[test]
+fn a_lua_mod_with_the_id_of_an_installed_content_mod_is_refused() {
+    let root = tempfile::tempdir().unwrap();
+    content_folder(root.path(), "taken", "taken_id");
+    folder(root.path(), "mine", "taken_id", "");
+    folder(root.path(), "free", "free_id", "");
+    let scan = run_scan(root.path(), &[]);
+    assert_eq!(loaded_ids(&scan), ["free_id"]);
+    assert_eq!(
+        refused_keys(&scan),
+        [("mine".to_string(), "lua_mod.refused.id_taken_by_mod")]
+    );
+    assert_eq!(
+        scan.refused[0].fault.args(),
+        [("id", "taken_id".to_string())]
+    );
+}
+
+#[test]
+fn a_lua_mod_with_the_id_of_a_compiled_in_code_mod_is_refused() {
+    let root = tempfile::tempdir().unwrap();
+    folder(root.path(), "mine", "code_id", "");
+    let others = std::collections::HashSet::from(["code_id".to_string()]);
+    let scan = crate::discover::scan_among(root.path(), &[], false, &others);
+    assert!(scan.loaded.is_empty());
+    assert_eq!(
+        refused_keys(&scan),
+        [("mine".to_string(), "lua_mod.refused.id_taken_by_mod")]
+    );
+}
+
+/// The open descriptors of this process that name a file under `dir`.
+#[cfg(target_os = "linux")]
+fn descriptors_under(dir: &Path) -> usize {
+    std::fs::read_dir("/proc/self/fd")
+        .unwrap()
+        .flatten()
+        .filter_map(|entry| std::fs::read_link(entry.path()).ok())
+        .filter(|target| target.starts_with(dir))
+        .count()
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn a_scan_of_many_archives_holds_no_descriptor_for_them() {
+    let root = tempfile::tempdir().unwrap();
+    let lua = std::fs::canonicalize(root.path()).unwrap().join(DIR);
+    for i in 0..600 {
+        archive(root.path(), &format!("a{i:03}"), &format!("mod_{i:03}"), "");
+    }
+    let before = descriptors_under(&lua);
+    let scan = run_scan(root.path(), &[]);
+    assert_eq!(scan.loaded.len(), 600);
+    for scanned in &scan.loaded {
+        assert!(scanned.package.entry_source("main.luau").is_ok());
+    }
+    // The packages stay alive in the scan and were read; the pool holds at most 16 handles, and a
+    // read takes its handle out and back, so 16 more at most while a read is in progress.
+    let held = descriptors_under(&lua);
+    assert!(
+        held <= before + 32,
+        "{held} descriptors held by 600 packages"
+    );
+    drop(scan);
 }
