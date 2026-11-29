@@ -272,6 +272,9 @@ Each mod runs in its own Luau state (`state.rs`):
   per conversion (`event-horizon-lua-convert`, `nbt.rs`, `MAX_ARRAY`): a table referenced from
   several keys costs its elements at each reference. A nonzero number too small for a float
   (it would round to 0) is refused; an exact 0 is fine.
+- A sound id is at most 256 characters (`native_hooks/shared.rs`, `sound_id`); a longer one is refused and the sound is not played.
+- A sound is heard within 16 blocks, times its volume above 1, and never farther than 256 blocks (`lan/containers.rs`, `sound_range`); the volume itself is sent as given. A sound name a hook gives is refused past 256 bytes, as a sound id is (`level_sounds.rs`).
+- An entity's tag is at most 256 bytes, and an entity's tags come to at most 16 KiB in total (`native_entity_data.rs`, `tag_fits`); adding a tag past either limit, or past 1024 tags, returns false.
 
 Time is budgeted in several places:
 

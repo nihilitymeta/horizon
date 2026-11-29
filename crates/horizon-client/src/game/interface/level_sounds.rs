@@ -281,8 +281,13 @@ impl Game<'_> {
         if cancel || !level_sound_playable(at, volume_now, pitch_now) {
             return None;
         }
+        let name = id.to_string();
+        // A name a hook gives must be a sound id's size: a longer one would not decode on a client.
+        if name.len() > 256 {
+            return None;
+        }
         Some(HeardSound {
-            name: Cow::Owned(id.to_string()),
+            name: Cow::Owned(name),
             source: source_now,
             volume: volume_now,
             pitch: pitch_now,
@@ -451,6 +456,42 @@ mod tests {
                 assert!(game.bound_sounds.is_empty());
             });
         });
+    }
+
+    /// Renames every sound a hook is asked for to a namespaced id of `len` bytes.
+    struct Renamer(usize);
+    #[mod_api::__subscriptions]
+    impl mod_api::Hooks for Renamer {
+        fn play_level_sound_at_position(
+            &self,
+            _host: HostSide<'_>,
+            e: &mut mod_api::PlayLevelSoundAtPositionEvent,
+        ) -> mod_api::Flow {
+            let path = "a".repeat(self.0 - "mymod:".len());
+            *e.sound = mod_api::Identifier::parse(&format!("mymod:{path}")).unwrap();
+            mod_api::Flow::Continue
+        }
+    }
+
+    /// A sound name a hook gives is refused past 256 bytes, as `sound_id` refuses one a mod
+    /// asks for: such a name would not decode on a client.
+    #[test]
+    #[ignore = "daily"]
+    fn a_hook_name_past_256_bytes_is_refused() {
+        for (len, sent) in [(256, true), (257, false)] {
+            let mods = vec![mod_api::ModEntry::new("renamer", Box::new(Renamer(len)))].into();
+            mod_platform::testing::with_mods(mods, || {
+                with_game(|game| {
+                    let dim = game.dim.id().to_owned();
+                    let sound = super::LevelSound::new("minecraft:block.chest.locked", [2.0, 64.0, 2.0], 1.0, 1.0);
+                    let heard = game.ask_level_sound(&dim, sound);
+                    assert_eq!(heard.is_some(), sent, "a {len}-byte name");
+                    if let Some(heard) = heard {
+                        assert_eq!(heard.name.len(), len);
+                    }
+                });
+            });
+        }
     }
 
     /// `PlayLevelSoundEvent`: the tick's sounds are asked at a position, a

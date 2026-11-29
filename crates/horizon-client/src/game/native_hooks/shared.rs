@@ -1798,6 +1798,10 @@ pub(super) fn mod_particles_ok(
 }
 
 pub(super) fn sound_id(id: &str) -> bool {
+    // A longer id would not decode on a client (its reader takes 32767 characters).
+    if id.len() > 256 {
+        return false;
+    }
     let Some((namespace, path)) = id.split_once(':') else {
         return false;
     };
@@ -4803,6 +4807,19 @@ mod tests {
         ] {
             assert!(!super::sound_id(id), "{id}");
         }
+    }
+
+    /// A sound id is at most 256 characters: a longer one would not decode on a client, whose
+    /// reader takes 32767 characters of a packet's string field.
+    #[test]
+    fn sound_ids_are_at_most_256_characters() {
+        let at_limit = format!("mymod:{}", "a".repeat(256 - "mymod:".len()));
+        assert_eq!(at_limit.len(), 256);
+        assert!(super::sound_id(&at_limit));
+        let over = format!("mymod:{}", "a".repeat(257 - "mymod:".len()));
+        assert!(!super::sound_id(&over));
+        let huge = format!("mymod:{}", "a".repeat(40_000));
+        assert!(!super::sound_id(&huge));
     }
 
     /// A mod's property write: none for a key or value the block lacks, the

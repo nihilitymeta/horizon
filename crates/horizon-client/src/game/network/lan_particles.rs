@@ -739,7 +739,7 @@ impl Game<'_> {
                 (packet, _) => packet,
             }
             .encode();
-            let range = f64::from(heard.volume.max(1.0)) * 16.0;
+            let range = crate::lan::containers::sound_range(heard.volume);
             // Wrapped for the level's viewers too: one bound to an entity for those tracking it.
             let (dimension, at) = (sound.dimension, sound.at);
             host.hub

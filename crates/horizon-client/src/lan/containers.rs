@@ -54,12 +54,15 @@ pub fn captured_sound_packet(
 }
 
 pub(super) fn captured_sound_range(sound: &crate::audio::CapturedSound) -> f64 {
+    sound_range(sound.volume)
+}
+
+/// The blocks a sound of `volume` is sent within: 16, times the volume above 1 (`SoundEvent.getRange`),
+/// capped at 256 blocks so a huge volume cannot reach every player in the level. The volume itself
+/// goes out as given.
+pub fn sound_range(volume: f32) -> f64 {
     // SoundEvent.getRange multiplies as floats before the broadcast widens it.
-    f64::from(if sound.volume > 1.0 {
-        16.0 * sound.volume
-    } else {
-        16.0
-    })
+    f64::from(if volume > 1.0 { 16.0 * volume } else { 16.0 }).min(256.0)
 }
 
 /// A container click read from the world and not yet run (`Hub::prepare_click`).
@@ -213,7 +216,7 @@ impl Hub {
         // Level.playSound: soundSeedGenerator.nextLong per call, not the tick.
         let seed = self.next_sound_seed();
         let packet = self.sound_packet(name, at, volume, pitch, source, seed);
-        let range = f64::from(volume.max(1.0)) * 16.0;
+        let range = sound_range(volume);
         self.broadcast_near(at, range, &packet, except);
         self.send_viewed_sound(&self.config.dimension, at, range, None, || packet.encode());
     }
@@ -1248,8 +1251,20 @@ fn global_level_event_position(pos: [i32; 3], player: [f64; 3], same_level: bool
 
 #[cfg(test)]
 mod tests {
-    use super::{next_sound_seed, within_range};
+    use super::{next_sound_seed, sound_range, within_range};
     use horizon_core::random::LegacyRandom;
+
+    /// A sound's send range is 16 blocks, times its volume above 1, and never past 256 blocks.
+    #[test]
+    fn a_sounds_range_is_capped_at_256_blocks() {
+        assert_eq!(sound_range(0.5), 16.0);
+        assert_eq!(sound_range(1.0), 16.0);
+        assert_eq!(sound_range(4.0), 64.0);
+        assert_eq!(sound_range(16.0), 256.0);
+        assert_eq!(sound_range(17.0), 256.0);
+        assert_eq!(sound_range(1000.0), 256.0);
+        assert_eq!(sound_range(f32::MAX), 256.0);
+    }
 
     #[test]
     fn two_sounds_in_one_tick_get_different_seeds() {

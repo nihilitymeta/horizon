@@ -12,6 +12,22 @@ use mod_api::{EntityRef, MobCategory};
 /// The most tags an entity holds (`Entity.addTag`).
 const MAX_TAGS: usize = 1024;
 
+/// The longest tag, in bytes (`Entity.addTag` takes any; a mod's tag is kept small).
+const MAX_TAG_BYTES: usize = 256;
+/// The most bytes an entity's tags come to in all.
+const MAX_TAGS_BYTES: usize = 16 * 1024;
+
+/// Whether `tag` can be added to an entity holding `tags`: not already there, under the
+/// count, the tag's length and the total size limits. Only adding is checked: tags an
+/// entity already holds past a limit stay.
+fn tag_fits(tags: &[String], tag: &str) -> bool {
+    if tags.len() >= MAX_TAGS || tag.len() > MAX_TAG_BYTES || tags.iter().any(|x| x == tag) {
+        return false;
+    }
+    let total: usize = tags.iter().map(String::len).sum();
+    total + tag.len() <= MAX_TAGS_BYTES
+}
+
 impl Game<'_> {
     /// The entity's data as `/data get entity` shows it
     /// (`Entity.saveWithoutId`): its compound without `id`. An entity with no
@@ -93,7 +109,8 @@ impl Game<'_> {
         Some(self.tags_of(self.native_entity_target(entity)?))
     }
     /// Adds tag `tag` (`Entity.addTag`): false when it has it already, holds
-    /// 1024, its kind can't store tags yet, or the handle is stale. API 386.
+    /// 1024, the tag is over 256 bytes, its tags would pass 16 KiB, its kind
+    /// can't store tags yet, or the handle is stale. API 386.
     pub(super) fn entity_add_tag(&mut self, entity: EntityRef, tag: &str) -> bool {
         if self.remote.is_some() {
             return false;
@@ -102,7 +119,7 @@ impl Game<'_> {
             return false;
         };
         let mut tags = self.tags_of(t);
-        if tags.len() >= MAX_TAGS || tags.iter().any(|x| x == tag) {
+        if !tag_fits(&tags, tag) {
             return false;
         }
         tags.push(tag.to_owned());
@@ -312,6 +329,26 @@ mod tests {
         game.mobs
             .push(Mob::new(id, kind, Vec3::new(0.5, 70.0, 0.5), 0.0));
         game.entity(id).unwrap()
+    }
+
+    /// A tag is at most 256 bytes, and an entity's tags come to at most 16 KiB; a tag already
+    /// there is refused as before, and the count stays at 1024.
+    #[test]
+    fn tags_are_size_limited() {
+        use super::tag_fits;
+        let tag = |n: usize| "t".repeat(n);
+        assert!(tag_fits(&[], &tag(256)));
+        assert!(!tag_fits(&[], &tag(257)));
+        assert!(!tag_fits(&[], &tag(40_000)));
+        // 64 tags of 256 bytes is exactly 16 KiB; one more byte is over.
+        let full: Vec<String> = (0..64).map(|i| format!("{i:03}{}", "x".repeat(253))).collect();
+        assert_eq!(full.iter().map(String::len).sum::<usize>(), 16 * 1024);
+        assert!(!tag_fits(&full, "z"));
+        assert!(tag_fits(&full[..63], &tag(256)));
+        assert!(!tag_fits(&full[..63], &tag(257)));
+        assert!(!tag_fits(&full[..63], &full[0]));
+        let many: Vec<String> = (0..1024).map(|i| i.to_string()).collect();
+        assert!(!tag_fits(&many, "more"));
     }
 
     #[test]
