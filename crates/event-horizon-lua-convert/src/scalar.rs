@@ -179,7 +179,8 @@ impl FromLuaValue for f32 {
     fn from_lua_value(value: &Value) -> Result<Self, ConvertError> {
         let n = f64::from_lua_value(value)?;
         let narrowed = n as f32;
-        if narrowed.is_finite() {
+        // A nonzero value that narrows to zero is refused, not silently zeroed; an exact zero is fine.
+        if narrowed.is_finite() && (narrowed != 0.0 || n == 0.0) {
             Ok(narrowed)
         } else {
             Err(ConvertError::new(format!("expected f32, got {n}")))
@@ -459,6 +460,23 @@ mod tests {
     fn f32_rejects_values_too_large_for_it() {
         assert_eq!(f32::from_lua_value(&num(0.5)), Ok(0.5));
         assert!(f32::from_lua_value(&num(1e300)).is_err());
+    }
+
+    #[test]
+    fn f32_refuses_a_nonzero_value_that_narrows_to_zero() {
+        assert!(f32::from_lua_value(&num(1e-50)).is_err());
+        assert!(f32::from_lua_value(&num(-1e-50)).is_err());
+        assert_eq!(
+            f32::from_lua_value(&num(0.0)).map(f32::to_bits),
+            Ok(0.0f32.to_bits())
+        );
+        assert_eq!(
+            f32::from_lua_value(&num(-0.0)).map(f32::to_bits),
+            Ok((-0.0f32).to_bits())
+        );
+        // a subnormal f32 is a nonzero result, so it is accepted
+        let subnormal = f32::from_lua_value(&num(1e-40)).expect("subnormal");
+        assert!(subnormal > 0.0 && subnormal < f32::MIN_POSITIVE);
     }
 
     #[test]

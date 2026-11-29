@@ -55,10 +55,12 @@ const TWO_POW_63: f64 = 9_223_372_036_854_775_808.0;
 /// 2^53: the longs a Lua number holds exactly. Longs past it travel as decimal strings.
 const MAX_EXACT_LONG: u64 = 1 << 53;
 
-/// Counts the tags of one value against [`MAX_ENTRIES`].
+/// Counts the tags of one value against [`MAX_ENTRIES`], and the array elements of one whole
+/// conversion against [`MAX_ARRAY`]: each reference to an array table costs its elements again.
 #[derive(Default)]
 struct Budget {
     tags: usize,
+    elements: usize,
 }
 
 impl Budget {
@@ -67,6 +69,16 @@ impl Budget {
         if self.tags > MAX_ENTRIES {
             return Err(ConvertError::new(format!(
                 "NBT value has more than {MAX_ENTRIES} tags"
+            )));
+        }
+        Ok(())
+    }
+
+    fn elements(&mut self, count: usize) -> Result<(), ConvertError> {
+        self.elements = self.elements.saturating_add(count);
+        if self.elements > MAX_ARRAY {
+            return Err(ConvertError::new(format!(
+                "NBT arrays hold more than {MAX_ARRAY} elements in total"
             )));
         }
         Ok(())
@@ -192,7 +204,7 @@ fn read_value(value: &Value, parent: usize, budget: &mut Budget) -> Result<Tag, 
 
 fn read_table(table: &Table, parent: usize, budget: &mut Budget) -> Result<Tag, ConvertError> {
     if !raw_field(table, TAG_KEY)?.is_nil() {
-        return read_tagged(table);
+        return read_tagged(table, budget);
     }
     let level = level_under(parent)?;
     let entries = raw_entries(table, MAX_ENTRIES, "table")?;
@@ -230,7 +242,7 @@ fn read_table(table: &Table, parent: usize, budget: &mut Budget) -> Result<Tag, 
 }
 
 /// A tagged value: exactly `__nbt` (a tag name) and `value`.
-fn read_tagged(table: &Table) -> Result<Tag, ConvertError> {
+fn read_tagged(table: &Table, budget: &mut Budget) -> Result<Tag, ConvertError> {
     let entries = raw_entries(table, 2, "tagged NBT value")?;
     let name = raw_field(table, TAG_KEY)?;
     let value = raw_field(table, VALUE_KEY)?;
@@ -240,11 +252,12 @@ fn read_tagged(table: &Table) -> Result<Tag, ConvertError> {
         ));
     }
     let name = String::from_lua_value(&name)?;
-    tagged_from(&name, &value)
+    tagged_from(&name, &value, budget)
 }
 
-/// The tag a tagged value named `name` holds, with the value checked for it.
-fn tagged_from(name: &str, value: &Value) -> Result<Tag, ConvertError> {
+/// The tag a tagged value named `name` holds, with the value checked for it. `budget` is the
+/// conversion's: an array's elements count against it.
+fn tagged_from(name: &str, value: &Value, budget: &mut Budget) -> Result<Tag, ConvertError> {
     match name {
         "byte" => Ok(Tag::Byte(i8::from_lua_value(value)?)),
         "short" => Ok(Tag::Short(i16::from_lua_value(value)?)),
@@ -260,10 +273,10 @@ fn tagged_from(name: &str, value: &Value) -> Result<Tag, ConvertError> {
             other => Err(ConvertError::expected("table", other)),
         },
         // Java bytes are signed; they are stored as their bit patterns.
-        "byte_array" => array(value, i8::from_lua_value)
+        "byte_array" => array(value, budget, i8::from_lua_value)
             .map(|v| Tag::ByteArray(v.into_iter().map(|b| b as u8).collect())),
-        "int_array" => array(value, i32::from_lua_value).map(Tag::IntArray),
-        "long_array" => array(value, long_from).map(Tag::LongArray),
+        "int_array" => array(value, budget, i32::from_lua_value).map(Tag::IntArray),
+        "long_array" => array(value, budget, long_from).map(Tag::LongArray),
         other => Err(ConvertError::new(format!(
             "unknown NBT tag {:?}",
             ConvertError::clip(other)
@@ -315,14 +328,18 @@ fn parse_long(text: &str) -> Result<i64, ConvertError> {
         .map_err(|_| ConvertError::new("long string is outside the i64 range"))
 }
 
-/// The elements of an array table, each converted, at most [`MAX_ARRAY`].
+/// The elements of an array table, each converted. Its elements are charged to `budget` before
+/// any is read: the border of a sequence is its element count, and `sequence` accepts only a
+/// table whose keys are exactly 1 to that count, so the charge is the number read.
 fn array<T>(
     value: &Value,
+    budget: &mut Budget,
     convert: impl Fn(&Value) -> Result<T, ConvertError>,
 ) -> Result<Vec<T>, ConvertError> {
     let Value::Table(table) = value else {
         return Err(ConvertError::expected("array table", value));
     };
+    budget.elements(table.raw_len())?;
     let values = sequence(raw_entries(table, MAX_ARRAY, "array")?)?;
     values.iter().map(convert).collect()
 }
@@ -364,13 +381,9 @@ fn tagged(lua: &Lua, name: &str, value: Value) -> mlua::Result<Value> {
     Ok(Value::Table(table))
 }
 
-/// A Lua sequence of the elements, at most [`MAX_ARRAY`].
-fn array_value<T: ToLuaValue>(lua: &Lua, items: &[T]) -> mlua::Result<Value> {
-    if items.len() > MAX_ARRAY {
-        return Err(mlua::Error::runtime(format!(
-            "NBT array has more than {MAX_ARRAY} elements"
-        )));
-    }
+/// A Lua sequence of the elements, charged to the conversion's budget.
+fn array_value<T: ToLuaValue>(lua: &Lua, items: &[T], budget: &mut Budget) -> mlua::Result<Value> {
+    budget.elements(items.len()).map_err(limit)?;
     let table = lua.create_table_with_capacity(items.len(), 0)?;
     for (index, item) in items.iter().enumerate() {
         table.raw_set(index + 1, item.to_lua_value(lua)?)?;
@@ -437,15 +450,11 @@ fn write_tag(lua: &Lua, tag: &Tag, parent: usize, budget: &mut Budget) -> mlua::
         Tag::String(s) => Ok(Value::String(lua.create_string(utf8(s.to_string())?)?)),
         Tag::ByteArray(bytes) => {
             let signed: Vec<i8> = bytes.iter().map(|b| *b as i8).collect();
-            tagged(lua, "byte_array", array_value(lua, &signed)?)
+            tagged(lua, "byte_array", array_value(lua, &signed, budget)?)
         }
-        Tag::IntArray(ints) => tagged(lua, "int_array", array_value(lua, ints)?),
+        Tag::IntArray(ints) => tagged(lua, "int_array", array_value(lua, ints, budget)?),
         Tag::LongArray(longs) => {
-            if longs.len() > MAX_ARRAY {
-                return Err(mlua::Error::runtime(format!(
-                    "NBT array has more than {MAX_ARRAY} elements"
-                )));
-            }
+            budget.elements(longs.len()).map_err(limit)?;
             let table = lua.create_table_with_capacity(longs.len(), 0)?;
             for (index, long) in longs.iter().enumerate() {
                 table.raw_set(index + 1, long_to_lua(lua, *long)?)?;
@@ -492,7 +501,7 @@ pub fn install_constructors(lua: &Lua) -> mlua::Result<Table> {
         "long_array",
     ] {
         let constructor = lua.create_function(move |lua, value: Value| {
-            tagged_from(name, &value).map_err(limit)?;
+            tagged_from(name, &value, &mut Budget::default()).map_err(limit)?;
             tagged(lua, name, value)
         })?;
         nbt.raw_set(name, constructor)?;
@@ -614,6 +623,32 @@ mod tests {
         assert_eq!(get(&map, "l"), Some(&Tag::LongArray(vec![4, 5])));
         assert!(read("return {b = nbt.byte_array({200})}").is_err());
         assert!(read("return {i = nbt.int_array({\"x\"})}").is_err());
+    }
+
+    #[test]
+    fn array_elements_are_budgeted_across_one_conversion() {
+        let big = "local big = {} for i = 1, 65536 do big[i] = i end ";
+        // one array of 65536 elements is the most one conversion may hold
+        assert!(read(&format!("{big} return {{a = nbt.long_array(big)}}")).is_ok());
+        // the same array referenced from 256 keys is 16,777,216 elements in all
+        let shared = format!(
+            "{big} local arr = {{__nbt = \"long_array\", value = big}} \
+             local c = {{}} for i = 1, 256 do c[\"k\"..i] = arr end return c"
+        );
+        let err = read(&shared).expect_err("256 references");
+        assert!(err.to_string().contains("65536 elements in total"), "{err}");
+        // 10 keys of 1000 elements in each typed array: 10000 in all, allowed
+        let small = "local t = {} for i = 1, 1000 do t[i] = 1 end local c = {} \
+             for i = 1, 10 do \
+               c[\"b\"..i] = {__nbt = \"byte_array\", value = t} \
+               c[\"i\"..i] = {__nbt = \"int_array\", value = t} \
+               c[\"l\"..i] = {__nbt = \"long_array\", value = t} \
+             end return c";
+        assert_eq!(read(small).expect("10000 elements").len(), 30);
+        // the three kinds share one budget: 22 keys of each is 66000 elements, refused
+        let mixed = small.replace("for i = 1, 10 do", "for i = 1, 22 do");
+        let err = read(&mixed).expect_err("66000 elements");
+        assert!(err.to_string().contains("65536 elements in total"), "{err}");
     }
 
     #[test]
