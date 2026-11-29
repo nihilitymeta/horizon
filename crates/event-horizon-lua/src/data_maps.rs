@@ -16,6 +16,7 @@ use mlua::{Error, Function, Lua, MultiValue, UserData, Value};
 use mod_api::DataMapType;
 
 use crate::declare::check_path;
+use crate::display::echoed;
 use crate::hostcall::{NOT_HERE, TurnHost, host_call};
 
 /// The types one mod may declare.
@@ -50,17 +51,27 @@ pub(crate) fn declare_type(
     types: &RefCell<Vec<DataMapType>>,
 ) -> mlua::Result<()> {
     let [id, registry] = string_fields("data_map_type", value, ["id", "registry"])?;
+    // The checks read the Lua strings in place; a value is copied only once it is accepted.
+    let id_text = id.to_str()?;
+    let registry_text = registry.to_str()?;
     let mut types = types.borrow_mut();
     let refusal = if types.len() >= MAX_DATA_MAP_TYPES {
         Some(format!(
             "a mod may declare at most {MAX_DATA_MAP_TYPES} data map types"
         ))
     } else {
-        check_type(owner, &id, &registry, &types).err()
+        check_type(owner, &id_text, &registry_text, &types).err()
     };
     match refusal {
-        Some(reason) => refuse(owner, &format!("data map type '{id}'"), &reason),
-        None => types.push(DataMapType { id, registry }),
+        Some(reason) => refuse(
+            owner,
+            &format!("data map type '{}'", echoed(&id_text)),
+            &reason,
+        ),
+        None => types.push(DataMapType {
+            id: id_text.to_string(),
+            registry: registry_text.to_string(),
+        }),
     }
     Ok(())
 }
@@ -109,19 +120,26 @@ pub(crate) fn declare_file(
     files: &RefCell<Vec<(String, String)>>,
 ) -> mlua::Result<()> {
     let [key, json] = string_fields("data_pack_file", value, ["key", "json"])?;
+    // The checks read the Lua strings in place; a value is copied only once it is accepted.
+    let key_text = key.to_str()?;
+    let json_text = json.to_str()?;
     let mut files = files.borrow_mut();
     let refusal = if files.len() >= MAX_DATA_PACK_FILES {
         Some(format!(
             "a mod may ship at most {MAX_DATA_PACK_FILES} data pack files"
         ))
     } else {
-        check_key(owner, &key)
-            .and_then(|()| check_json(&json).map(drop))
+        check_key(owner, &key_text)
+            .and_then(|()| check_json(&json_text).map(drop))
             .err()
     };
     match refusal {
-        Some(reason) => refuse(owner, &format!("data pack file '{key}'"), &reason),
-        None => files.push((key, json)),
+        Some(reason) => refuse(
+            owner,
+            &format!("data pack file '{}'", echoed(&key_text)),
+            &reason,
+        ),
+        None => files.push((key_text.to_string(), json_text.to_string())),
     }
     Ok(())
 }
@@ -144,7 +162,7 @@ fn check_key(owner: &str, key: &str) -> Result<(), String> {
     {
         return Err("has an empty or dot segment in its path".to_owned());
     }
-    check_path(key, path)
+    check_path(&echoed(key), path)
 }
 
 /// The checks on a file's JSON text, in order: its size, its nesting (read without parsing, so a
@@ -228,6 +246,7 @@ fn entries_of(value: &serde_json::Value) -> usize {
 /// Logs a refused declaration: the mod still loads, and the other declarations stand. Through
 /// `warn_once`, so a mod that loops on refused calls cannot flood the log.
 fn refuse(owner: &str, what: &str, reason: &str) {
+    // `what` carries the mod's text, already cut by `echoed`.
     crate::host::warn_once(owner, &format!("{owner}: {what} refused: {reason}"));
 }
 
@@ -237,14 +256,14 @@ fn string_fields<const N: usize>(
     call: &str,
     value: Value,
     names: [&str; N],
-) -> mlua::Result<[String; N]> {
+) -> mlua::Result<[mlua::LuaString; N]> {
     let Value::Table(table) = value else {
         return Err(Error::runtime(format!(
             "horizon.{call} needs its fields as a table, not {}",
             value.type_name()
         )));
     };
-    let mut slots: [Option<String>; N] = std::array::from_fn(|_| None);
+    let mut slots: [Option<mlua::LuaString>; N] = std::array::from_fn(|_| None);
     for pair in table.pairs::<Value, Value>() {
         let (key, field) = pair?;
         let name = match &key {
@@ -257,7 +276,8 @@ fn string_fields<const N: usize>(
         };
         let Some(index) = names.iter().position(|known| *known == name) else {
             return Err(Error::runtime(format!(
-                "horizon.{call} has no field '{name}'; its fields are {}",
+                "horizon.{call} has no field '{}'; its fields are {}",
+                echoed(&name),
                 names.join(" and ")
             )));
         };
@@ -267,15 +287,22 @@ fn string_fields<const N: usize>(
                 field.type_name()
             )));
         };
-        slots[index] = Some(text.to_str()?.to_string());
+        slots[index] = Some(text);
     }
-    if let Some(missing) = names.iter().zip(&slots).find(|(_, slot)| slot.is_none()) {
-        return Err(Error::runtime(format!(
-            "horizon.{call} needs the field '{}'",
-            missing.0
-        )));
+    let mut found = Vec::with_capacity(N);
+    for (name, slot) in names.iter().zip(slots) {
+        match slot {
+            Some(text) => found.push(text),
+            None => {
+                return Err(Error::runtime(format!(
+                    "horizon.{call} needs the field '{name}'"
+                )));
+            }
+        }
     }
-    Ok(slots.map(|slot| slot.unwrap_or_default()))
+    found
+        .try_into()
+        .map_err(|_| Error::runtime(format!("horizon.{call} needs its fields")))
 }
 
 /// The `horizon.data_map(registry, entry, map)` read: the value `entry` of registry `registry` has in

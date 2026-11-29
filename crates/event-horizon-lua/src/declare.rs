@@ -13,6 +13,7 @@ use mlua::{Error, Function, Lua, Table, Value};
 
 use crate::budget;
 use crate::data_maps;
+use crate::display::echoed;
 use crate::setting_api;
 use crate::settings::Settings;
 
@@ -50,6 +51,10 @@ pub const MAX_CLIENT_COMMANDS: usize = 64;
 
 /// The longest usage `horizon.client_command` accepts, in characters.
 pub const MAX_USAGE: usize = 256;
+
+/// The most bytes a usage may take before it is copied: four per character, the longest a usage of
+/// `MAX_USAGE` characters can be in UTF-8.
+pub const MAX_USAGE_BYTES: usize = 4 * MAX_USAGE;
 
 /// The longest first word (the command's name) of a client command's usage, in characters.
 pub const MAX_COMMAND_NAME: usize = 32;
@@ -1250,7 +1255,8 @@ pub fn check_usage(usage: &str) -> Result<(), String> {
         .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '_' || c == '-')
     {
         return Err(format!(
-            "the first word '{name}' must use only a-z, 0-9, '_' and '-'"
+            "the first word '{}' must use only a-z, 0-9, '_' and '-'",
+            echoed(name)
         ));
     }
     Ok(())
@@ -1283,7 +1289,17 @@ fn command_fields(lua: &Lua, value: Value, name: &str, levels: bool) -> mlua::Re
             }
         };
         match (field.as_str(), value) {
-            ("usage", Value::String(text)) => usage = Some(text.to_str()?.to_string()),
+            ("usage", Value::String(text)) => {
+                // Refused in place, before the copy: a usage is at most `MAX_USAGE` characters.
+                let raw = text.to_str()?;
+                if raw.len() > MAX_USAGE_BYTES {
+                    return Err(at_line(
+                        lua,
+                        format!("{name} field 'usage' is over {MAX_USAGE_BYTES} bytes"),
+                    ));
+                }
+                usage = Some(raw.to_string());
+            }
             ("usage", _) => {
                 return Err(at_line(lua, format!("{name} field 'usage' needs a string")));
             }
@@ -1292,7 +1308,10 @@ fn command_fields(lua: &Lua, value: Value, name: &str, levels: bool) -> mlua::Re
                 let fields = if levels { "usage and level" } else { "usage" };
                 return Err(at_line(
                     lua,
-                    format!("{name} has no field '{other}'; its fields are {fields}"),
+                    format!(
+                        "{name} has no field '{}'; its fields are {fields}",
+                        echoed(other)
+                    ),
                 ));
             }
         }
@@ -1339,7 +1358,10 @@ fn declare_client_command(
     if records.iter().any(|record| record.usage == usage) {
         return Err(at_line(
             lua,
-            format!("horizon.client_command: usage '{usage}' is declared twice"),
+            format!(
+                "horizon.client_command: usage '{}' is declared twice",
+                echoed(&usage)
+            ),
         ));
     }
     records.push(ClientCommandRecord { usage });
@@ -1364,7 +1386,10 @@ fn declare_command(
     if records.iter().any(|record| record.usage == usage) {
         return Err(at_line(
             lua,
-            format!("horizon.command: usage '{usage}' is declared twice"),
+            format!(
+                "horizon.command: usage '{}' is declared twice",
+                echoed(&usage)
+            ),
         ));
     }
     records.push(CommandRecord { usage, level });
@@ -2191,6 +2216,18 @@ mod tests {
     use super::*;
     use crate::state::new_state;
     use std::time::Instant;
+
+    #[test]
+    fn an_over_long_usage_is_refused_before_it_is_copied() {
+        let lua = Lua::new();
+        let table = lua.create_table().unwrap();
+        let long = "a".repeat(MAX_USAGE_BYTES + 1);
+        table.set("usage", long).unwrap();
+        let err = command_fields(&lua, Value::Table(table), "horizon.command", true)
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("is over 1024 bytes"), "got {err}");
+    }
 
     fn is_known(name: &str) -> bool {
         name == "tick" || name == "chat"

@@ -353,6 +353,7 @@ horizon.on("run_mod_command", function(event)
 end)
 ```
 
+A command name (the usage's first word) belongs to one mod: a Lua mod whose command name an earlier loaded Lua mod already declares has that command refused at load, with a notice, and hears no invocation of it.
 `event.feedback` gives at most 32 lines per command, each at most 4096 bytes
 (`commands.rs`, `MAX_FEEDBACK`, `MAX_FEEDBACK_BYTES`). Setting `event.ran = true`
 answers the command as run; the command test that checks it expects the command to

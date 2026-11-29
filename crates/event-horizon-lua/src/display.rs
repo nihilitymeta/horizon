@@ -44,6 +44,36 @@ fn readable(source: &str, line: &str) -> String {
     text.to_owned()
 }
 
+/// The most characters of a mod's text a refusal or a line shows (`echoed`).
+pub const ECHO_CHARS: usize = 64;
+
+/// A mod's text as a refusal shows it: at most `ECHO_CHARS` characters, then `...` when cut. A
+/// refusal never echoes more than that of the mod's input.
+pub(crate) fn echoed(text: &str) -> String {
+    if text.chars().count() > ECHO_CHARS {
+        let head: String = text.chars().take(ECHO_CHARS).collect();
+        format!("{head}...")
+    } else {
+        text.to_owned()
+    }
+}
+
+/// The character the owner's line shows for `c`. A control character becomes a space; a format code
+/// (`§`, which vanilla chat reads) or a bidi control (embedding, override, isolate and mark) becomes
+/// `?`, so a mod's text cannot shape the line the owner reads.
+fn shown_char(c: char) -> char {
+    match c {
+        '\u{a7}'
+        | '\u{200e}'
+        | '\u{200f}'
+        | '\u{61c}'
+        | '\u{202a}'..='\u{202e}'
+        | '\u{2066}'..='\u{2069}' => '?',
+        _ if c.is_control() => ' ',
+        _ => c,
+    }
+}
+
 /// The session's state: the mode, the mods that already have their line, the lines counted, and
 /// the lines queued for the next turn.
 #[derive(Debug)]
@@ -91,7 +121,7 @@ impl Session {
         self.lines += 1;
         let shown: String = readable(source, line)
             .chars()
-            .map(|c| if c.is_control() { ' ' } else { c })
+            .map(shown_char)
             .take(SHOWN_CHARS)
             .collect();
         self.pending.push(format!(
@@ -310,6 +340,27 @@ mod tests {
             ),
             "a host call needs the \"world\" power; refused"
         );
+    }
+
+    #[test]
+    fn a_line_cannot_carry_a_format_code_or_a_bidi_control() {
+        let mut session = owned();
+        assert!(session.problem(
+            "alpha",
+            "alpha: boom \u{a7}c red\u{202e}gnp\u{2066}x\u{2069}"
+        ));
+        let line = &session.pending[0];
+        assert!(!line.chars().any(|c| c == '\u{a7}'
+            || ('\u{202a}'..='\u{202e}').contains(&c)
+            || ('\u{2066}'..='\u{2069}').contains(&c)));
+        assert!(line.contains("boom ?c red?gnp?x?"));
+    }
+
+    #[test]
+    fn a_refusal_echoes_at_most_sixty_four_characters_of_the_mods_text() {
+        assert_eq!(echoed("short"), "short");
+        let long = format!("{}tail", "k".repeat(ECHO_CHARS));
+        assert_eq!(echoed(&long), format!("{}...", "k".repeat(ECHO_CHARS)));
     }
 
     #[test]

@@ -91,18 +91,30 @@ fn refused(call: &str, reason: &str) -> Error {
     Error::runtime(format!("horizon.{call}: {reason}"))
 }
 
-/// The arguments of a call: exactly `N` strings.
-fn strings<const N: usize>(call: &str, args: MultiValue) -> mlua::Result<[String; N]> {
+/// The arguments of a call: exactly `N` strings, each at most [`MAX_ID_BYTES`] bytes. A long one is
+/// refused before it is copied, by the name `labels` gives it.
+fn strings<const N: usize>(
+    call: &str,
+    labels: [&str; N],
+    args: MultiValue,
+) -> mlua::Result<[String; N]> {
     let values: Vec<Value> = args.into_iter().collect();
     if values.len() != N {
         return Err(refused(call, &format!("needs {N} strings")));
     }
     let mut out: [String; N] = std::array::from_fn(|_| String::new());
-    for (slot, value) in out.iter_mut().zip(values) {
+    for ((slot, value), label) in out.iter_mut().zip(values).zip(labels) {
         let Value::String(text) = value else {
             return Err(refused(call, &format!("needs {N} strings")));
         };
-        *slot = text.to_str()?.to_string();
+        let raw = text.to_str()?;
+        if raw.len() > MAX_ID_BYTES {
+            return Err(refused(
+                call,
+                &format!("{label} is longer than {MAX_ID_BYTES} bytes"),
+            ));
+        }
+        *slot = raw.to_string();
     }
     Ok(out)
 }
@@ -142,7 +154,7 @@ fn unloaded(call: &str) -> Error {
 /// does not know is not in any tag.
 fn contains(host: &TurnHost<'_>, args: MultiValue) -> mlua::Result<Value> {
     const CALL: &str = "tag_contains";
-    let [kind, tag, entry] = strings::<3>(CALL, args)?;
+    let [kind, tag, entry] = strings::<3>(CALL, ["kind", "the tag id", "the entry id"], args)?;
     let kind = kind_of(&kind, CALL)?;
     let tag = tag_id(CALL, &tag)?;
     entry_id(CALL, &entry)?;
@@ -171,7 +183,7 @@ fn contains(host: &TurnHost<'_>, args: MultiValue) -> mlua::Result<Value> {
 /// more than [`MAX_ENTRIES`] members raises rather than returning part of it.
 fn entries(lua: &Lua, host: &TurnHost<'_>, args: MultiValue) -> mlua::Result<Value> {
     const CALL: &str = "tag_entries";
-    let [kind, tag] = strings::<2>(CALL, args)?;
+    let [kind, tag] = strings::<2>(CALL, ["kind", "the tag id"], args)?;
     let kind = kind_of(&kind, CALL)?;
     let tag = tag_id(CALL, &tag)?;
     let tags = service(host, CALL)?;
@@ -205,4 +217,32 @@ fn entries(lua: &Lua, host: &TurnHost<'_>, args: MultiValue) -> mlua::Result<Val
         return Err(refused(CALL, "the tag has more than 1024 entries"));
     }
     Ok(Value::Table(lua.create_sequence_from(ids)?))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_long_argument_is_refused_before_it_is_copied() {
+        let lua = Lua::new();
+        let long = lua.create_string("a".repeat(MAX_ID_BYTES + 1)).unwrap();
+        let item = lua.create_string("item").unwrap();
+        let args = MultiValue::from_vec(vec![Value::String(item), Value::String(long)]);
+        let err = strings::<2>("tag_test", ["kind", "the tag id"], args)
+            .unwrap_err()
+            .to_string();
+        assert!(
+            err.contains("the tag id is longer than 256 bytes"),
+            "got {err}"
+        );
+        let ok = MultiValue::from_vec(vec![
+            Value::String(lua.create_string("item").unwrap()),
+            Value::String(lua.create_string("minecraft:stone").unwrap()),
+        ]);
+        assert_eq!(
+            strings::<2>("tag_test", ["kind", "the tag id"], ok).unwrap(),
+            ["item", "minecraft:stone"]
+        );
+    }
 }

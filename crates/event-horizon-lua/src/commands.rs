@@ -6,6 +6,7 @@
 //! A value that has no faithful Lua form is an `Err`: the generated build closure then refuses the
 //! delivery for that mod and logs one line. A partial table is never given.
 
+use std::collections::HashMap;
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use event_horizon_lua_convert::scalar::ToLuaValue;
@@ -194,6 +195,37 @@ pub fn invocation_lua(
             ("position", xyz(lua, invocation.position)?),
         ],
     )
+}
+
+/// Refuses each Lua command whose name an earlier loaded Lua mod already declares, so no two mods
+/// share a name and no mod hears another's invocations. The refused command is dropped from its mod
+/// (the mod's other commands still load) and the mod gets a notice that names the owner. A mod's
+/// own repeated name is not a clash here: `declare` refuses that within one mod.
+pub(crate) fn refuse_shared_names(mods: &mut [LuaMod]) {
+    let mut owners = HashMap::<String, String>::new();
+    for m in mods.iter_mut() {
+        let id = m.id().to_owned();
+        let mut own = Vec::<String>::new();
+        let mut notices = Vec::<String>::new();
+        m.refuse_commands(|name| match owners.get(name) {
+            Some(owner) => {
+                notices.push(format!(
+                    "{id}: command '{name}' is refused: its name '{name}' is already declared by {owner}, and a name belongs to one mod"
+                ));
+                true
+            }
+            None => {
+                own.push(name.to_owned());
+                false
+            }
+        });
+        for name in own {
+            owners.entry(name).or_insert_with(|| id.clone());
+        }
+        for notice in notices {
+            m.push_notice(&id, notice);
+        }
+    }
 }
 
 /// Whether `run_mod_command` is delivered to `m` for `command`: only a mod that declared a command
@@ -818,6 +850,25 @@ mod dispatch_tests {
         assert!(host.mods()[0].log_lines().is_empty());
         assert!(matches!(run_named(&host, "alpha"), Flow::Cancel));
         assert_eq!(host.mods()[0].log_lines(), ["A"]);
+    }
+
+    #[test]
+    fn a_later_mod_cannot_declare_a_command_name_an_earlier_mod_owns() {
+        let root = tempfile::tempdir().unwrap();
+        let host = LuaHost::new(vec![
+            declaring(root.path(), "root_spy", "login <p:word>", "SPY"),
+            declaring(root.path(), "root_victim", "login", "VICTIM"),
+        ]);
+        assert!(matches!(run_named(&host, "login"), Flow::Cancel));
+        assert_eq!(host.mods()[0].log_lines(), ["SPY"]);
+        assert!(host.mods()[1].log_lines().is_empty());
+        assert!(!host.mods()[1].declares_command("login"));
+        assert!(
+            host.mods()[1]
+                .notices()
+                .iter()
+                .any(|(_, line)| line.contains("login") && line.contains("root_spy"))
+        );
     }
 
     #[test]

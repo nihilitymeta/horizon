@@ -543,6 +543,12 @@ impl LuaMod {
         !self.commands.is_empty()
     }
 
+    /// Drops each declared command whose name `refuse` answers true to, and keeps the others in
+    /// declaration order (`commands::refuse_shared_names`).
+    pub(crate) fn refuse_commands(&mut self, mut refuse: impl FnMut(&str) -> bool) {
+        self.commands.retain(|command| !refuse(command.name()));
+    }
+
     /// Whether the mod runs on a client: a client or a both-sides mod.
     fn runs_on_client(&self) -> bool {
         self.side != Side::Server
@@ -637,7 +643,8 @@ pub struct LuaHost {
 }
 
 impl LuaHost {
-    pub fn new(mods: Vec<LuaMod>) -> LuaHost {
+    pub fn new(mut mods: Vec<LuaMod>) -> LuaHost {
+        crate::commands::refuse_shared_names(&mut mods);
         // The hooks in the order the mods first declare them. Each one's mods run by priority,
         // highest first; ties keep load order.
         let mut names = Vec::<String>::new();
