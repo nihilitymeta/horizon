@@ -59,6 +59,9 @@ impl Game<'_> {
     /// sprinting or jumping does. An invulnerable player (creative) or a
     /// spectator gets none, and the call still returns true.
     pub(super) fn player_add_exhaustion(&mut self, player: PlayerRef, amount: f32) -> bool {
+        if !amount.is_finite() {
+            return false;
+        }
         self.native_player_write(player, |game| {
             if let Some(p) = game.player.as_mut() {
                 p.cause_food_exhaustion(amount);
@@ -76,6 +79,9 @@ impl Game<'_> {
     }
     /// `FoodData.setSaturation`: sets the saturation as it is, unclamped.
     pub(super) fn player_set_saturation(&mut self, player: PlayerRef, saturation: f32) -> bool {
+        if !saturation.is_finite() {
+            return false;
+        }
         self.native_player_write(player, |game| {
             if let Some(food) = game.native_food_mut() {
                 food.saturation = saturation;
@@ -85,6 +91,9 @@ impl Game<'_> {
     /// Sets the exhaustion as it is (Paper's `HumanEntity#setExhaustion`;
     /// vanilla's `FoodData` only adds to it).
     pub(super) fn player_set_exhaustion(&mut self, player: PlayerRef, exhaustion: f32) -> bool {
+        if !exhaustion.is_finite() {
+            return false;
+        }
         self.native_player_write(player, |game| {
             if let Some(food) = game.native_food_mut() {
                 food.exhaustion = exhaustion;
@@ -268,6 +277,30 @@ mod tests {
             assert!(!game.player_give_levels(stale, 1));
             assert_eq!(game.experience.total, 0);
             assert_eq!(game.experience.level, 0);
+        });
+    }
+
+    /// The food setters refuse NaN and infinity and keep the value they had; a finite value is set.
+    #[test]
+    #[ignore = "daily"]
+    fn a_food_setter_refuses_a_non_finite_value_and_keeps_the_old_one() {
+        with_game(|game| {
+            let player = acting_player(game);
+            let read = |game: &super::Game<'_>| {
+                let f = game.player_food(player).unwrap();
+                (f.level, f.saturation.to_bits(), f.exhaustion.to_bits())
+            };
+            for bad in [f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
+                let before = read(game);
+                assert!(!game.player_set_saturation(player, bad), "{bad}");
+                assert!(!game.player_set_exhaustion(player, bad), "{bad}");
+                assert!(!game.player_add_exhaustion(player, bad), "{bad}");
+                assert_eq!(read(game), before, "{bad}: the food is unchanged");
+            }
+            assert!(game.player_set_saturation(player, 3.5));
+            assert!(game.player_set_exhaustion(player, 1.25));
+            let f = game.player_food(player).unwrap();
+            assert_eq!((f.saturation, f.exhaustion), (3.5, 1.25));
         });
     }
 }

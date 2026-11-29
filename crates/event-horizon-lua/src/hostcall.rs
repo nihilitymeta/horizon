@@ -1071,6 +1071,18 @@ mod tests {
     impl mod_api::prelude::LivingClientBackend for Fake {}
 
     impl PlayersBackendMut for Fake {
+        fn player_destroy_block(&mut self, _: PlayerRef, _: [i32; 3], _: bool) -> bool {
+            self.writes += 1;
+            true
+        }
+        fn player_trigger_block_use(
+            &mut self,
+            _: PlayerRef,
+            _: [i32; 3],
+        ) -> Result<(), mod_api::TriggerCriterionError> {
+            self.writes += 1;
+            Ok(())
+        }
         fn player_disconnect(
             &mut self,
             _: PlayerRef,
@@ -3084,6 +3096,67 @@ mod tests {
         fire_families(&host, TurnHost::Server(&mut fake));
         assert_eq!(host.mods()[0].log_lines(), ["true nil"]);
         assert_eq!(fake.writes, 1);
+    }
+
+    /// A block a player breaks changes the world, and a block-use criterion a player triggers gives its
+    /// rewards: `destroy_block` needs `world`, `trigger_block_use` needs `players`. Without the power
+    /// (requested and granted) the host is not called; granted, it is called once. (`place_block` takes a
+    /// block state, which only the game's registry builds, so its gate is checked in the generator.)
+    #[test]
+    fn a_player_block_break_or_criterion_needs_its_power_and_the_host_is_not_called_without_it() {
+        let root = tempfile::tempdir().unwrap();
+        let player = mod_api::__private::game::player_ref(me(), 1);
+        let args_for = |lua: &Lua, op: &str| -> mlua::Result<MultiValue> {
+            let pos = Value::Table({
+                let t = lua.create_table()?;
+                t.set("x", 1)?;
+                t.set("y", 70)?;
+                t.set("z", 1)?;
+                t
+            });
+            Ok(match op {
+                "PlayerRef::destroy_block" => {
+                    MultiValue::from_vec(vec![pos, Value::Boolean(false)])
+                }
+                _ => MultiValue::from_vec(vec![pos]),
+            })
+        };
+        for (op, power, power_name) in [
+            ("PlayerRef::destroy_block", Power::World, "world"),
+            ("PlayerRef::trigger_block_use", Power::Players, "players"),
+        ] {
+            let method = op.rsplit("::").next().unwrap_or(op);
+            let id = format!("pb_{}", op.replace("::", "_"));
+            let call = |requested: &[Power], granted: &[Power]| {
+                direct_call(
+                    root.path(),
+                    &id,
+                    requested,
+                    granted,
+                    op,
+                    |lua| lua.create_userdata(Token(player)),
+                    |lua| args_for(lua, op),
+                )
+            };
+            for (requested, granted) in [
+                (&[][..], &[][..]),
+                (&[][..], &[power][..]),
+                (&[power][..], &[][..]),
+            ] {
+                let (result, fake) = call(requested, granted);
+                let err = result.expect_err(op);
+                assert!(
+                    err.contains(&format!(
+                        "horizon: {method} needs the \"{power_name}\" power"
+                    )),
+                    "{op}: {err}"
+                );
+                assert_eq!(fake.writes, 0, "{op}: the host is not called");
+            }
+            let (result, fake) = call(&[power], &[power]);
+            assert!(result.is_ok(), "{op}: {result:?}");
+            assert_eq!(fake.writes, 1, "{op}: the host is called once");
+        }
     }
 
     #[test]

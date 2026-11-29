@@ -242,6 +242,9 @@ pub const GATED_WRITES: &[(&str, &str)] = &[
     ("PlayerRef::send_map", "players"),
     ("PlayerRef::disconnect", "players"),
     ("EntityRef::run_command_with_output", "commands"),
+    ("PlayerRef::place_block", "world"),
+    ("PlayerRef::destroy_block", "world"),
+    ("PlayerRef::trigger_block_use", "players"),
 ];
 
 /// The explosion reads that carry a power's name part but need no power: a `&mut dyn ServerHost`
@@ -2048,6 +2051,25 @@ mod tests {
             power_in(GATED_WRITES, "PlayerRef::disconnect"),
             Some("players")
         );
+    }
+
+    /// sec-14: a player's block break and placement change the world (`world`), and a block-use criterion
+    /// gives its rewards (`players`). The food setters stay ungated: they refuse non-finite values instead.
+    #[test]
+    fn the_player_block_writes_are_gated_under_world_and_players() {
+        assert_eq!(
+            power_in(GATED_WRITES, "PlayerRef::place_block"),
+            Some("world")
+        );
+        assert_eq!(
+            power_in(GATED_WRITES, "PlayerRef::destroy_block"),
+            Some("world")
+        );
+        assert_eq!(
+            power_in(GATED_WRITES, "PlayerRef::trigger_block_use"),
+            Some("players")
+        );
+        assert_eq!(power_in(GATED_WRITES, "PlayerRef::set_saturation"), None);
     }
 
     #[test]

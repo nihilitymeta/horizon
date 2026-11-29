@@ -164,11 +164,9 @@ MobRef::stop
 PlayerRef::ack_block_changes
 PlayerRef::action_bar
 PlayerRef::add_exhaustion
-PlayerRef::destroy_block
 PlayerRef::feed
 PlayerRef::hide
 PlayerRef::open_menu
-PlayerRef::place_block
 PlayerRef::play_sound
 PlayerRef::set_exhaustion
 PlayerRef::set_exp_cooldown
@@ -185,7 +183,6 @@ PlayerRef::set_warden_warning_cooldown
 PlayerRef::show_block
 PlayerRef::stop_sound
 PlayerRef::tell
-PlayerRef::trigger_block_use
 ProjectileRef::deflect
 ProjectileRef::set_base_damage
 ProjectileRef::set_critical
@@ -238,6 +235,9 @@ PlayerRef::set_inventory_slot inventory
 BlockEntityRef::merge_data nbt
 EntityRef::merge_nbt nbt
 PlayerRef::award_recipes players
+PlayerRef::destroy_block world
+PlayerRef::place_block world
+PlayerRef::trigger_block_use players
 PlayerRef::disconnect players
 PlayerRef::reset_recipes players
 PlayerRef::send_map players

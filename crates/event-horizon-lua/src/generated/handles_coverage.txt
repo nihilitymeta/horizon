@@ -661,7 +661,7 @@ PlayerRef: 143 members
   handle:PlayerRef::container_menu bound, cost 1
   handle:PlayerRef::counts_for_sleep bound, cost 1
   handle:PlayerRef::crafting_changed skipped: powerful (needs manifest power): PlayerRef method containing `crafting_changed`
-  handle:PlayerRef::destroy_block bound, cost 10
+  handle:PlayerRef::destroy_block bound, cost 10, gated: world
   handle:PlayerRef::dimension bound, cost 1
   handle:PlayerRef::disconnect bound, cost 10, gated: players
   handle:PlayerRef::discovered_recipes bound, cost 100
@@ -708,7 +708,7 @@ PlayerRef: 143 members
   handle:PlayerRef::perform_action_scoped skipped: unconvertible arg: PlayerAction
   handle:PlayerRef::permission_level bound, cost 1
   handle:PlayerRef::persistent_data bound, cost 1
-  handle:PlayerRef::place_block bound, cost 10
+  handle:PlayerRef::place_block bound, cost 10, gated: world
   handle:PlayerRef::play_sound bound, cost 10
   handle:PlayerRef::pop_resource_pack skipped: powerful (needs manifest power): name contains `pop_resource`
   handle:PlayerRef::previous_game_mode bound, cost 1
@@ -774,7 +774,7 @@ PlayerRef: 143 members
   handle:PlayerRef::take_packet_counts bound, cost 100
   handle:PlayerRef::tell bound, cost 10
   handle:PlayerRef::text_filtering bound, cost 1
-  handle:PlayerRef::trigger_block_use bound, cost 10
+  handle:PlayerRef::trigger_block_use bound, cost 10, gated: players
   handle:PlayerRef::trigger_consume_item skipped: powerful (needs manifest power): argument `&item::item_stack::ItemStack`
   handle:PlayerRef::trigger_criterion skipped: unconvertible arg: Arc<dyn CriterionTest>
   handle:PlayerRef::trigger_item_used_on_block skipped: powerful (needs manifest power): argument `&item::item_stack::ItemStack`
@@ -851,7 +851,7 @@ summary: bound 604 of 795; heavy 34
   gated: game_rules 1
   gated: inventory 6
   gated: nbt 2
-  gated: players 4
+  gated: players 5
   gated: spawn 7
-  gated: world 21
+  gated: world 23
 heavy (cost 100): handle:BlockEntityRef::data_slots, handle:BlockEntityRef::viewers, handle:BossBarRef::players, handle:ChunkRef::tickets, handle:ChunkRef::watchers, handle:EntityRef::indirect_passengers, handle:EntityRef::parts, handle:EntityRef::passengers, handle:EntityRef::tags, handle:EntityRef::trackers, handle:LevelRef::all_entities, handle:LevelRef::block_entities, handle:LevelRef::block_shape, handle:LevelRef::clip, handle:LevelRef::datapack_entries, handle:LevelRef::entities_in, handle:LevelRef::fluid_shape, handle:LevelRef::forced_chunks, handle:LevelRef::loaded_chunks, handle:LevelRef::online_players, handle:LevelRef::raids, handle:LevelRef::ray_trace_entities, handle:LevelRef::structures_at, handle:LivingRef::attribute_modifiers, handle:LivingRef::attributes, handle:PlayerRef::announced_channels, handle:PlayerRef::discovered_recipes, handle:PlayerRef::item_cooldowns, handle:PlayerRef::select_entities, handle:PlayerRef::take_packet_counts, handle:RaidRef::heroes, handle:RaidRef::raiders, handle:RaidRef::wave_raiders, handle:UnspawnedMobRef::tags

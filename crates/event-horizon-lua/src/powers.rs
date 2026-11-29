@@ -428,7 +428,7 @@ mod tests {
     ];
 
     /// The gated writes, written out by hand (not read from the generator): each op and its power.
-    const GATED: [(&str, Power); 45] = [
+    const GATED: [(&str, Power); 48] = [
         ("BossBarRef::remove", Power::World),
         ("BossBarRef::remove_player", Power::World),
         ("ChunkRef::set_forced", Power::World),
@@ -470,9 +470,12 @@ mod tests {
         ("EntityRef::merge_nbt", Power::Nbt),
         ("BlockEntityRef::merge_data", Power::Nbt),
         ("PlayerRef::award_recipes", Power::Players),
+        ("PlayerRef::destroy_block", Power::World),
         ("PlayerRef::reset_recipes", Power::Players),
+        ("PlayerRef::trigger_block_use", Power::Players),
         ("PlayerRef::send_map", Power::Players),
         ("PlayerRef::disconnect", Power::Players),
+        ("PlayerRef::place_block", Power::World),
         ("EntityRef::run_command_with_output", Power::Commands),
     ];
 

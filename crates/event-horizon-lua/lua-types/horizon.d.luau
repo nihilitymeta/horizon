@@ -4639,6 +4639,7 @@ export type PlayerRef = {
 	connect_address: (PlayerRef) -> ConnectAddress?,
 	container_menu: (PlayerRef) -> MenuRef?,
 	counts_for_sleep: (PlayerRef) -> boolean?,
+	-- needs the "world" power (granted by the owner in lua-mods/enabled.toml)
 	destroy_block: (PlayerRef, { x: number, y: number, z: number }, boolean) -> boolean,
 	dimension: (PlayerRef) -> string?,
 	-- needs the "players" power (granted by the owner in lua-mods/enabled.toml)
@@ -4679,6 +4680,7 @@ export type PlayerRef = {
 	open_menu: (PlayerRef, BlockEntityRef) -> boolean,
 	permission_level: (PlayerRef) -> number?,
 	persistent_data: (PlayerRef) -> Compound?,
+	-- needs the "world" power (granted by the owner in lua-mods/enabled.toml)
 	place_block: (PlayerRef, LevelRef, { x: number, y: number, z: number }, BlockStateSpec, boolean) -> (),
 	play_sound: (PlayerRef, string, SoundSource, number, number) -> boolean,
 	previous_game_mode: (PlayerRef) -> GameMode??,
@@ -4716,6 +4718,7 @@ export type PlayerRef = {
 	take_packet_counts: (PlayerRef) -> {PacketCount}?,
 	tell: (PlayerRef, Text) -> boolean,
 	text_filtering: (PlayerRef) -> boolean?,
+	-- needs the "players" power (granted by the owner in lua-mods/enabled.toml)
 	trigger_block_use: (PlayerRef, { x: number, y: number, z: number }) -> (),
 	uuid: (PlayerRef) -> string,
 	within_entity_reach: (PlayerRef, EntityRef, EntityReach) -> boolean?,
