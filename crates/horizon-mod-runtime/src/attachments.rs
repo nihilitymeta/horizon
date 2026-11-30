@@ -864,8 +864,10 @@ impl Attachments {
         drop(previous);
     }
 
-    /// Read the namespaced attachment compound, leaving unknown data intact.
+    /// Read the namespaced attachment compound, leaving unknown data intact. Namespaces over the
+    /// saved size bounds are dropped first (see [`bounded_saved`]).
     pub fn from_nbt(raw: Compound) -> Self {
+        let (raw, _) = bounded_saved(&raw);
         let mut result = Self::default();
         for (namespace, tag) in &raw {
             if let Tag::Compound(names) = tag {
@@ -1113,6 +1115,82 @@ impl Attachments {
         });
         self.write_entry(&key, entry);
     }
+}
+
+/// Saved attachment data is bounded on load: one namespace (one mod's data on one holder) over
+/// `MAX_SAVED_NAMESPACE_BYTES` on disk is dropped, and the namespaces kept for one holder stay
+/// within `MAX_SAVED_HOLDER_BYTES`.
+pub const MAX_SAVED_NAMESPACE_BYTES: usize = 1024 * 1024;
+pub const MAX_SAVED_HOLDER_BYTES: usize = 64 * 1024 * 1024;
+
+/// The namespaces of one holder's saved attachment data that fit the bounds, in sorted order,
+/// as copies, and the names of the dropped ones (cut to 64 characters). A namespace is sized
+/// before it is copied, so an oversized one is never copied, decoded or kept.
+pub fn bounded_saved(raw: &Compound) -> (Compound, Vec<String>) {
+    let mut kept = Compound::new();
+    let mut dropped = Vec::new();
+    let mut total = 0;
+    for (namespace, tag) in raw {
+        let limit = MAX_SAVED_NAMESPACE_BYTES.min(MAX_SAVED_HOLDER_BYTES - total);
+        match disk_size(namespace, tag, limit) {
+            Some(size) => {
+                total += size;
+                kept.insert(namespace.clone(), tag.clone());
+            }
+            None => dropped.push(namespace.to_string_lossy().chars().take(64).collect()),
+        }
+    }
+    (kept, dropped)
+}
+
+/// The bytes one namespace entry takes on disk (id, name, payload), or `None` as soon as the
+/// walk passes `limit`. The walk is iterative and copies nothing.
+fn disk_size(name: &JavaString, tag: &Tag, limit: usize) -> Option<usize> {
+    let mut total = 1 + java_string_bytes(name);
+    let mut work = vec![tag];
+    while let Some(tag) = work.pop() {
+        let bytes = match tag {
+            Tag::End => 0,
+            Tag::Byte(_) => 1,
+            Tag::Short(_) => 2,
+            Tag::Int(_) | Tag::Float(_) => 4,
+            Tag::Long(_) | Tag::Double(_) => 8,
+            Tag::ByteArray(values) => 4 + values.len(),
+            Tag::IntArray(values) => 4 + 4 * values.len(),
+            Tag::LongArray(values) => 4 + 8 * values.len(),
+            Tag::String(text) => java_string_bytes(text),
+            Tag::List(values) => {
+                work.extend(values.iter());
+                5
+            }
+            Tag::Compound(entries) => {
+                let mut bytes = 1;
+                for (key, value) in entries {
+                    bytes += 1 + java_string_bytes(key);
+                    work.push(value);
+                }
+                bytes
+            }
+        };
+        total = total.saturating_add(bytes);
+        if total > limit {
+            return None;
+        }
+    }
+    Some(total)
+}
+
+/// Modified UTF-8 bytes of a string, with its two length bytes.
+fn java_string_bytes(text: &JavaString) -> usize {
+    2 + text
+        .0
+        .iter()
+        .map(|&unit| match unit {
+            1..=0x7F => 1,
+            0 | 0x80..=0x7FF => 2,
+            _ => 3,
+        })
+        .sum::<usize>()
 }
 
 #[cfg(test)]
@@ -1737,6 +1815,46 @@ mod tests {
             Err(AttachmentError::InvalidNamespace)
         );
         assert_eq!(own.to_nbt().get(&"test".into()), Some(&Tag::Int(5)));
+    }
+
+    #[test]
+    fn a_saved_namespace_over_one_mib_is_dropped_and_the_others_survive() {
+        let mut saved = Attachments::default();
+        COUNTER.set(&mut saved, Holder::Level, 9).unwrap();
+        let mut raw = saved.to_nbt();
+        raw.insert("huge".into(), Tag::ByteArray(vec![0; 2 * 1024 * 1024]));
+        let mut loaded = Attachments::from_nbt(raw);
+        assert_eq!(COUNTER.get(&mut loaded, Holder::Level), Ok(9));
+        let nbt = loaded.to_nbt();
+        assert!(
+            !nbt.contains_key(&"huge".into()),
+            "the 2 MiB namespace was kept"
+        );
+        assert!(nbt.contains_key(&"test".into()));
+    }
+
+    #[test]
+    fn a_holder_keeps_namespaces_in_sorted_order_up_to_64_mib() {
+        // Each namespace is 1,000,011 bytes on disk (id, name, array length, 1,000,000 bytes).
+        // 67 of them fit under 64 MiB (67,000,737 bytes); the 68th, in sorted order, is dropped.
+        let raw: Compound = (0..68)
+            .map(|i| {
+                let name = format!("ns{i:02}");
+                (name.as_str().into(), Tag::ByteArray(vec![0; 1_000_000]))
+            })
+            .collect();
+        let nbt = Attachments::from_nbt(raw).to_nbt();
+        assert_eq!(nbt.len(), 67);
+        assert!(nbt.contains_key(&"ns66".into()));
+        assert!(!nbt.contains_key(&"ns67".into()));
+    }
+
+    #[test]
+    fn a_small_saved_holder_loads_unchanged() {
+        let mut saved = Attachments::default();
+        COUNTER.set(&mut saved, Holder::Level, 4).unwrap();
+        let raw = saved.to_nbt();
+        assert_eq!(Attachments::from_nbt(raw.clone()).to_nbt(), raw);
     }
 
     #[test]

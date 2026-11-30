@@ -430,14 +430,21 @@ fn read_attachments(
     live: bool,
 ) {
     if let Ok(Some(data)) = attachment_compound(tag.get(ATTACHMENTS_KEY)) {
+        // Oversized namespaces are dropped before they are copied or decoded.
+        let (data, dropped) = horizon_mod_runtime::attachments::bounded_saved(data);
+        for namespace in dropped {
+            log::warn!(
+                "Horizon: saved attachment data of mod {namespace} on an entity dropped: over the size limit"
+            );
+        }
         match maps.get_mut(&id) {
             // Made by `entity_constructing` listeners just now: saved values win.
-            Some(map) if !live => map.read_saved_over(data.clone()),
+            Some(map) if !live => map.read_saved_over(data),
             Some(_) => {}
             None => {
                 maps.insert(
                     id,
-                    horizon_mod_runtime::attachments::Attachments::from_nbt(data.clone()),
+                    horizon_mod_runtime::attachments::Attachments::from_nbt(data),
                 );
             }
         }

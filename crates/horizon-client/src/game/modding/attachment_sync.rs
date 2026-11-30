@@ -14,6 +14,7 @@ use crate::lan::{
 };
 use horizon_client::raw_payloads::Endpoint;
 use horizon_mod_runtime::attachments::{Attachments, Holder};
+use std::collections::HashMap;
 use horizon_protocol::attachment_sync::{self, Message};
 use mod_api::{PayloadBytes, PayloadId, PayloadSendError};
 
@@ -240,6 +241,25 @@ fn refused(error: &PayloadSendError) -> bool {
     )
 }
 
+/// The most holders a client keeps attachment maps for from one server.
+const MAX_REMOTE_HOLDERS: usize = 4096;
+
+/// Whether a sync for `holder` may create or change its map. A known holder always may; a new
+/// one only while fewer than `MAX_REMOTE_HOLDERS` are kept. The first refusal on a connection
+/// logs one warning (`warned` records it).
+fn admits_holder<V>(maps: &HashMap<Holder, V>, holder: Holder, warned: &mut bool) -> bool {
+    if maps.contains_key(&holder) || maps.len() < MAX_REMOTE_HOLDERS {
+        return true;
+    }
+    if !*warned {
+        *warned = true;
+        log::warn!(
+            "Horizon: the server named more than {MAX_REMOTE_HOLDERS} attachment holders; the rest are ignored"
+        );
+    }
+    false
+}
+
 impl Game<'_> {
     /// A `horizon:attachment_sync` payload the server sent the window.
     pub(super) fn remote_attachment_sync(&mut self, data: &[u8]) {
@@ -250,6 +270,13 @@ impl Game<'_> {
         let Some(remote) = self.remote.as_mut() else {
             return;
         };
+        if !admits_holder(
+            &remote.attachments,
+            message.holder,
+            &mut remote.attachment_holders_warned,
+        ) {
+            return;
+        }
         let map = remote.attachments.entry(message.holder).or_default();
         if message.replace {
             map.replace_contents(Attachments::default());
@@ -305,6 +332,9 @@ impl Game<'_> {
 #[cfg(test)]
 #[path = "attachment_sync/route_cases_tests.rs"]
 mod route_cases_tests;
+#[cfg(test)]
+#[path = "attachment_sync/holder_cap_tests.rs"]
+mod holder_cap_tests;
 #[cfg(test)]
 #[path = "attachment_sync/transport_tests.rs"]
 mod transport_tests;

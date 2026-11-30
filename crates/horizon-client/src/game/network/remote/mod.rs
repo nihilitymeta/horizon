@@ -498,6 +498,8 @@ pub(super) struct Remote {
     pub custom_books: bool,
     /// The synced attachments the server sent, by holder.
     pub attachments: HashMap<Holder, ResidentAttachments>,
+    /// The server named more holders than a client keeps; the warning is logged once.
+    pub(super) attachment_holders_warned: bool,
     /// The server samples far terrain for us, this far at most (`lod_net`).
     pub far_terrain: Option<horizon_client::lod_net::Offer>,
     /// Where an older release's server last broke a potion, whose sound this client played
