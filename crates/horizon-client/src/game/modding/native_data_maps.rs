@@ -17,7 +17,7 @@ use super::data_map_json::to_tag;
 use horizon_core::nbt::Tag;
 pub use mod_api::game::DataMapType;
 use serde_json::Value;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
 /// The folder a registry's data maps are under (`DataMapLoader`): its path for
@@ -202,11 +202,28 @@ fn entry_value(
     (!raw.is_null()).then(|| raw.clone())
 }
 
+/// The most estimated value bytes one type may hold: each value's serialized
+/// length times the entries it is copied to, summed over the map.
+const MAX_MAP_BYTES: usize = 16 * 1024 * 1024;
+/// The most tag members one file may visit (every member of every `#tag` key
+/// and removal): a file over it is refused whole.
+const MAX_MEMBER_VISITS: usize = 65_536;
+
+/// The estimated bytes of each entry's value in one type's map, kept beside it.
+#[derive(Default)]
+struct Ledger {
+    sizes: BTreeMap<String, usize>,
+    total: usize,
+}
+
 /// One file over what earlier files made of the type: `replace` clears it,
 /// `values` attach (a tag to every entry in it), then `remove` takes entries
-/// away, as `DataMapFile` is applied. False when the file isn't a data map.
+/// away, as `DataMapFile` is applied. The file is planned before the map is
+/// touched; one over `MAX_MAP_BYTES` or `MAX_MEMBER_VISITS` is refused whole
+/// (logged, the map unchanged). False when the file isn't a data map.
 fn apply_file(
     map: &mut BTreeMap<String, Value>,
+    ledger: &mut Ledger,
     file: &Value,
     registry: &str,
     registries: &dyn MapRegistries,
@@ -219,52 +236,115 @@ fn apply_file(
     let Some(values) = values.as_object() else {
         return false;
     };
-    if root.get("replace").and_then(Value::as_bool) == Some(true) {
-        map.clear();
-    }
+    let replace = root.get("replace").and_then(Value::as_bool) == Some(true);
     let mut unknown = BTreeSet::new();
+    let visits = Cell::new(0_usize);
     // The members of a tag or the entry itself, if the registry holds it.
     let mut members = |key: &str| -> Vec<String> {
         match key.strip_prefix('#') {
             // A tag's members go through the same membership check the entry
             // does: a tag naming an id the registry doesn't hold publishes
             // nothing for it.
-            Some(tag) => registries
-                .tag(registry, &full_id(tag))
-                .into_iter()
-                .filter(|member| {
-                    let held = registries.contains(registry, member);
-                    if !held {
-                        unknown.insert(member.clone());
-                    }
-                    held
-                })
-                .collect(),
-            None if registries.contains(registry, &full_id(key)) => vec![full_id(key)],
+            Some(tag) => {
+                let all = registries.tag(registry, &full_id(tag));
+                visits.set(visits.get() + all.len());
+                all.into_iter()
+                    .filter(|member| {
+                        let held = registries.contains(registry, member);
+                        if !held {
+                            unknown.insert(member.clone());
+                        }
+                        held
+                    })
+                    .collect()
+            }
+            None if registries.contains(registry, &full_id(key)) => {
+                visits.set(visits.get() + 1);
+                vec![full_id(key)]
+            }
             None => {
                 unknown.insert(full_id(key));
                 Vec::new()
             }
         }
     };
+    // Plan: each value once with its size, and `pending` maps each entry to
+    // the value it ends with (the last one, as sequential inserts leave it).
+    let mut plan: Vec<(Value, usize)> = Vec::new();
+    let mut pending: BTreeMap<String, usize> = BTreeMap::new();
+    let mut removals = Vec::new();
+    let mut refusal = None;
     for (key, raw) in values {
         let Some(value) = entry_value(raw, conditions, path) else {
             continue;
         };
-        for entry in members(key) {
-            map.insert(entry, value.clone());
+        let entries = members(key);
+        if visits.get() > MAX_MEMBER_VISITS {
+            refusal = Some("member visits");
+            break;
+        }
+        let size = value.to_string().len();
+        plan.push((value, size));
+        for entry in entries {
+            pending.insert(entry, plan.len() - 1);
         }
     }
-    for removal in root
-        .get("remove")
-        .and_then(Value::as_array)
-        .into_iter()
-        .flatten()
-    {
+    if refusal.is_none() {
         // An entry or `{"key": entry}`, as `DataMapEntry.Removal` reads it.
-        let key = removal.as_str().or_else(|| removal["key"].as_str());
-        for entry in key.map(&mut members).unwrap_or_default() {
-            map.remove(&entry);
+        for removal in root
+            .get("remove")
+            .and_then(Value::as_array)
+            .into_iter()
+            .flatten()
+        {
+            let key = removal.as_str().or_else(|| removal["key"].as_str());
+            removals.extend(key.map(&mut members).unwrap_or_default());
+            if visits.get() > MAX_MEMBER_VISITS {
+                refusal = Some("member visits");
+                break;
+            }
+        }
+    }
+    if refusal.is_none() {
+        // What the map would hold after: the type's bytes less the entries
+        // this file overwrites (none after `replace`), plus what it adds.
+        let (base, reclaimed) = if replace {
+            (0, 0)
+        } else {
+            (
+                ledger.total,
+                pending
+                    .keys()
+                    .filter_map(|entry| ledger.sizes.get(entry).copied())
+                    .sum::<usize>(),
+            )
+        };
+        let added: usize = pending.values().map(|&index| plan[index].1).sum();
+        if base.saturating_sub(reclaimed).saturating_add(added) > MAX_MAP_BYTES {
+            refusal = Some("value bytes");
+        }
+    }
+    if let Some(limit) = refusal {
+        log::warn!(
+            "Horizon: {path}: a {registry} data map file is over its {limit} limit ({MAX_MAP_BYTES} bytes, {MAX_MEMBER_VISITS} member visits): skipped"
+        );
+        return true;
+    }
+    if replace {
+        map.clear();
+        ledger.sizes.clear();
+        ledger.total = 0;
+    }
+    for (entry, index) in pending {
+        let size = plan[index].1;
+        map.insert(entry.clone(), plan[index].0.clone());
+        let old = ledger.sizes.insert(entry, size).unwrap_or(0);
+        ledger.total = ledger.total.saturating_sub(old).saturating_add(size);
+    }
+    for entry in removals {
+        map.remove(&entry);
+        if let Some(old) = ledger.sizes.remove(&entry) {
+            ledger.total = ledger.total.saturating_sub(old);
         }
     }
     if !unknown.is_empty() {
@@ -328,6 +408,7 @@ impl DataMaps {
             let (ns, path) = ty.id.split_once(':').unwrap_or_default();
             let wanted = format!("data_maps/{ns}:{}/{path}", folder(&ty.registry));
             let mut map = BTreeMap::new();
+            let mut ledger = Ledger::default();
             if let Some((_, versions)) = overlay.files.iter().find(|(k, _)| *k == wanted) {
                 for bytes in versions {
                     let file = serde_json::from_slice::<Value>(bytes).ok();
@@ -340,6 +421,7 @@ impl DataMaps {
                     let applied = file.is_some_and(|file| {
                         apply_file(
                             &mut map,
+                            &mut ledger,
                             &file,
                             &ty.registry,
                             registries,
@@ -941,5 +1023,74 @@ mod tests {
             panic!("JSON map");
         };
         assert_eq!(map.get("minecraft:oak_log"), Some(&json!(2)));
+    }
+
+    /// Registries whose item tags `minecraft:big...` hold `members` entries, all held.
+    struct BigTags(Vec<String>);
+    impl MapRegistries for BigTags {
+        fn known(&self, registry: &str) -> bool {
+            registry == "minecraft:item"
+        }
+        fn contains(&self, _registry: &str, _entry: &str) -> bool {
+            true
+        }
+        fn tag(&self, registry: &str, tag: &str) -> Vec<String> {
+            if registry == "minecraft:item" && tag.starts_with("minecraft:big") {
+                self.0.clone()
+            } else {
+                Vec::new()
+            }
+        }
+    }
+
+    fn big_tag_maps(files: &[(String, Vec<Vec<u8>>)], members: usize) -> DataMaps {
+        DataMaps::load(
+            &[ty("mymod:fuel", "minecraft:item")],
+            &horizon_world::loot::PackOverlay {
+                files,
+                ..horizon_world::loot::PackOverlay::NONE
+            },
+            &BigTags((0..members).map(|i| format!("mod:item_{i}")).collect()),
+        )
+    }
+
+    #[test]
+    fn a_file_over_the_value_budget_is_refused_whole() {
+        // 4096 members times 64 KiB is 256 MiB: over the 16 MiB a type may hold.
+        let big = "x".repeat(64 * 1024);
+        let f = files(&[(
+            "data_maps/mymod:item/fuel",
+            &[
+                json!({"values": {"minecraft:coal": 1}}),
+                json!({"values": {"#minecraft:big": big}}),
+            ],
+        )]);
+        let maps = big_tag_maps(&f, 4096);
+        assert_eq!(get(&maps, "minecraft:coal"), Some(&json!(1)));
+        assert_eq!(get(&maps, "mod:item_0"), None);
+        assert_eq!(get(&maps, "mod:item_4095"), None);
+    }
+
+    #[test]
+    fn a_file_over_the_member_visit_limit_is_refused_whole() {
+        // 256 tags of 1024 members is 262144 visits: over the 65536 a file may make.
+        let values: serde_json::Map<String, Value> = (0..256)
+            .map(|i| (format!("#minecraft:big{i}"), json!(i)))
+            .collect();
+        let f = files(&[("data_maps/mymod:item/fuel", &[json!({ "values": values })])]);
+        let maps = big_tag_maps(&f, 1024);
+        assert_eq!(get(&maps, "mod:item_0"), None);
+    }
+
+    #[test]
+    fn a_small_tag_file_still_applies_to_every_member() {
+        let f = files(&[(
+            "data_maps/mymod:item/fuel",
+            &[json!({"values": {"#minecraft:big": {"burn": 5}}})],
+        )]);
+        let maps = big_tag_maps(&f, 100);
+        assert_eq!(get(&maps, "mod:item_0"), Some(&json!({"burn": 5})));
+        assert_eq!(get(&maps, "mod:item_99"), Some(&json!({"burn": 5})));
+        assert_eq!(get(&maps, "mod:item_100"), None);
     }
 }
