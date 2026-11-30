@@ -13,12 +13,17 @@ pub struct Identifier(Arc<Data>);
 pub enum IdentifierError {
     Namespace,
     Path,
+    TooLong,
 }
+
+/// The longest identifier text, in bytes: the packet reader's limit (ids are ASCII, so bytes are characters).
+pub const MAX_PARSE_LEN: usize = 32767;
 impl fmt::Display for IdentifierError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         f.write_str(match self {
             Self::Namespace => "invalid identifier namespace",
             Self::Path => "invalid identifier path",
+            Self::TooLong => "identifier is too long",
         })
     }
 }
@@ -32,6 +37,10 @@ fn hash(s: &str) -> i32 {
 }
 impl Identifier {
     pub fn from_parts(namespace: &str, path: &str) -> Result<Self, IdentifierError> {
+        // The full form `namespace:path` is what the packet reader limits.
+        if namespace.len().saturating_add(path.len()).saturating_add(1) > MAX_PARSE_LEN {
+            return Err(IdentifierError::TooLong);
+        }
         if namespace == ".." || !namespace.bytes().all(valid) {
             return Err(IdentifierError::Namespace);
         }
@@ -53,6 +62,11 @@ impl Identifier {
         Self::from_parts(namespace, path).ok()
     }
     pub fn parse(text: &str) -> Result<Self, IdentifierError> {
+        // Bytes bound characters from above, and every non-ASCII byte is refused below anyway,
+        // so this refuses exactly the texts the character count would refuse.
+        if text.len() > MAX_PARSE_LEN {
+            return Err(IdentifierError::TooLong);
+        }
         let (namespace, path) = text.split_once(':').unwrap_or(("minecraft", text));
         Self::from_parts(
             if namespace.is_empty() {
@@ -124,6 +138,40 @@ impl TryFrom<String> for Identifier {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// `parse` refuses text over 32767 bytes, the packet reader's limit, before it scans it.
+    #[test]
+    fn parse_refuses_text_over_the_length_limit() {
+        let long = "a".repeat(40_000);
+        assert_eq!(Identifier::parse(&long), Err(IdentifierError::TooLong));
+        assert_eq!(
+            Identifier::parse(&format!("minecraft:{long}")),
+            Err(IdentifierError::TooLong)
+        );
+        // `minecraft:` plus the path is 32767 bytes: the longest full form that parses.
+        let at_limit = "a".repeat(32_767 - "minecraft:".len());
+        assert!(Identifier::parse(&at_limit).is_ok());
+        assert_eq!(
+            Identifier::parse(&format!("a{at_limit}")),
+            Err(IdentifierError::TooLong)
+        );
+        assert_eq!(
+            Identifier::parse("minecraft:stone").unwrap().to_string(),
+            "minecraft:stone"
+        );
+        assert_eq!(
+            Identifier::parse("stone").unwrap().to_string(),
+            "minecraft:stone"
+        );
+        assert_eq!(Identifier::parse("mod:a/b").unwrap().to_string(), "mod:a/b");
+        // The other constructors share the limit.
+        assert_eq!(
+            Identifier::from_parts("mod", &long),
+            Err(IdentifierError::TooLong)
+        );
+        assert!(Identifier::parse_namespaced(&format!("mod:{long}")).is_none());
+        assert!(Identifier::parse_namespaced("mod:a").is_some());
+    }
 
     /// `Identifier.isValidNamespace` rejects the namespace `..` and nothing else that has valid
     /// characters: `.`, `...` and `a.b` stay valid, and `..` stays valid as a path.
