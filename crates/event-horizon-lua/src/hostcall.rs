@@ -949,6 +949,14 @@ mod tests {
             self.writes += 1;
             true
         }
+        fn level_block_tick(&mut self, _: LevelRef, _: [i32; 3]) -> bool {
+            self.writes += 1;
+            true
+        }
+        fn level_fluid_tick(&mut self, _: LevelRef, _: [i32; 3]) -> bool {
+            self.writes += 1;
+            true
+        }
         fn level_award_experience(&mut self, _: LevelRef, _: f64, _: f64, _: f64, _: u32) -> bool {
             self.writes += 1;
             true
@@ -3154,6 +3162,52 @@ mod tests {
                 assert_eq!(fake.writes, 0, "{op}: the host is not called");
             }
             let (result, fake) = call(&[power], &[power]);
+            assert!(result.is_ok(), "{op}: {result:?}");
+            assert_eq!(fake.writes, 1, "{op}: the host is called once");
+        }
+    }
+
+    /// sec-27: a forced block or fluid tick runs the block's or fluid's own tick behaviour, as a random tick
+    /// does, so `LevelRef::block_tick` and `LevelRef::fluid_tick` need `world`. Without the power (requested
+    /// and granted) the host is not called; granted, it is called once.
+    #[test]
+    fn a_forced_block_or_fluid_tick_needs_the_world_power_and_the_host_is_not_called_without_it() {
+        let root = tempfile::tempdir().unwrap();
+        let pos_arg = |lua: &Lua| -> mlua::Result<MultiValue> {
+            let pos = lua.create_table()?;
+            pos.set("x", 1)?;
+            pos.set("y", 70)?;
+            pos.set("z", 1)?;
+            Ok(MultiValue::from_vec(vec![Value::Table(pos)]))
+        };
+        for op in ["LevelRef::block_tick", "LevelRef::fluid_tick"] {
+            let method = op.rsplit("::").next().unwrap_or(op);
+            let id = format!("lt_{}", op.replace("::", "_"));
+            let call = |requested: &[Power], granted: &[Power]| {
+                direct_call(
+                    root.path(),
+                    &id,
+                    requested,
+                    granted,
+                    op,
+                    |lua| lua.create_userdata(Token(level())),
+                    pos_arg,
+                )
+            };
+            for (requested, granted) in [
+                (&[][..], &[][..]),
+                (&[][..], &[Power::World][..]),
+                (&[Power::World][..], &[][..]),
+            ] {
+                let (result, fake) = call(requested, granted);
+                let err = result.expect_err(op);
+                assert!(
+                    err.contains(&format!("horizon: {method} needs the \"world\" power")),
+                    "{op}: {err}"
+                );
+                assert_eq!(fake.writes, 0, "{op}: the host is not called");
+            }
+            let (result, fake) = call(&[Power::World][..], &[Power::World][..]);
             assert!(result.is_ok(), "{op}: {result:?}");
             assert_eq!(fake.writes, 1, "{op}: the host is called once");
         }

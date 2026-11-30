@@ -204,6 +204,8 @@ pub const GATED_WRITES: &[(&str, &str)] = &[
     ("EntityRef::remove_tag", "world"),
     ("EntityRef::teleport_to_level", "world"),
     ("LevelRef::block_random_tick", "world"),
+    ("LevelRef::block_tick", "world"),
+    ("LevelRef::fluid_tick", "world"),
     ("LevelRef::invalidate_capabilities", "world"),
     ("LevelRef::remove_block", "world"),
     ("LevelRef::request_save", "world"),

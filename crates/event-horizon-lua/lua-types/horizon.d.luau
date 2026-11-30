@@ -4338,6 +4338,7 @@ export type LevelRef = {
 	block_random_tick: (LevelRef, { x: number, y: number, z: number }) -> boolean,
 	block_shape: (LevelRef, BlockStateSpec, { x: number, y: number, z: number }, BlockShapeKind) -> {{number}}?,
 	block_state: (LevelRef, { x: number, y: number, z: number }) -> BlockStateSpec?,
+	-- needs the "world" power (granted by the owner in lua-mods/enabled.toml)
 	block_tick: (LevelRef, { x: number, y: number, z: number }) -> boolean,
 	bone_meal: (LevelRef, { x: number, y: number, z: number }) -> boolean,
 	brightness: (LevelRef, LightLayer, { x: number, y: number, z: number }) -> number?,
@@ -4370,6 +4371,7 @@ export type LevelRef = {
 	fluid_height: (LevelRef, { x: number, y: number, z: number }) -> number?,
 	fluid_height_for_camera: (LevelRef, { x: number, y: number, z: number }) -> number?,
 	fluid_shape: (LevelRef, { x: number, y: number, z: number }) -> {{number}}?,
+	-- needs the "world" power (granted by the owner in lua-mods/enabled.toml)
 	fluid_tick: (LevelRef, { x: number, y: number, z: number }) -> boolean,
 	forced_chunks: (LevelRef) -> {{ x: number, y: number }}?,
 	game_rule: (LevelRef, string) -> GameRuleValue?,

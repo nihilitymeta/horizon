@@ -88,11 +88,9 @@ ItemEntityRef::set_never_pickup
 ItemEntityRef::set_no_pickup_delay
 ItemEntityRef::set_pickup_delay
 ItemEntityRef::set_target
-LevelRef::block_tick
 LevelRef::bone_meal
 LevelRef::check_light
 LevelRef::explosion_resistance
-LevelRef::fluid_tick
 LevelRef::global_level_event
 LevelRef::level_event
 LevelRef::neighbor_changed
@@ -203,6 +201,8 @@ EntityRef::remove_tag world
 EntityRef::teleport_to_level world
 LevelRef::award_experience spawn
 LevelRef::block_random_tick world
+LevelRef::block_tick world
+LevelRef::fluid_tick world
 LevelRef::explode explosions
 LevelRef::explosion_destroy_blocks explosions
 LevelRef::invalidate_capabilities world
