@@ -2198,3 +2198,126 @@ fn unreadable_unihex_member_keeps_readable_glyphs_without_caching_partial() {
     assert!(!Arc::ptr_eq(partial_table, full_table));
     assert!(Arc::ptr_eq(full_table, alt_table));
 }
+
+/// A font with a space of advance 4 and two bitmap glyphs, for splitting.
+fn split_font(name: &str) -> Font {
+    let sheet = png(16, 8, |x, _| x < 2);
+    let default = br#"{"providers":[{"type":"space","advances":{" ":4}},{"type":"bitmap","file":"minecraft:font/a.png","ascent":7,"chars":["ab"]}]}"#;
+    let root = root(
+        name,
+        &[
+            ("assets/minecraft/font/default.json", default),
+            ("assets/minecraft/textures/font/a.png", &sheet),
+        ],
+    );
+    let font = load(&root);
+    let _ = std::fs::remove_dir_all(&root);
+    font
+}
+
+/// The lines `split_formatted` returns, as (text, bold, colour) per span.
+fn split_shape(lines: &[Text]) -> Vec<Vec<(String, Option<bool>, Option<u32>)>> {
+    lines
+        .iter()
+        .map(|line| {
+            line.spans
+                .iter()
+                .map(|s| (s.text.clone(), s.style.bold, s.style.color))
+                .collect()
+        })
+        .collect()
+}
+
+fn plain_span(text: &str) -> (String, Option<bool>, Option<u32>) {
+    (text.to_owned(), None, None)
+}
+
+/// Pins what `split_formatted` returns for normal widths: breaks at spaces
+/// and newlines, codes kept in each line, a style carried past a break, and
+/// a word too long for the width.
+#[test]
+fn split_formatted_keeps_its_lines_at_normal_widths() {
+    let font = split_font("split-pin");
+    let red = Style {
+        color: Some(0xFF0000),
+        ..Style::default()
+    };
+    let bold = Style {
+        bold: Some(true),
+        ..Style::default()
+    };
+    let formatted = Text::from_spans(vec![
+        Span::new("ab ", Style::default()),
+        Span::new("ba ", red),
+        Span::new("§lab\nab", bold),
+    ]);
+    let plain = Text::literal("ab ab abba");
+    let long_word = Text::literal("abababababab");
+    let line = |spans: Vec<(&str, Option<bool>, Option<u32>)>| {
+        spans
+            .into_iter()
+            .map(|(t, b, c)| (t.to_owned(), b, c))
+            .collect::<Vec<_>>()
+    };
+    let p = |t: &str| plain_span(t);
+    assert_eq!(
+        split_shape(&font.split_formatted(&plain, 10.0)),
+        vec![vec![p("ab")], vec![p("ab")], vec![p("abba")]]
+    );
+    assert_eq!(
+        split_shape(&font.split_formatted(&plain, 12.0)),
+        vec![vec![p("ab ab")], vec![p("abba")]]
+    );
+    assert_eq!(
+        split_shape(&font.split_formatted(&formatted, 12.0)),
+        vec![
+            line(vec![("ab ", None, None), ("ba", None, Some(0xFF0000))]),
+            line(vec![("§lab", Some(true), None)]),
+            line(vec![("ab", Some(true), None)]),
+        ]
+    );
+    assert_eq!(
+        split_shape(&font.split_formatted(&formatted, 5.0)),
+        vec![
+            vec![p("ab")],
+            line(vec![("ba", None, Some(0xFF0000))]),
+            line(vec![("§la", Some(true), None)]),
+            line(vec![("b", Some(true), None)]),
+            line(vec![("a", Some(true), None)]),
+            line(vec![("b", Some(true), None)]),
+        ]
+    );
+    assert_eq!(
+        split_shape(&font.split_formatted(&long_word, 6.0)),
+        vec![vec![p("ab")]; 6]
+    );
+    assert_eq!(
+        split_shape(&font.split_formatted(&plain, 1.0)),
+        [
+            vec![p("a")],
+            vec![p("b")],
+            vec![p("a")],
+            vec![p("b")],
+            vec![p("a")],
+            vec![p("b")],
+            vec![p("b")],
+            vec![p("a")],
+        ]
+    );
+}
+
+/// `split_formatted` at a width of 1 copies the rest of the text for every
+/// line it splits off: 20,000 characters is about 2e8 characters copied.
+#[test]
+fn split_formatted_at_a_tiny_width_copies_each_char_about_once() {
+    let font = split_font("split-tiny");
+    let text = Text::literal("a".repeat(20_000));
+    SPLIT_COPIES.with(|c| c.set(0));
+    let lines = font.split_formatted(&text, 1.0);
+    let copied = SPLIT_COPIES.with(|c| c.get());
+    assert_eq!(lines.len(), 20_000);
+    assert!(
+        copied <= 4 * 20_000,
+        "{copied} characters copied for 20,000"
+    );
+}

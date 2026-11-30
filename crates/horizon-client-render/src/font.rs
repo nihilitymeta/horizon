@@ -16,7 +16,7 @@ use ab_glyph::{Font as _, ScaleFont as _};
 use std::{
     borrow::Cow,
     cell::RefCell,
-    collections::{HashMap, HashSet},
+    collections::{HashMap, HashSet, VecDeque},
     rc::Rc,
     sync::{
         Arc,
@@ -2100,29 +2100,36 @@ impl Font {
     /// goes on in the style at the break. Lines keep their codes for drawing.
     pub fn split_formatted(&self, t: &Text, max_width: f32) -> Vec<Text> {
         let max_width = max_width.max(1.0);
-        let mut parts: Vec<(Vec<char>, Span)> = t
-            .spans
-            .iter()
-            .filter(|s| !s.text.is_empty())
-            .map(|s| (s.text.chars().collect(), s.with_text(String::new())))
-            .collect();
-        let mut flat: Vec<char> = parts.iter().flat_map(|p| p.0.iter().copied()).collect();
+        // The characters once, and the spans as segments over them: a line is
+        // cut by moving the first segment's start, so nothing is copied per line.
+        let mut flat: Vec<char> = Vec::new();
+        let mut segs: VecDeque<Seg> = VecDeque::new();
+        for s in t.spans.iter().filter(|s| !s.text.is_empty()) {
+            let start = flat.len();
+            flat.extend(s.text.chars());
+            segs.push_back(Seg {
+                start,
+                end: flat.len(),
+                span: s.with_text(String::new()),
+            });
+        }
         let mut out = Vec::new();
         let mut force_new_line = false;
-        // One LineBreakFinder per line, over the parts left.
-        while let Some((at, split_style)) = self.line_break(&parts, max_width) {
+        // One LineBreakFinder per line, over the characters left.
+        while let Some((at, split_style)) = self.line_break(&flat, &segs, max_width) {
             let tail = flat[at];
             let new_line = tail == '\n';
             let skip = usize::from(new_line || tail == ' ');
             force_new_line = new_line;
-            out.push(split_at(&mut parts, at, skip, &split_style));
-            flat.drain(..at + skip);
+            out.push(split_at(&flat, &mut segs, at, skip, &split_style));
         }
-        if !parts.is_empty() {
+        if !segs.is_empty() {
             out.push(Text::from_spans(
-                parts
-                    .into_iter()
-                    .map(|(text, span)| span.with_text(text.into_iter().collect::<String>()))
+                segs.iter()
+                    .map(|seg| {
+                        seg.span
+                            .with_text(flat[seg.start..seg.end].iter().collect::<String>())
+                    })
                     .collect(),
             ));
         } else if force_new_line {
@@ -2132,39 +2139,41 @@ impl Font {
     }
     /// `StringSplitter.LineBreakFinder` fed by `StringDecomposer.iterateFormatted`:
     /// where the parts break (a character index) and the style there.
-    fn line_break(&self, parts: &[(Vec<char>, Span)], max_width: f32) -> Option<(usize, Style)> {
+    fn line_break(
+        &self,
+        flat: &[char],
+        segs: &VecDeque<Seg>,
+        max_width: f32,
+    ) -> Option<(usize, Style)> {
         let (mut width, mut had_visible, mut last_space) = (0.0f32, false, None);
-        let mut offset = 0;
-        for (contents, part_style) in parts {
-            let mut style = part_style.style.clone();
-            let mut i = 0;
-            while i < contents.len() {
-                let c = contents[i];
+        for seg in segs {
+            let mut style = seg.span.style.clone();
+            let mut i = seg.start;
+            while i < seg.end {
+                let c = flat[i];
                 if c == '§' {
                     // A `§` that ends its part ends only that part.
-                    let Some(&code) = contents.get(i + 1) else {
+                    if i + 1 >= seg.end {
                         break;
-                    };
-                    style = legacy_format(&style, code, &Style::default());
+                    }
+                    style = legacy_format(&style, flat[i + 1], &Style::default());
                     i += 2;
                     continue;
                 }
-                let at = offset + i;
                 if c == '\n' {
-                    return Some((at, style));
+                    return Some((i, style));
                 }
                 if c == ' ' {
-                    last_space = Some((at, style.clone()));
+                    last_space = Some((i, style.clone()));
                 }
                 let advance = self.advance(c, &style);
                 width += advance;
                 if had_visible && width > max_width {
-                    return Some(last_space.unwrap_or((at, style)));
+                    return Some(last_space.unwrap_or((i, style)));
                 }
                 had_visible |= advance != 0.0;
                 i += 1;
             }
-            offset += contents.len();
         }
         None
     }
@@ -2294,45 +2303,67 @@ fn hex_pixels(h: &HexGlyph, width: u32) -> Vec<u8> {
     rgba
 }
 
+/// A span of the text being split: `flat[start..end]` in its style. The
+/// first segment's `start` is where the text left to split begins.
+struct Seg {
+    start: usize,
+    end: usize,
+    span: Span,
+}
+
 /// `StringSplitter.FlatComponents.splitAt`: the parts before `at` as a line,
-/// `skip` characters dropped, and the part it ends in restyled as `style`.
-fn split_at(parts: &mut Vec<(Vec<char>, Span)>, at: usize, skip: usize, style: &Style) -> Text {
+/// `skip` characters dropped, and the part it ends in restyled as `style`. Cuts the line
+/// that ends at `at` off `segs`; the segment that goes on after the cut takes `style`.
+fn split_at(
+    flat: &[char],
+    segs: &mut VecDeque<Seg>,
+    at: usize,
+    skip: usize,
+    style: &Style,
+) -> Text {
     let mut line = Vec::new();
-    let mut push = |text: &[char], span: &Span| {
-        line.push(span.with_text(text.iter().collect::<String>()));
+    let mut push = |start: usize, end: usize, span: &Span| {
+        record_split_copies(end - start);
+        line.push(span.with_text(flat[start..end].iter().collect::<String>()));
     };
-    // Each part done is removed, so the one at hand is always the first.
-    let (mut position, mut in_skip) = (at, false);
-    while let Some((text, part_style)) = parts.first() {
-        let size = text.len();
-        if !in_skip {
-            if position > size {
-                push(text, part_style);
-                parts.remove(0);
-                position -= size;
-                continue;
-            }
-            if position > 0 {
-                push(&text[..position], part_style);
-            }
-            position += skip;
-            in_skip = true;
-        }
-        if position <= size {
-            if position == size {
-                parts.remove(0);
-            } else {
-                let mut span = part_style.clone();
-                span.style = style.clone();
-                parts[0] = (text[position..].to_vec(), span);
-            }
+    // Segments that end before the break are whole on this line.
+    while let Some(seg) = segs.front() {
+        if seg.end > at {
             break;
         }
-        parts.remove(0);
-        position -= size;
+        push(seg.start, seg.end, &seg.span);
+        segs.pop_front();
+    }
+    if let Some(seg) = segs.front()
+        && at > seg.start
+    {
+        push(seg.start, at, &seg.span);
+    }
+    // Only the segment that holds `at` goes on in the style at the break,
+    // and only when it has characters left after the skip.
+    let resume = at + skip;
+    let holds_rest = segs.front().is_some_and(|seg| seg.end > resume);
+    while segs.front().is_some_and(|seg| seg.end <= resume) {
+        segs.pop_front();
+    }
+    if let Some(seg) = segs.front_mut().filter(|_| holds_rest) {
+        seg.start = resume;
+        seg.span.style = style.clone();
     }
     Text::from_spans(line)
 }
+
+#[cfg(test)]
+thread_local! {
+    /// Characters `split_at` copied, for the cost test of `split_formatted`.
+    static SPLIT_COPIES: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+#[cfg(test)]
+fn record_split_copies(chars: usize) {
+    SPLIT_COPIES.with(|c| c.set(c.get() + chars));
+}
+#[cfg(not(test))]
+fn record_split_copies(_chars: usize) {}
 
 #[cfg(test)]
 mod tests;
