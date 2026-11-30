@@ -96,8 +96,6 @@ The manifest is read only up to 64 KiB (`MAX_MANIFEST`). The ids `minecraft`, `c
 content mod already uses is refused too: the Lua mod shows as refused on the Mods screen, and
 the other mods still load.
 
-The Lua host itself is server-side: a client without it can join a server that runs Lua mods of side `server`, so use `side = "server"` for anything a server automates on its own. A mod of side `both` is listed in the join check, and a client that does not have it is refused with its name.
-
 `side` decides where the mod runs. On a dedicated server a client-only mod is not
 loaded; it is listed with a notice, not a refusal (`discover.rs`,
 `SKIPPED_CLIENT_ONLY`).

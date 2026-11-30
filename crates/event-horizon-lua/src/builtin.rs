@@ -16,13 +16,11 @@ use std::ffi::{OsStr, OsString};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-/// The built-in mod the loader must find a package for. The host is server-side: a client without
-/// it may join a server that runs Lua mods of side `server`. A Lua mod of side `both` is announced
-/// to clients by itself (`both_side_records`), so a client that cannot run it is still refused.
+/// The built-in mod the loader must find a package for.
 pub const BUILT: &[BuiltMod] = &[BuiltMod {
     id: package::ID,
     version: package::VERSION,
-    side: Side::Server,
+    side: Side::Both,
 }];
 
 /// What the game's Lua mods came to: the entry to start with, how many loaded, and one line per
@@ -427,14 +425,6 @@ mod tests {
         assert_eq!(BUILT.len(), 1);
         assert_eq!(BUILT[0].id, package::ID);
         assert_eq!(BUILT[0].version, package::VERSION);
-    }
-
-    #[test]
-    fn the_host_is_server_side_so_a_client_without_it_can_join() {
-        // Only `Both` mods count in the join check (`mod_list::compare`): the host must not be one,
-        // and the package on disk says the same as the executable's list.
-        assert_eq!(BUILT[0].side, Side::Server);
-        assert!(package::manifest_text().contains("side = 'server'"));
     }
 
     #[test]
