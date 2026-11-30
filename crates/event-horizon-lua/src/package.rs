@@ -9,7 +9,8 @@ use std::path::Path;
 /// The mod id: the game accepts only lowercase letters, digits and underscores (`valid_mod_id`).
 pub const ID: &str = "event_horizon_lua";
 pub const VERSION: &str = "0.1.0";
-pub const SIDE: &str = "both";
+/// Server-side (see `builtin::BUILT`): the host is not required of a joining client.
+pub const SIDE: &str = "server";
 
 /// The text of `horizon-mod.toml`.
 pub fn manifest_text() -> String {
