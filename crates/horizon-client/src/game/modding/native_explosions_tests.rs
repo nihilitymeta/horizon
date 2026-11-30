@@ -737,6 +737,54 @@ fn a_knockback_multiplier_of_zero_leaves_velocity_unchanged() {
     }
 }
 
+/// A knockback multiplier past `KNOCKBACK_RANGE` is refused whole: a push is at most the
+/// multiplier, so an unbounded one would send an entity past the motion bound in one blast.
+#[test]
+#[ignore = "daily"]
+fn a_knockback_multiplier_past_the_range_explodes_nothing() {
+    for knockback in [10.5, 1.0e8, f32::MAX, f32::INFINITY, f32::NAN, -0.5] {
+        refused(
+            ExplosionSettings {
+                calculator: Some(ExplosionCalculator {
+                    knockback_multiplier: Some(knockback),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            },
+            ExplodeError::InvalidBlast,
+        );
+    }
+}
+
+/// The range's ends are accepted: a blast at 10 pushes a zombie, and it stays within the bound.
+#[test]
+#[ignore = "daily"]
+fn a_knockback_multiplier_of_ten_pushes_within_the_motion_bound() {
+    heard(move |game, via, _| {
+        mob(
+            game,
+            48,
+            "minecraft:zombie",
+            Vec3::new(11.5, 80.0, 8.5),
+            20.0,
+        );
+        let blast = Blast {
+            interaction: ExplosionInteraction::None,
+            settings: ExplosionSettings {
+                calculator: Some(ExplosionCalculator {
+                    knockback_multiplier: Some(10.0),
+                    ..Default::default()
+                }),
+                ..Default::default()
+            },
+            ..Blast::at([8.5, 80.5, 8.5], 4.0)
+        };
+        explode(game, via, blast, Ok(()));
+        let v = game.mobs[0].velocity;
+        assert!(v.x > 0.0 && v.x <= 10.0, "{via:?}: {v:?}");
+    });
+}
+
 #[test]
 #[ignore = "daily"]
 fn a_radius_of_48_breaks_a_block_40_blocks_from_the_centre() {

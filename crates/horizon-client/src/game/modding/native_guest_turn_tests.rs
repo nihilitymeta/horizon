@@ -1865,3 +1865,28 @@ fn crash_teardown_keeps_every_player_a_swap_still_displaces() {
         game.leave_guest(outer);
     });
 }
+
+#[test]
+#[ignore = "daily"]
+fn a_player_velocity_past_the_motion_bound_is_refused() {
+    with_guests(|game| {
+        for conn in [12, 13] {
+            game.as_guest(conn, |game| {
+                game.player.as_mut().unwrap().velocity = Vec3::ZERO;
+            })
+            .unwrap();
+        }
+        let b = game.player(13).unwrap();
+        let velocity = |game: &super::Game<'_>, conn| {
+            let guest = game.lan.as_ref().unwrap().hub.guest(conn).unwrap();
+            guest.motion.as_ref().unwrap().velocity
+        };
+        assert!(!game.player_set_velocity(b, [1e15, 0.0, 0.0]));
+        assert_eq!(velocity(game, 13), Vec3::ZERO);
+        assert!(game.player_set_velocity(b, [100.0, 0.0, 0.0]));
+        assert_eq!(velocity(game, 13), Vec3::new(100.0, 0.0, 0.0));
+        assert!(!game.entity_push(b.entity(), [1.0, 0.0, 0.0]));
+        assert!(!game.entity_push(b.entity(), [1e300, 0.0, 0.0]));
+        assert_eq!(velocity(game, 13), Vec3::new(100.0, 0.0, 0.0));
+    });
+}

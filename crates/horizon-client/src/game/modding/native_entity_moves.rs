@@ -9,6 +9,7 @@ use super::{
     commands::{Target, entity_pitch},
     vehicle_teleport::TeleportMotion,
 };
+use horizon_client::projectiles::MAX_MOTION_PER_TICK;
 use horizon_core::geometry::Vec3;
 use mod_api::{EntityRef, PlayerRef};
 
@@ -240,17 +241,27 @@ impl Game<'_> {
         };
         if matches!(target, Target::Player | Target::Guest(_)) {
             return self.native_player_motion(target, |v| {
-                Vec3::new(v.x + delta[0], v.y + delta[1], v.z + delta[2])
+                let next = Vec3::new(v.x + delta[0], v.y + delta[1], v.z + delta[2]);
+                within_motion(next).then_some(next)
             });
         }
         let Some(h) = self.native_walk_entity(entity.id()) else {
             return false;
         };
         let [x, y, z] = delta;
+        let mut refused = false;
         with_entity_mut!(self, h, e => {
             let v = e.velocity_mut();
-            *v = Vec3::new(v.x + x, v.y + y, v.z + z);
+            let next = Vec3::new(v.x + x, v.y + y, v.z + z);
+            if within_motion(next) {
+                *v = next;
+            } else {
+                refused = true;
+            }
         });
+        if refused {
+            return false;
+        }
         if let EntityHandle::Mob(i) = h {
             self.mobs[i].needs_sync = true;
         }
@@ -267,14 +278,22 @@ impl Game<'_> {
         match self.native_entity_target(player.entity()) {
             Some(target @ (Target::Player | Target::Guest(_))) => {
                 let [x, y, z] = velocity;
-                self.native_player_motion(target, |_| Vec3::new(x, y, z))
+                self.native_player_motion(target, |_| {
+                    let next = Vec3::new(x, y, z);
+                    within_motion(next).then_some(next)
+                })
             }
             _ => false,
         }
     }
     /// Changes a player's velocity with `change` and sends their client the
     /// result: the acting player's record (`Target::Player`) or a guest's.
-    fn native_player_motion(&mut self, target: Target, change: impl FnOnce(Vec3) -> Vec3) -> bool {
+    /// `change` gives the new velocity, or None to refuse: then nothing changes and nothing is sent.
+    fn native_player_motion(
+        &mut self,
+        target: Target,
+        change: impl FnOnce(Vec3) -> Option<Vec3>,
+    ) -> bool {
         let conn = match target {
             Target::Player => self.lan_acting,
             Target::Guest(conn) => Some(conn),
@@ -296,7 +315,10 @@ impl Game<'_> {
                 let Some(motion) = motion else {
                     return false;
                 };
-                motion.velocity = change(motion.velocity);
+                let Some(next) = change(motion.velocity) else {
+                    return false;
+                };
+                motion.velocity = next;
                 let v = motion.velocity;
                 g.send(
                     &horizon_protocol::packets::play::Clientbound::SetEntityMotion(
@@ -310,6 +332,14 @@ impl Game<'_> {
             })
             .unwrap_or(false)
     }
+}
+
+/// Whether every component of `v` is finite and within `MAX_MOTION_PER_TICK` blocks a tick: the
+/// bound a script's velocity must keep, so a tick's block scan stays small.
+fn within_motion(v: Vec3) -> bool {
+    [v.x, v.y, v.z]
+        .iter()
+        .all(|c| c.is_finite() && c.abs() <= MAX_MOTION_PER_TICK)
 }
 
 #[cfg(test)]
@@ -472,5 +502,31 @@ mod tests {
                 input["name"]
             );
         }
+    }
+}
+
+#[cfg(test)]
+mod motion_bound_tests {
+    use super::super::native_entity_refs::tests::with_game;
+    use horizon_client::mobs::Mob;
+    use horizon_core::geometry::Vec3;
+
+    /// A push that takes a mob past 100 blocks a tick on an axis is refused whole: nothing
+    /// changes, nothing is marked for sync. A push within the bound adds up to it.
+    #[test]
+    #[ignore = "daily"]
+    fn a_push_past_the_motion_bound_is_refused() {
+        with_game(|game| {
+            let kind = game.res.mob_types().get("minecraft:zombie").unwrap().clone();
+            game.mobs.push(Mob::new(21, kind, Vec3::ZERO, 0.0));
+            let entity = game.entity(21).unwrap();
+            assert!(!entity.push(game, [1e300, 0.0, 0.0]));
+            assert_eq!(entity.velocity(game), Some([0.0, 0.0, 0.0]));
+            assert!(entity.push(game, [60.0, 0.0, 0.0]));
+            assert!(!entity.push(game, [60.0, 0.0, 0.0]), "120 blocks a tick is refused");
+            assert_eq!(entity.velocity(game), Some([60.0, 0.0, 0.0]));
+            assert!(entity.push(game, [40.0, 0.0, 0.0]), "exactly 100 is accepted");
+            assert_eq!(entity.velocity(game), Some([100.0, 0.0, 0.0]));
+        });
     }
 }

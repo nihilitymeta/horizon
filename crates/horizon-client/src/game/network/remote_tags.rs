@@ -2,6 +2,7 @@
 //! `RegistryDataCollector`): what native mods read of them, and their notice. The client's own
 //! rules keep playing with its tag files.
 use super::Game;
+use crate::game::pack_files;
 use horizon_client::items::{Items, TagRegistry};
 use horizon_protocol::{item::Names, packets::configuration::UpdateTags, registry::SyncedNames};
 use std::sync::Arc;
@@ -59,7 +60,11 @@ impl Game<'_> {
         let mut part_items = self.items().clone();
         part_items.block_tags = items.block_tags.clone();
         part_items.item_tags = items.item_tags.clone();
-        let parts = match self.prepare_parts(&part_items) {
+        let parts = match self.prepare_parts(
+            &part_items,
+            &pack_files(&self.world_tables),
+            self.mods.datapack_registries.as_deref(),
+        ) {
             Ok(parts) => parts,
             Err(error) => {
                 log::warn!("Horizon: client tag parts refused: {error}");

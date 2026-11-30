@@ -188,17 +188,25 @@ pub fn resolve_particles<'a>(
 // Reuse the same slot and identifier tables as registered keys, without a per-world cache.
 static TAG_NAMES: LazyLock<RwLock<Names>> = LazyLock::new(RwLock::default);
 
-/// Resolve a validated tag name once. Unknown membership does not prevent naming a tag.
-/// An unavailable table or exhausted index space refuses resolution without panicking.
+/// The most tag names the process keeps. Vanilla and a pack's tags are a few thousand; a mod
+/// that names tags on purpose stops at this count instead of growing the table without limit.
+pub const TAG_NAME_CAP: usize = 65_536;
+
+/// Resolve a validated tag name once. Unknown membership does not prevent naming a tag, up to
+/// [`TAG_NAME_CAP`] names: past it an unseen name answers None and takes no slot, as does a
+/// poisoned or exhausted table, without panicking.
 pub fn tag_slot(id: &horizon_core::identifier::Identifier) -> Option<u32> {
     if let Some(slot) = TAG_NAMES.read().ok()?.identifiers.get(id) {
         return Some(*slot);
     }
-    TAG_NAMES
-        .write()
-        .ok()?
-        .request_identifier("horizon", id)
-        .ok()
+    let mut names = TAG_NAMES.write().ok()?;
+    if let Some(slot) = names.identifiers.get(id) {
+        return Some(*slot);
+    }
+    if names.entries.len() >= TAG_NAME_CAP {
+        return None;
+    }
+    names.request_identifier("horizon", id).ok()
 }
 
 /// Borrow a retained tag name while its table is read-locked. No string is allocated.

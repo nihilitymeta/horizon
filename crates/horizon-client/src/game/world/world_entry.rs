@@ -729,7 +729,24 @@ impl Game<'_> {
         self.server_loot.set(loot);
     }
 
-    pub(super) fn prepare_parts(&self, items: &Items) -> Result<PreparedParts> {
+    pub(super) fn prepare_parts(
+        &self,
+        items: &Items,
+        overlay: &horizon_world::loot::PackOverlay,
+        datapacks: Option<&mod_api::DatapackRegistrySet>,
+    ) -> Result<PreparedParts> {
+        // The game's own tag names take their slots before any mod part (a script) can ask.
+        let loot = horizon_client::structure_blocks::world_loot_data(
+            &self.options.resources,
+            overlay,
+            self.res.item_defaults(),
+        );
+        let names = native_tags::game_tag_names(
+            items,
+            loot.as_deref().map(|l| l as &dyn horizon_world::loot::LootTags),
+            datapacks,
+        );
+        native_tags::mint_tag_names(names.iter().map(String::as_str));
         let registry = self.pack.assets.registry;
         let block_tags = &items.block_tags;
         let tags = self.block_tag_sets(items);
@@ -775,7 +792,11 @@ impl Game<'_> {
         let items = tables
             .as_ref()
             .map_or_else(|| self.res.items(), |tables| &tables.items);
-        let parts = self.prepare_parts(items)?;
+        let parts = self.prepare_parts(
+            items,
+            &pack_files(&tables),
+            datapack_registries.as_ref(),
+        )?;
         let overlay = pack_files(&tables);
         let kept = self
             .lan
@@ -824,7 +845,11 @@ impl Game<'_> {
     /// Resolve the mods' parts against the tags this game plays with (`/reload` again): mods
     /// that attach parts to a block or item it doesn't have are an error.
     pub(super) fn resolve_parts(&self) -> Result<()> {
-        let prepared = self.prepare_parts(self.items())?;
+        let prepared = self.prepare_parts(
+            self.items(),
+            &pack_files(&self.world_tables),
+            self.mods.datapack_registries.as_deref(),
+        )?;
         self.install_parts(prepared);
         self.resolve_enchant_particles();
         Ok(())

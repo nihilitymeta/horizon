@@ -97,19 +97,18 @@ impl<'a> WorldRegistries<'a> {
             .iter()
             .any(|declaration| declaration.key == registry)
     }
-    /// The loaded entries of a mod-declared datapack registry, read once.
-    fn datapack_entries(&self, registry: &str) -> Option<HashSet<String>> {
+    /// Whether a mod-declared datapack registry holds `entry`. The registry's loaded entries
+    /// are read once, into a set kept for the rest of this read, and looked up in place.
+    fn datapack_contains(&self, registry: &str, entry: &str) -> bool {
         let mut sets = self.datapack_ids.borrow_mut();
-        Some(
-            sets.entry(registry.to_owned())
-                .or_insert_with(|| {
-                    self.datapack
-                        .and_then(|set| set.entries(registry).ok())
-                        .map(|entries| entries.into_iter().map(String::from).collect())
-                        .unwrap_or_default()
-                })
-                .clone(),
-        )
+        sets.entry(registry.to_owned())
+            .or_insert_with(|| {
+                self.datapack
+                    .and_then(|set| set.entries(registry).ok())
+                    .map(|entries| entries.into_iter().map(String::from).collect())
+                    .unwrap_or_default()
+            })
+            .contains(entry)
     }
 }
 impl MapRegistries for WorldRegistries<'_> {
@@ -128,9 +127,7 @@ impl MapRegistries for WorldRegistries<'_> {
         // world's loaded entries are the authority, and an id not held is
         // refused (arismoko/horizon#3357's unknown-id rejection).
         if self.declared(registry) {
-            return self
-                .datapack_entries(registry)
-                .is_some_and(|set| set.contains(entry));
+            return self.datapack_contains(registry, entry);
         }
         // A typed registry the sync did not list: no source says its entries.
         true

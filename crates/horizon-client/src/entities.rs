@@ -1427,6 +1427,9 @@ impl ExperienceOrb {
     }
 }
 
+/// The highest experience level a script may give a player: a give that would pass it is refused.
+pub const MAX_EXPERIENCE_LEVEL: i32 = 1_000_000;
+
 /// `Entity.moveTowardsClosestSpace` from the middle of an entity's box
 /// (`bounds`, its feet at `position`): the velocity pushed towards the
 /// nearest side of its block (north, south, west, east or up) without a full

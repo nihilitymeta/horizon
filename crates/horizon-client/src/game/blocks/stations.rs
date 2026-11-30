@@ -1023,6 +1023,10 @@ impl Game<'_> {
                 return;
             }
         }
+        // A hook may have raised the amount: past the cap the levels are refused whole.
+        if self.experience.level.saturating_add(levels) > horizon_client::entities::MAX_EXPERIENCE_LEVEL {
+            return;
+        }
         self.experience.add_levels(levels);
         let level = self.experience.level;
         self.play_level_up(levels, level);

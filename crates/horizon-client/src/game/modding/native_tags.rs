@@ -2,6 +2,68 @@
 use horizon_items::items::Items;
 use mod_api::{BlockKey, FluidKey, ItemKey, TagKey};
 
+/// The registries whose tags the loot tables list (`LootTags::tag_names`).
+const LOOT_TAG_REGISTRIES: [&str; 9] = [
+    "item",
+    "block",
+    "fluid",
+    "enchantment",
+    "instrument",
+    "entity_type",
+    "damage_type",
+    "worldgen/biome",
+    "worldgen/structure",
+];
+
+/// Every tag name the game reads at load: the item, block and fluid tables, the loot tables'
+/// tags (`loot`, None when no loot table set loads) and the mods' datapack tags. Names are
+/// returned as read; [`mint_tag_names`] skips the ones that are not identifiers.
+pub(crate) fn game_tag_names(
+    items: &Items,
+    loot: Option<&dyn horizon_world::loot::LootTags>,
+    datapacks: Option<&mod_api::DatapackRegistrySet>,
+) -> Vec<String> {
+    let mut names: Vec<String> = items
+        .block_tags
+        .keys()
+        .chain(items.item_tags.keys())
+        .chain(items.fluid_tags.keys())
+        .cloned()
+        .collect();
+    if let Some(loot) = loot {
+        for registry in LOOT_TAG_REGISTRIES {
+            names.extend(loot.tag_names(registry).unwrap_or_default());
+        }
+    }
+    names.extend(
+        datapacks
+            .into_iter()
+            .flat_map(|set| set.tag_names())
+            .map(str::to_owned),
+    );
+    names
+}
+
+/// Mints each name once through the process's tag table (`tag_key`), at load and before any
+/// script runs: the game's own names then hold their slots, so a script's flood of names past
+/// [`horizon_mod_runtime::registry_keys::TAG_NAME_CAP`] can't refuse one of them. A name that is
+/// not an identifier is skipped. Returns how many names resolved.
+pub(crate) fn mint_tag_names<'a>(names: impl IntoIterator<Item = &'a str>) -> usize {
+    mint_with(names, |id| mod_api::__private::tag_key(id).is_some())
+}
+
+/// The minting loop, with the table as `resolve`: each identifier-shaped name is offered once.
+fn mint_with<'a>(
+    names: impl IntoIterator<Item = &'a str>,
+    mut resolve: impl FnMut(&mod_api::Identifier) -> bool,
+) -> usize {
+    names
+        .into_iter()
+        .filter_map(|name| mod_api::Identifier::parse(name).ok())
+        .filter(|id| resolve(id))
+        .count()
+}
+
 pub(super) fn is_in_tag(items: Option<&Items>, item: ItemKey, tag: TagKey) -> Option<bool> {
     let items = items?;
     let item = mod_api::__private::item_key_id(item)?;
@@ -334,5 +396,101 @@ mod tests {
         assert_eq!(items(Some(&table), missing), Some(vec![]));
         assert_eq!(is_in_tag(None, stone, tag), None);
         assert_eq!(items(None, tag), None);
+    }
+}
+
+#[cfg(test)]
+mod mint_tests {
+    use super::{game_tag_names, mint_with};
+    use horizon_items::items::Items;
+    use horizon_world::loot::LootTags;
+    use mod_api::Identifier;
+    use std::collections::{HashMap, HashSet};
+
+    /// A loot source that lists one entity_type tag and a malformed name.
+    struct Loot;
+    impl LootTags for Loot {
+        fn members(&self, _registry: &str, _tag: &str) -> Vec<String> {
+            Vec::new()
+        }
+        fn tag_names(&self, registry: &str) -> Option<Vec<String>> {
+            (registry == "entity_type")
+                .then(|| vec!["minecraft:raiders".to_owned(), "Not An Id!".to_owned()])
+        }
+    }
+
+    /// The loot tags of every registry the loot reads are minted with the item tags: the
+    /// entity_type one a block/item/fluid table does not hold, the malformed one skipped.
+    #[test]
+    fn the_loot_tag_names_are_minted_at_load_too() {
+        let items = Items::for_tests(HashMap::from([(
+            "minecraft:logs".to_owned(),
+            HashSet::new(),
+        )]));
+        let names = game_tag_names(&items, Some(&Loot), None);
+        let mut table = capped_table(10);
+        let minted = mint_with(names.iter().map(String::as_str), &mut table);
+        assert_eq!(minted, 2, "minecraft:logs and minecraft:raiders; the malformed one is skipped");
+        assert!(table(&Identifier::parse("minecraft:raiders").unwrap()));
+    }
+
+    /// A name table of at most `cap` names, as the process's tag table is capped.
+    fn capped_table(cap: usize) -> impl FnMut(&Identifier) -> bool {
+        let mut names = HashSet::new();
+        move |id| {
+            if names.contains(&id.to_string()) {
+                return true;
+            }
+            if names.len() >= cap {
+                return false;
+            }
+            names.insert(id.to_string())
+        }
+    }
+
+    /// Names minted at load keep resolving after a flood fills the table; a name first asked for
+    /// after the flood is refused. A mint that never runs leaves `minecraft:logs` unminted.
+    #[test]
+    fn game_names_minted_at_load_survive_a_flood() {
+        let cap = 4;
+        let logs = Identifier::parse("minecraft:logs").unwrap();
+        let mut table = capped_table(cap);
+        let minted = mint_with(
+            ["minecraft:logs", "Not An Id!", "minecraft:oak_planks"],
+            &mut table,
+        );
+        assert_eq!(minted, 2, "the two identifiers resolve, the malformed one is skipped");
+        for i in 0..cap {
+            let junk = Identifier::parse(&format!("junk:n{i}")).unwrap();
+            let _ = table(&junk);
+        }
+        assert!(table(&logs), "a name minted at load still resolves");
+        let late = Identifier::parse("minecraft:stone").unwrap();
+        assert!(!table(&late), "a name first asked for after the flood is refused");
+    }
+
+    /// The real mint on the process's table: the names resolve, minting them again is
+    /// idempotent, a flood fills the table, and the minted names still resolve with their
+    /// keys while a new name past the cap is refused. Run alone: the table is process-wide.
+    #[test]
+    #[ignore = "daily"]
+    fn the_load_time_mint_on_the_real_table_survives_a_flood() {
+        use super::mint_tag_names;
+        let names = ["minecraft:logs", "minecraft:oak_planks"];
+        assert_eq!(mint_tag_names(names), 2);
+        assert_eq!(mint_tag_names(names), 2, "minting again is idempotent");
+        let keys: Vec<_> = names
+            .iter()
+            .map(|name| mod_api::__private::tag_key(&Identifier::parse(name).unwrap()).unwrap())
+            .collect();
+        for i in 0..70_000u32 {
+            let id = Identifier::parse(&format!("flood:tag_{i}")).unwrap();
+            let _ = mod_api::__private::tag_key(&id);
+        }
+        assert!(mod_api::__private::tag_key(&Identifier::parse("minecraft:stone").unwrap()).is_none());
+        for (name, key) in names.iter().zip(&keys) {
+            assert!(mod_api::__private::with_tag_name(*key, |spelled| spelled == Some(*name)));
+        }
+        assert_eq!(mint_tag_names(names), 2);
     }
 }

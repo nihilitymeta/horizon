@@ -24,6 +24,11 @@ use mod_api::{EntityRef, ExplodeError, ExplosionInteraction, ExplosionSettings};
 /// the cap is about nine times the biggest: a ray takes under 400 steps.
 const MAX_BLAST_RADIUS: f32 = 64.0;
 
+/// The knockback multipliers a mod's blast may take. Vanilla's default is 1. A blast pushes an
+/// entity by at most its multiplier per axis (the exposure and the distance are at most 1), so
+/// 10 keeps one blast's push within `MAX_MOTION_PER_TICK`. NaN is outside the range too.
+pub(crate) const KNOCKBACK_RANGE: std::ops::RangeInclusive<f32> = 0.0..=10.0;
+
 /// Whether `native_explode` takes this centre and radius: finite, a radius
 /// within `MAX_BLAST_RADIUS` (one of 0 or below finds no blocks). A blast's
 /// 1352 rays are fixed; its cost is in the blocks they find (their steps grow
@@ -117,7 +122,7 @@ impl Game<'_> {
     }
 
     /// `settings` checked against the game's registries and resolved for the
-    /// blast: a registered damage type, a finite knockback multiplier, a block
+    /// blast: a registered damage type, a knockback multiplier in `KNOCKBACK_RANGE`, a block
     /// tag that exists, particle types that need no options with finite
     /// numbers and weights the packet holds (each at least 1, their total at
     /// most `i32::MAX`), and a sound event id (a `minecraft:` one the server has).
@@ -135,7 +140,7 @@ impl Game<'_> {
         let calculator = match settings.calculator {
             Some(c) => {
                 let knockback = c.knockback_multiplier.unwrap_or(1.0);
-                if !knockback.is_finite() {
+                if !KNOCKBACK_RANGE.contains(&knockback) {
                     return Err(ExplodeError::InvalidBlast);
                 }
                 let immune = match &c.immune_blocks {

@@ -510,6 +510,14 @@ impl DatapackRegistrySet {
         self.lookup(registry, id).is_ok()
     }
 
+    /// Every tag name the set's registries declare, in any registry: a game that mints its tag
+    /// names at load reads them here.
+    pub fn tag_names(&self) -> impl Iterator<Item = &str> {
+        self.tags
+            .values()
+            .flat_map(|tags| tags.keys().map(String::as_str))
+    }
+
     /// Current merged-tag membership. None for an unknown registry or entry; absent tags are false.
     pub fn tag_contains(&self, registry: &str, entry: &str, tag: &str) -> Option<bool> {
         self.lookup(registry, entry).ok()?;
