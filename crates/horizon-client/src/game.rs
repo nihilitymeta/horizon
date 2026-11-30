@@ -181,6 +181,8 @@ use {
 
 /// A frame's finished meshes up to this many upload at once, unqueued.
 const AUTO_UPLOADS_AT_ONCE: usize = 8;
+/// The level changes one `give_experience_points` call may make (a level is one step).
+const MAX_LEVEL_STEPS: u32 = 100_000;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Screen {
     Playing,
@@ -7445,7 +7447,11 @@ impl Game<'_> {
         };
         let old_level = self.experience.level;
         self.experience.add_points(points);
-        while self.experience.progress < 0.0 {
+        // One call changes the level at most `MAX_LEVEL_STEPS` times in all; the points past
+        // that are dropped (progress 0), so a huge award returns at once.
+        let mut steps: u32 = 0;
+        while self.experience.progress < 0.0 && steps < MAX_LEVEL_STEPS {
+            steps += 1;
             let xp = &self.experience;
             let lost = xp.progress * horizon_client::entities::Experience::needed(xp.level) as f32;
             let had_level = xp.level > 0;
@@ -7457,13 +7463,19 @@ impl Game<'_> {
                 0.0
             };
         }
-        while self.experience.progress >= 1.0 {
+        while self.experience.progress >= 1.0 && steps < MAX_LEVEL_STEPS {
+            steps += 1;
             let xp = &mut self.experience;
             xp.progress =
                 (xp.progress - 1.0) * horizon_client::entities::Experience::needed(xp.level) as f32;
             self.add_experience_levels(1);
             let xp = &mut self.experience;
             xp.progress /= horizon_client::entities::Experience::needed(xp.level) as f32;
+        }
+        if !(0.0..1.0).contains(&self.experience.progress) {
+            // Only the step cap or a level whose `needed` is 0 gets here: the progress is
+            // back in its range (NaN too).
+            self.experience.progress = 0.0;
         }
         self.native_player_level_changed(old_level);
     }

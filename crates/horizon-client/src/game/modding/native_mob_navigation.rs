@@ -2,6 +2,9 @@
 use super::{Game, commands::Target};
 use mod_api::{MobRef, MoveToPathError, PathType};
 
+/// The fastest speed a mod may give a mob's navigation or move control, as a multiplier.
+/// Vanilla's modifiers stay near 1; a larger one is refused (NaN too).
+pub(super) const MAX_MOB_SPEED: f64 = 100.0;
 /// The numbers a mod hands a mob's navigation (`moveTo(x, y, z, speed)`): a
 /// finite speed, and finite coordinates small enough for the pathfinder's
 /// block arithmetic. The mob handles' boundary, shared with a goal tick's own
@@ -267,10 +270,10 @@ impl Game<'_> {
     /// `PathNavigation.setSpeedModifier`: sets the multiplier the current
     /// path is followed at, as `move_to`'s speed argument does. The mob's
     /// own AI — a goal's or a brain species' next `moveTo` — sets its own
-    /// again, as in vanilla. False for a non-finite speed, a stale or
+    /// again, as in vanilla. False for a speed outside 0.0..=100.0, a stale or
     /// unavailable mob, or on a client, and for the dragon.
     pub(super) fn mob_set_navigation_speed(&mut self, mob: MobRef, speed: f64) -> bool {
-        if !speed.is_finite() {
+        if !(0.0..=MAX_MOB_SPEED).contains(&speed) {
             return false;
         }
         let Some(Target::Mob(id)) = self.native_entity_target(mob.entity()) else {

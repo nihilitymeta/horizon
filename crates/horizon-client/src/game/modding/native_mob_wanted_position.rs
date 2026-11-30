@@ -15,6 +15,9 @@ impl Game<'_> {
         if !speed.is_finite() {
             return Err(WantedPositionError::NonFiniteSpeed);
         }
+        if !(0.0..=super::native_mob_navigation::MAX_MOB_SPEED).contains(&speed) {
+            return Ok(false);
+        }
         let Some(Target::Mob(id)) = self.native_entity_target(mob.entity()) else {
             return Ok(false);
         };

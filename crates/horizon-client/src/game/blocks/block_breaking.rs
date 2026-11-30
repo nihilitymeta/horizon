@@ -3,6 +3,10 @@
 //! bundle dropping its content.
 use super::*;
 
+/// Breaker ids that may show a crack at once, per client. A mod's new id past this is refused
+/// (a crack lives 400 ticks, and each one is scanned on every change).
+pub(crate) const MAX_CRACK_BREAKERS: usize = 1024;
+
 impl Game<'_> {
     /// `ItemStack.mineBlock` for the held stack once a survival player has
     /// mined the block `name`: an item with a `tool` component counts as used
@@ -107,13 +111,22 @@ impl Game<'_> {
     }
 
     /// `LevelRenderer.destroyBlockProgress`: any stage outside 0..10 clears the breaker.
+    /// Cracks expire once a tick (`tick` calls `expire_client_cracks`), not here.
     pub(crate) fn destroy_block_progress(&mut self, breaker: i32, pos: [i32; 3], progress: i32) {
-        self.expire_client_cracks();
         if (0..10).contains(&progress) {
+            if !self.crack_breaker_fits(breaker) {
+                return;
+            }
             self.destroying
                 .insert(breaker, (pos, progress as u8, self.world.game_time));
         } else {
             self.destroying.remove(&breaker);
         }
+    }
+
+    /// Whether a crack for `breaker` can be kept: an id already showing one always can,
+    /// a new id only while fewer than `MAX_CRACK_BREAKERS` breakers show one.
+    pub(crate) fn crack_breaker_fits(&self, breaker: i32) -> bool {
+        self.destroying.contains_key(&breaker) || self.destroying.len() < MAX_CRACK_BREAKERS
     }
 }

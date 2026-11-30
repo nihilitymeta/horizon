@@ -10,6 +10,9 @@ use super::Game;
 use horizon_client::entities::Experience;
 use mod_api::{PlayerExperience, PlayerRef};
 
+/// The highest level a mod may set: far above any real level, and where `needed` does not wrap.
+const MAX_SET_EXPERIENCE_LEVEL: i32 = 1_000_000;
+
 impl Game<'_> {
     /// Whether `player` still names the same player on this server.
     fn native_player_valid(&self, player: PlayerRef) -> bool {
@@ -143,7 +146,11 @@ impl Game<'_> {
     }
     /// `ServerPlayer.setExperienceLevels`: sets the level, keeping the
     /// progress and the total.
+    /// Refused outside `0..=MAX_SET_EXPERIENCE_LEVEL`, where `Experience::needed` is exact.
     pub(super) fn player_set_experience_levels(&mut self, player: PlayerRef, levels: i32) -> bool {
+        if !(0..=MAX_SET_EXPERIENCE_LEVEL).contains(&levels) {
+            return false;
+        }
         self.native_player_write(player, |game| game.experience.level = levels)
     }
     /// `ExperienceOrb.playerTouch`: Mending repairs the player's damaged
@@ -301,6 +308,31 @@ mod tests {
             assert!(game.player_set_exhaustion(player, 1.25));
             let f = game.player_food(player).unwrap();
             assert_eq!((f.saturation, f.exhaustion), (3.5, 1.25));
+        });
+    }
+
+    #[test]
+    #[ignore = "daily"]
+    fn experience_levels_are_clamped_and_a_huge_award_returns() {
+        with_game(|game| {
+            let player = acting_player(game);
+            // Java's int wraps: the level 1431655783 needs one point, so the
+            // level-up loop would run about 2.4e8 times without a bound.
+            assert_eq!(Experience::needed(1_431_655_783), 1);
+            assert!(!game.player_set_experience_levels(player, 1_000_001));
+            assert!(!game.player_set_experience_levels(player, -1));
+            assert_eq!(game.experience.level, 0, "a refused level changes nothing");
+            assert!(game.player_set_experience_levels(player, 1_000_000));
+            assert_eq!(game.experience.level, 1_000_000);
+
+            game.experience.level = 1_431_655_783;
+            game.experience.progress = 0.0;
+            assert!(game.player_give_experience_points(player, i32::MAX as u32));
+            assert!(
+                game.experience.progress.is_finite() && (0.0..1.0).contains(&game.experience.progress),
+                "progress {}",
+                game.experience.progress
+            );
         });
     }
 }

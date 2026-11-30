@@ -607,6 +607,9 @@ impl Game<'_> {
         if !self.native_level_write_allowed(level, pos) || self.dim.key() != level.dimension() {
             return false;
         }
+        if (0..10).contains(&progress) && !self.crack_breaker_fits(breaker) {
+            return false;
+        }
         self.after_commit(After::BreakProgress(breaker, pos, progress));
         true
     }

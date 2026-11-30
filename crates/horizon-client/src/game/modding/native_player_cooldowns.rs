@@ -15,6 +15,16 @@ use horizon_client::items::ItemStack;
 use mod_api::{ItemCooldown, PlayerRef};
 use std::sync::Arc;
 
+/// The longest cooldown a mod may start, in ticks (about 14 hours).
+const MAX_COOLDOWN_TICKS: i32 = 1_000_000;
+/// The cooldown groups one player may have at once; a new group past this is refused.
+const MAX_COOLDOWN_GROUPS: usize = 256;
+
+/// A cooldown group is a fully qualified identifier (`minecraft:stone`), as the client reads it.
+fn is_cooldown_group(group: &str) -> bool {
+    horizon_core::identifier::Identifier::parse_namespaced(group).is_some()
+}
+
 impl Game<'_> {
     /// The cooldowns of `player`, where they are kept now: a guest's own
     /// outside their turn, the game's while theirs is swapped in (as
@@ -73,18 +83,34 @@ impl Game<'_> {
     /// `ItemCooldowns.addCooldown(group, ticks)`: starts (or restarts) the
     /// group's cooldown, and the player's client draws it on every item of the
     /// group (`ServerItemCooldowns.onCooldownStarted`).
+    /// False, and nothing changes, for a group that is not an identifier, ticks outside
+    /// `0..=MAX_COOLDOWN_TICKS`, or a new group past `MAX_COOLDOWN_GROUPS` live ones.
     pub(super) fn player_set_item_cooldown(
         &mut self,
         player: PlayerRef,
         group: &str,
         ticks: i32,
     ) -> bool {
+        if !is_cooldown_group(group) || !(0..=MAX_COOLDOWN_TICKS).contains(&ticks) {
+            return false;
+        }
+        let Some(cooldowns) = self.native_cooldowns_of(player) else {
+            return false;
+        };
+        let known = cooldowns.remaining().any(|(live, _)| &**live == group);
+        if !known && cooldowns.remaining().count() >= MAX_COOLDOWN_GROUPS {
+            return false;
+        }
         let group: Arc<str> = group.into();
         self.native_as_player_handle(player, |game| game.add_cooldown(group, ticks))
     }
     /// `ItemCooldowns.removeCooldown(group)`: ends the group's cooldown now,
     /// on the client too (`ServerItemCooldowns.onCooldownEnded`).
+    /// False for a group that is not an identifier, as `player_set_item_cooldown`.
     pub(super) fn player_remove_item_cooldown(&mut self, player: PlayerRef, group: &str) -> bool {
+        if !is_cooldown_group(group) {
+            return false;
+        }
         let group: Arc<str> = group.into();
         self.native_as_player_handle(player, |game| {
             game.cooldowns.remove(&group);
@@ -288,6 +314,51 @@ mod tests {
             })
             .unwrap();
             assert_eq!(game.sculk.tracker.cooldown_ticks, 5);
+        });
+    }
+}
+
+#[cfg(test)]
+mod group_cap_tests {
+    use super::super::native_entity_refs::tests::{bind_local_player, with_game};
+    use horizon_client::motion::PlayerMotion;
+    use horizon_core::geometry::Vec3;
+    use mod_api::PlayerRef;
+
+    fn acting_player(game: &mut super::Game<'_>) -> PlayerRef {
+        game.player = Some(PlayerMotion::new(game.motion, Vec3::ZERO).unwrap());
+        bind_local_player(game, 20, 123);
+        game.player(123).unwrap()
+    }
+
+    #[test]
+    #[ignore = "daily"]
+    fn a_cooldown_group_must_be_an_identifier_its_ticks_bounded_and_its_groups_capped() {
+        with_game(|game| {
+            let player = acting_player(game);
+            for bad in ["Not An Id!", "stone", "minecraft:", ":stone", "a\u{e9}:stone"] {
+                assert!(!game.player_set_item_cooldown(player, bad, 20), "{bad}");
+                assert!(!game.player_remove_item_cooldown(player, bad), "{bad}");
+            }
+            assert!(game.cooldowns.is_empty(), "a refused group adds nothing");
+            assert!(!game.player_set_item_cooldown(player, "minecraft:stone", -1));
+            assert!(!game.player_set_item_cooldown(player, "minecraft:stone", 1_000_001));
+            assert!(game.player_set_item_cooldown(player, "minecraft:stone", 1_000_000));
+            assert!(game.player_set_item_cooldown(player, "minecraft:stone", 0));
+            assert_eq!(game.cooldowns.remaining().count(), 1);
+
+            for i in 0..255 {
+                let group = format!("example:group_{i}");
+                assert!(game.player_set_item_cooldown(player, &group, 100), "{group}");
+            }
+            assert_eq!(game.cooldowns.remaining().count(), 256);
+            assert!(!game.player_set_item_cooldown(player, "example:overflow", 100));
+            assert_eq!(game.cooldowns.remaining().count(), 256);
+            assert!(
+                game.player_set_item_cooldown(player, "example:group_0", 5),
+                "an existing group still restarts"
+            );
+            assert_eq!(game.cooldowns.remaining().count(), 256);
         });
     }
 }

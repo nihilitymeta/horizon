@@ -144,3 +144,50 @@ fn wanted_position_names_invalid_inputs_and_refuses_unavailable_mobs() {
         assert_eq!(mob.speed_modifier(game), None);
     });
 }
+
+#[test]
+#[ignore = "daily"]
+fn a_speed_outside_zero_to_one_hundred_is_refused_for_both_mob_writes() {
+    with_game(|game| {
+        game.world
+            .chunks
+            .insert((0, 0), Arc::new(Chunk::empty(0, 0)));
+        let kind = game
+            .res
+            .mob_types()
+            .get("minecraft:zombie")
+            .unwrap()
+            .clone();
+        let mut zombie = Mob::new(12, kind, Vec3::new(3.5, 65.0, 3.5), 270.0);
+        zombie.on_ground = true;
+        game.mobs.push(zombie);
+        let mob = game.mob(game.entity(12).unwrap()).unwrap();
+        let nav_speed = |game: &crate::game::Game<'_>| {
+            game.mobs
+                .iter()
+                .find(|m| m.id == 12)
+                .unwrap()
+                .ai
+                .nav
+                .speed_modifier
+        };
+        assert!(game.mob_set_navigation_speed(mob, 2.0));
+        assert_eq!(
+            mob.set_wanted_position(game, [10.5, 65.0, 3.5], 1.0),
+            Ok(true)
+        );
+        for bad in [100.5, 1e300, f64::MAX, -0.5] {
+            assert!(!game.mob_set_navigation_speed(mob, bad), "nav {bad}");
+            assert_eq!(nav_speed(game), 2.0, "nav {bad} keeps the old speed");
+            assert_eq!(
+                game.mob_set_wanted_position(mob, [1.5, 65.0, 1.5], bad),
+                Ok(false),
+                "wanted {bad}"
+            );
+            assert_eq!(mob.wanted_position(game), Some([10.5, 65.0, 3.5]));
+            assert_eq!(mob.speed_modifier(game), Some(1.0));
+        }
+        assert!(game.mob_set_navigation_speed(mob, 100.0));
+        assert_eq!(nav_speed(game), 100.0);
+    });
+}

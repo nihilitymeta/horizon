@@ -20,6 +20,9 @@ use mod_api::{
 /// The most chunks one `level_block_entities` read spans.
 const MAX_BLOCK_ENTITY_CHUNKS: i64 = 64;
 
+/// The longest custom name a mod may give a block entity, in bytes.
+const MAX_BLOCK_NAME_BYTES: usize = 256;
+
 impl Game<'_> {
     fn native_block_entity_target(&self, entity: BlockEntityRef) -> Option<(&World, &BlockEntity)> {
         let world = self.native_level_read_world(entity.fields().level)?;
@@ -650,6 +653,10 @@ impl Game<'_> {
             .get(&key)
             .is_some_and(|current| nameable(key, current, &block));
         if !nameable {
+            return Ok(false);
+        }
+        // A name past this is refused; the vanilla anvil limit is 50 characters.
+        if name.is_some_and(|name| name.len() > MAX_BLOCK_NAME_BYTES) {
             return Ok(false);
         }
         self.journal_block_entity(key);
@@ -1559,6 +1566,12 @@ mod tests {
             );
             assert!(!sensor.set_name(game, Some("Nope")).unwrap());
             assert_eq!(sensor.name(game), None);
+            // A name is at most 256 bytes: 129 two-byte letters are 258 and refused.
+            assert!(!chest.set_name(game, Some(&"\u{e9}".repeat(129))).unwrap());
+            assert!(!chest.set_name(game, Some(&"x".repeat(257))).unwrap());
+            assert_eq!(chest.name(game), Some("Loot".to_owned()), "a refused name changes nothing");
+            assert!(chest.set_name(game, Some(&"x".repeat(256))).unwrap());
+            assert!(chest.set_name(game, Some("Loot")).unwrap());
             assert!(chest.set_name(game, None).unwrap());
             assert_eq!(chest.name(game), None);
 

@@ -260,14 +260,15 @@ impl Game<'_> {
     /// box touches, which takes `damage`. Its motion counts it down and the
     /// players around see the spin (living flag 4). A `ticks` of 0 or less ends
     /// the spin and clears its damage. False for the other kinds, a dead
-    /// player and a non-finite `damage`.
+    /// player, a `ticks` outside `0..=1200` and a `damage` outside
+    /// `0.0..=1000.0` (NaN too).
     pub(in crate::game) fn living_set_riptiding(
         &mut self,
         living: LivingRef,
         ticks: i32,
         damage: f32,
     ) -> bool {
-        if !damage.is_finite() {
+        if !(0..=1200).contains(&ticks) || !(0.0..=1000.0).contains(&damage) {
             return false;
         }
         self.native_living_as_player(living, |game| {
@@ -824,6 +825,10 @@ mod tests {
                 })
             };
             assert!(!game.living_set_riptiding(spinner, 20, f32::INFINITY));
+            assert!(!game.living_set_riptiding(spinner, 1201, 8.0), "ticks over 1200");
+            assert!(!game.living_set_riptiding(spinner, -1, 8.0), "ticks below 0");
+            assert!(!game.living_set_riptiding(spinner, 20, 1000.5), "damage over 1000");
+            assert!(!game.living_set_riptiding(spinner, 20, -1.0), "damage below 0");
             assert!(game.living_set_riptiding(spinner, 20, 8.0));
             game.lan_living_flags();
             sync_guests(game);
