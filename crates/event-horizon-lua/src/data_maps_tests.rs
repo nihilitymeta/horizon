@@ -234,6 +234,28 @@ fn a_mod_may_ship_64_files_and_not_a_65th() {
 }
 
 #[test]
+fn two_files_for_one_key_are_both_kept_in_declaration_order() {
+    // The game applies every version of a key in order (`merge_versions`), so the second file
+    // layers over the first as a pack does; neither replaces the other here.
+    install_capture();
+    let root = tempfile::tempdir().unwrap();
+    let source = "horizon.data_pack_file{ key = \"data_maps/dm_twice:item/f\", json = '{\"values\": {\"minecraft:apple\": 1}}' }\n\
+         horizon.data_pack_file{ key = \"data_maps/dm_twice:item/f\", json = '{\"values\": {\"minecraft:apple\": 2}}' }";
+    let host = LuaHost::new(vec![load(root.path(), "dm_twice", source)]);
+    let (_, files) = answered(&host);
+    assert_eq!(files.len(), 2);
+    assert_eq!(files[0].0, files[1].0);
+    assert_eq!(
+        files[0].1,
+        br#"{"values": {"minecraft:apple": 1}}"#.to_vec()
+    );
+    assert_eq!(
+        files[1].1,
+        br#"{"values": {"minecraft:apple": 2}}"#.to_vec()
+    );
+}
+
+#[test]
 fn json_nested_33_deep_is_refused_and_32_is_not() {
     install_capture();
     let deep = |n: usize| format!("{}{}", "[".repeat(n), "]".repeat(n));

@@ -42,8 +42,15 @@ pub struct LuaProvider {
     requested: HashMap<String, Vec<Power>>,
 }
 
+/// The prefix of a refused row's id. A mod id is `[a-z0-9_]`, so no loaded or disabled mod has an id
+/// with a colon in it: a refused folder named like a mod cannot take that mod's id.
+const REFUSED_PREFIX: &str = "refused:";
+
 /// A refused package as the list shows it.
 struct Refused {
+    /// The row's id: `REFUSED_PREFIX` and the folder name.
+    id: String,
+    /// The folder name, shown as the row's name.
     name: String,
     reason: String,
     key: String,
@@ -69,6 +76,7 @@ impl LuaProvider {
                     None => (line.text.clone(), line.text.clone()),
                 };
                 Refused {
+                    id: format!("{REFUSED_PREFIX}{name}"),
                     name,
                     reason,
                     key: line.key.clone(),
@@ -92,6 +100,11 @@ impl LuaProvider {
         powers
     }
 
+    /// An installed mod, loaded or turned off: a row that the enabled file can change.
+    fn installed(&self, id: &str) -> bool {
+        self.mods.iter().any(|m| m.id() == id) || self.disabled.iter().any(|(d, _)| d == id)
+    }
+
     /// The loaded mod `id`.
     fn loaded(&self, id: &str) -> Result<&LuaMod, Fault> {
         self.mods
@@ -113,7 +126,7 @@ impl LuaProvider {
     fn known(&self, id: &str) -> bool {
         self.mods.iter().any(|m| m.id() == id)
             || self.disabled.iter().any(|(d, _)| d == id)
-            || self.refused.iter().any(|r| r.name == id)
+            || self.refused.iter().any(|r| r.id == id)
     }
 }
 
@@ -151,7 +164,7 @@ impl Provider for LuaProvider {
             icon_png: None,
         });
         let refused = self.refused.iter().map(|r| Entry {
-            id: r.name.clone(),
+            id: r.id.clone(),
             name: r.name.clone(),
             version: String::new(),
             authors: Vec::new(),
@@ -164,7 +177,7 @@ impl Provider for LuaProvider {
                 reason: r.reason.clone(),
             },
             settings: false,
-            powers: !self.requested_of(&r.name).is_empty(),
+            powers: false,
             icon_png: None,
         });
         loaded.chain(disabled).chain(refused).collect()
@@ -177,10 +190,7 @@ impl Provider for LuaProvider {
             .iter()
             .map(|m| (m.id().to_owned(), m.described().name.clone()));
         let disabled = self.disabled.iter().map(|(id, _)| (id.clone(), id.clone()));
-        let refused = self
-            .refused
-            .iter()
-            .map(|r| (r.name.clone(), r.name.clone()));
+        let refused = self.refused.iter().map(|r| (r.id.clone(), r.name.clone()));
         loaded.chain(disabled).chain(refused).nth(index)
     }
 
@@ -223,7 +233,7 @@ impl Provider for LuaProvider {
     }
 
     fn set_enabled(&self, id: &str, enabled: bool) -> Result<(), Fault> {
-        if !self.known(id) {
+        if !self.installed(id) {
             return Err(fault(UNKNOWN_MOD, &[("mod", id)]));
         }
         enabled::write(&self.game_dir, id, enabled)
@@ -503,7 +513,8 @@ mod tests {
         assert_eq!(off.status, Status::Disabled);
 
         let bad = &entries[2];
-        assert_eq!(bad.id, "bad.hlua");
+        assert_eq!(bad.id, "refused:bad.hlua");
+        assert_eq!(bad.name, "bad.hlua");
         assert_eq!(
             bad.status,
             Status::Refused {
@@ -694,6 +705,47 @@ mod tests {
         };
         assert_eq!(key, "lua_mod.refused.bad_id");
         assert_eq!(args, &[("id".to_owned(), "bad.hlua".to_owned())]);
+    }
+
+    #[test]
+    fn a_refused_folder_named_like_a_loaded_mod_does_not_share_its_id() {
+        let root = tempfile::tempdir().unwrap();
+        let game = tempfile::tempdir().unwrap();
+        let alpha = load(root.path(), game.path(), "alpha", "alpha_mod", SETTINGS);
+        let provider = LuaProvider::new(
+            Arc::from(vec![alpha]),
+            game.path(),
+            Vec::new(),
+            &[RefusedLine {
+                text: "alpha_mod: the package is not valid".into(),
+                key: "lua_mod.refused.bad_id".into(),
+                args: vec![("id".into(), "alpha_mod".into())],
+            }],
+            HashMap::new(),
+        );
+        let entries = provider.entries();
+        assert_eq!(entries[0].id, "alpha_mod");
+        let refused_id = entries[1].id.clone();
+        assert_ne!(
+            refused_id, "alpha_mod",
+            "a refused row must not take a loaded mod's id"
+        );
+        assert_eq!(
+            entries[1].name, "alpha_mod",
+            "the row still shows its folder name"
+        );
+        assert!(provider.settings(&refused_id).is_empty());
+        assert!(
+            provider
+                .set(&refused_id, "on", ViewValue::Bool(false))
+                .is_err()
+        );
+        assert!(provider.set_enabled(&refused_id, false).is_err());
+        assert!(
+            !enabled_file(game.path()).exists(),
+            "nothing is written for a refused row"
+        );
+        assert_eq!(provider.lookup(1).map(|(id, _)| id), Some(refused_id));
     }
 
     #[test]
