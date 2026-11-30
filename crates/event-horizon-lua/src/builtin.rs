@@ -21,6 +21,7 @@ pub const BUILT: &[BuiltMod] = &[BuiltMod {
     id: package::ID,
     version: package::VERSION,
     side: Side::Both,
+    unannounced: true,
 }];
 
 /// What the game's Lua mods came to: the entry to start with, how many loaded, and one line per
@@ -425,6 +426,12 @@ mod tests {
         assert_eq!(BUILT.len(), 1);
         assert_eq!(BUILT[0].id, package::ID);
         assert_eq!(BUILT[0].version, package::VERSION);
+    }
+
+    #[test]
+    fn the_host_keeps_both_sides_and_is_not_announced() {
+        assert_eq!(BUILT[0].side, Side::Both);
+        assert!(BUILT[0].unannounced);
     }
 
     #[test]

@@ -171,11 +171,13 @@ mod tests {
             id: "machines",
             version: "1.2.3",
             side: Side::Both,
+            unannounced: false,
         },
         BuiltMod {
             id: "local",
             version: "2.0.0",
             side: Side::Client,
+            unannounced: false,
         },
     ];
 

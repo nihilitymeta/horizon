@@ -19,6 +19,7 @@ const BUILT: &[BuiltMod] = &[BuiltMod {
     id: ID,
     version: "1.0.0",
     side: Side::Both,
+    unannounced: false,
 }];
 
 struct Listener;

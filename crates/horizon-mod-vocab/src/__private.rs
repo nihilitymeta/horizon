@@ -50,6 +50,9 @@ pub mod native {
         pub id: &'static str,
         pub version: &'static str,
         pub side: crate::Side,
+        /// Left out of the join check: the server and the client do not announce it, so a client
+        /// without it can join. Its `side` still decides where it runs.
+        pub unannounced: bool,
     }
 }
 

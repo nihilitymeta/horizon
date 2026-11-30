@@ -34,6 +34,7 @@ pub const BUILT: &[BuiltMod] = &[BuiltMod {
     id: package::ID,
     version: package::VERSION,
     side: Side::Server,
+    unannounced: false,
 }];
 
 /// Whether the environment's `HORIZON_DEV_TOOLS` is `1`, or the launch arguments name `--dev-tools`.

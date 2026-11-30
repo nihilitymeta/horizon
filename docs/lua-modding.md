@@ -100,6 +100,8 @@ the other mods still load.
 loaded; it is listed with a notice, not a refusal (`discover.rs`,
 `SKIPPED_CLIENT_ONLY`).
 
+The Lua host itself is not part of the join check, so a client without it can join a server that runs Lua mods of side `server`. A mod of side `both` is announced, and a client that does not have it is refused with its name. Use `side = "server"` for anything a server automates on its own.
+
 ## Dependencies and load order
 
 A dependency loads before the mods that need it. A mod whose dependency is missing,

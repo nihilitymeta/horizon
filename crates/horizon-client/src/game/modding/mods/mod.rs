@@ -765,11 +765,8 @@ pub(super) fn content_overlay(
     let mut content_mods = Vec::new();
     let announce = !horizon_protocol::mod_list::is_set();
     let mut announced: Vec<_> = if announce {
-        sources
-            .native
-            .built()
-            .iter()
-            .map(|m| announced_entry(m.id, m.version, m.side))
+        built_announcements(sources.native.built())
+            .into_iter()
             // Lua mods of side `both`, declared by their host when it scanned them (DEVIATION,
             // 74-3c: the announcement was fixed to the compiled mods).
             .chain(
@@ -1299,6 +1296,16 @@ fn register_block_entity_types(
 }
 
 /// Manifest identity for the configuration-phase mod check.
+/// The compiled mods the join check announces: all of them but the `unannounced` ones (the Lua
+/// host). Both the server and the client build their list this way, so a flagged mod is in neither.
+fn built_announcements(built: &[mod_api::__private::native::BuiltMod]) -> Vec<horizon_protocol::mod_list::Entry> {
+    built
+        .iter()
+        .filter(|m| !m.unannounced)
+        .map(|m| announced_entry(m.id, m.version, m.side))
+        .collect()
+}
+
 fn announced_entry(
     id: &str,
     version: &str,
@@ -2128,6 +2135,7 @@ mod tests {
         id: "machine_sample",
         version: "0.3.0",
         side: mod_api::Side::Both,
+        unannounced: false,
     }];
 
     struct Fixture(PathBuf);
@@ -3211,6 +3219,63 @@ mod tests {
     }
 
     #[test]
+    fn the_built_in_host_is_left_out_of_the_announced_list() {
+        let host = BuiltMod {
+            id: "event_horizon_lua",
+            version: "1.0.0",
+            side: mod_api::Side::Both,
+            unannounced: true,
+        };
+        let normal = BuiltMod {
+            id: "machine_sample",
+            version: "0.3.0",
+            side: mod_api::Side::Both,
+            unannounced: false,
+        };
+        let announced = built_announcements(&[host, normal]);
+        let ids: Vec<&str> = announced.iter().map(|e| e.id.as_str()).collect();
+        assert_eq!(ids, ["machine_sample"]);
+    }
+
+    #[test]
+    fn a_client_without_the_host_joins_a_server_that_runs_it() {
+        let host = BuiltMod {
+            id: "event_horizon_lua",
+            version: "1.0.0",
+            side: mod_api::Side::Both,
+            unannounced: true,
+        };
+        let server = built_announcements(&[host]);
+        assert!(horizon_protocol::mod_list::compare(&server, &[]).is_empty());
+        // A Lua mod of side `both` is still announced, so a client without it is refused by name.
+        let lua_both = announced_entry("sample_lua", "1.0", mod_api::Side::Both);
+        let server = [server, vec![lua_both]].concat();
+        assert_eq!(
+            horizon_protocol::mod_list::compare(&server, &[]).missing,
+            ["sample_lua 1.0"]
+        );
+    }
+
+    #[test]
+    fn a_client_with_the_host_is_not_reported_as_extra() {
+        let host = BuiltMod {
+            id: "event_horizon_lua",
+            version: "1.0.0",
+            side: mod_api::Side::Both,
+            unannounced: true,
+        };
+        let normal = BuiltMod {
+            id: "machine_sample",
+            version: "0.3.0",
+            side: mod_api::Side::Both,
+            unannounced: false,
+        };
+        let server = built_announcements(&[normal]);
+        let client = built_announcements(&[host, normal]);
+        assert!(horizon_protocol::mod_list::compare(&server, &client).is_empty());
+    }
+
+    #[test]
     fn the_crash_report_lists_the_embedded_native_mods() {
         let built = [
             BUILT[0],
@@ -3218,6 +3283,7 @@ mod tests {
                 id: "pipes",
                 version: "2.0",
                 side: mod_api::Side::Client,
+                unannounced: false,
             },
         ];
         assert_eq!(
