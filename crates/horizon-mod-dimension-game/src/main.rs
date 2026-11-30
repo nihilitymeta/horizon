@@ -21,7 +21,7 @@ const BUILT: &[BuiltMod] = &[BuiltMod {
     id: "dimprobe",
     version: "1.0.0",
     side: Side::Both,
-    unannounced: false,
+    relays_client_hooks: false,
 }];
 
 /// A stone floor up to y=0 under a gold block at each chunk's corner, its y the world's seed

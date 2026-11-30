@@ -4553,6 +4553,7 @@ mod tests {
                 id: "exported",
                 version: "0.1.0",
                 side: mod_vocab::Side::Client,
+                relays_client_hooks: false,
             }],
         )
         .unwrap();

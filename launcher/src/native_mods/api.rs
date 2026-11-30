@@ -60,7 +60,7 @@ pub(super) fn main_rs(template: &str, mods: &[&horizon_platform::mod_package::Ma
         .map(|(i, m)| format!("        {:?} => mod_{i}::hooks,\n", m.id))
         .collect::<String>();
     let inventory = mods.iter().map(|m| format!(
-        "    mod_api::__private::native::BuiltMod {{ id: {:?}, version: {:?}, side: mod_api::Side::{:?} }},\n",
+        "    mod_api::__private::native::BuiltMod {{ id: {:?}, version: {:?}, side: mod_api::Side::{:?}, relays_client_hooks: false }},\n",
         m.id, m.version, m.side,
     )).collect::<String>();
     let markers = [
@@ -707,8 +707,8 @@ mod tests {
             assert_eq!(
                 inventory,
                 &[
-                    "    mod_api::__private::native::BuiltMod { id: \"base\", version: \"1.2.3\", side: mod_api::Side::Both },",
-                    "    mod_api::__private::native::BuiltMod { id: \"extra\", version: \"2.0.0\", side: mod_api::Side::Client },",
+                    "    mod_api::__private::native::BuiltMod { id: \"base\", version: \"1.2.3\", side: mod_api::Side::Both, relays_client_hooks: false },",
+                    "    mod_api::__private::native::BuiltMod { id: \"extra\", version: \"2.0.0\", side: mod_api::Side::Client, relays_client_hooks: false },",
                 ][..count]
             );
         }

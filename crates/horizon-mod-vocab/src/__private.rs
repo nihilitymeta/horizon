@@ -50,9 +50,10 @@ pub mod native {
         pub id: &'static str,
         pub version: &'static str,
         pub side: crate::Side,
-        /// Left out of the join check: the server and the client do not announce it, so a client
-        /// without it can join. Its `side` still decides where it runs.
-        pub unannounced: bool,
+        /// Listens to client hooks for the Lua mods it runs on clients. The loader does not refuse
+        /// its `side = "server"` for those subscriptions: a client without it runs no such mods, so
+        /// it misses nothing. Set only on a built-in host; no other mod is let through.
+        pub relays_client_hooks: bool,
     }
 }
 

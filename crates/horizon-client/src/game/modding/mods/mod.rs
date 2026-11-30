@@ -901,14 +901,13 @@ pub(super) fn content_overlay(
             )
             .into());
         }
-        if m.side == horizon_mod_package::manifest::Side::Server
-            && let Some(requirement) = mod_api::__private::client_requirement(&m.id)
-        {
-            return Err(format!(
-                "{}: a side = \"server\" mod {requirement}; declare side = \"both\"",
-                m.id
-            )
-            .into());
+        let relays_client_hooks = sources
+            .native
+            .built()
+            .iter()
+            .any(|built| built.id == m.id && built.relays_client_hooks);
+        if let Some(refusal) = server_side_refusal(&m.id, m.side, relays_client_hooks) {
+            return Err(refusal.into());
         }
     }
     if !blocks.is_empty() || !items.is_empty() || !types.is_empty() {
@@ -1296,14 +1295,31 @@ fn register_block_entity_types(
 }
 
 /// Manifest identity for the configuration-phase mod check.
-/// The compiled mods the join check announces: all of them but the `unannounced` ones (the Lua
-/// host). Both the server and the client build their list this way, so a flagged mod is in neither.
+/// The compiled mods the join check announces. Both the server and the client build their list
+/// this way; `mod_list::compare` then looks at the `both` entries only, so a `server` entry (the
+/// Lua host) never keeps a client out.
 fn built_announcements(built: &[mod_api::__private::native::BuiltMod]) -> Vec<horizon_protocol::mod_list::Entry> {
     built
         .iter()
-        .filter(|m| !m.unannounced)
         .map(|m| announced_entry(m.id, m.version, m.side))
         .collect()
+}
+
+/// The refusal for a `side = "server"` package that carries a client-side requirement a joining
+/// client would lack: a client hook it listens to, a part listening to one, or a required payload.
+/// `relays_client_hooks` is set for a built-in host only (see `BuiltMod`) and lifts the refusal.
+fn server_side_refusal(
+    id: &str,
+    side: horizon_mod_package::manifest::Side,
+    relays_client_hooks: bool,
+) -> Option<String> {
+    // A host that relays client hooks is let through: a client without it runs no Lua mods, so a
+    // missing listener there changes nothing. Every other `server` mod is refused as before.
+    if side != horizon_mod_package::manifest::Side::Server || relays_client_hooks {
+        return None;
+    }
+    let requirement = mod_api::__private::client_requirement(id)?;
+    Some(format!("{id}: a side = \"server\" mod {requirement}; declare side = \"both\""))
 }
 
 fn announced_entry(
@@ -2135,7 +2151,7 @@ mod tests {
         id: "machine_sample",
         version: "0.3.0",
         side: mod_api::Side::Both,
-        unannounced: false,
+        relays_client_hooks: false,
     }];
 
     struct Fixture(PathBuf);
@@ -3219,40 +3235,27 @@ mod tests {
     }
 
     #[test]
-    fn the_built_in_host_is_left_out_of_the_announced_list() {
+    fn the_built_in_host_is_not_required_by_the_join_check() {
         let host = BuiltMod {
             id: "event_horizon_lua",
             version: "1.0.0",
-            side: mod_api::Side::Both,
-            unannounced: true,
+            side: mod_api::Side::Server,
+            relays_client_hooks: true,
         };
         let normal = BuiltMod {
             id: "machine_sample",
             version: "0.3.0",
             side: mod_api::Side::Both,
-            unannounced: false,
+            relays_client_hooks: false,
         };
-        let announced = built_announcements(&[host, normal]);
-        let ids: Vec<&str> = announced.iter().map(|e| e.id.as_str()).collect();
-        assert_eq!(ids, ["machine_sample"]);
-    }
-
-    #[test]
-    fn a_client_without_the_host_joins_a_server_that_runs_it() {
-        let host = BuiltMod {
-            id: "event_horizon_lua",
-            version: "1.0.0",
-            side: mod_api::Side::Both,
-            unannounced: true,
-        };
+        // A client without the host joins a server whose only mod is the host.
         let server = built_announcements(&[host]);
         assert!(horizon_protocol::mod_list::compare(&server, &[]).is_empty());
-        // A Lua mod of side `both` is still announced, so a client without it is refused by name.
-        let lua_both = announced_entry("sample_lua", "1.0", mod_api::Side::Both);
-        let server = [server, vec![lua_both]].concat();
+        // A `both` mod is still announced, so a client without it is refused by name.
+        let server = built_announcements(&[host, normal]);
         assert_eq!(
             horizon_protocol::mod_list::compare(&server, &[]).missing,
-            ["sample_lua 1.0"]
+            ["machine_sample 0.3.0"]
         );
     }
 
@@ -3261,14 +3264,14 @@ mod tests {
         let host = BuiltMod {
             id: "event_horizon_lua",
             version: "1.0.0",
-            side: mod_api::Side::Both,
-            unannounced: true,
+            side: mod_api::Side::Server,
+            relays_client_hooks: true,
         };
         let normal = BuiltMod {
             id: "machine_sample",
             version: "0.3.0",
             side: mod_api::Side::Both,
-            unannounced: false,
+            relays_client_hooks: false,
         };
         let server = built_announcements(&[normal]);
         let client = built_announcements(&[host, normal]);
@@ -3283,7 +3286,7 @@ mod tests {
                 id: "pipes",
                 version: "2.0",
                 side: mod_api::Side::Client,
-                unannounced: false,
+                relays_client_hooks: false,
             },
         ];
         assert_eq!(
@@ -3457,6 +3460,29 @@ mod server_side_tests {
 
     /// What a joining client must have is named for its own mod only: a client hook, a part
     /// listening to one, the first required clientbound payload. An optional payload is not.
+    /// A `side = "server"` mod that listens to a client hook is refused, unless it is the built-in
+    /// host that relays client hooks for its Lua mods. Other sides are never refused here.
+    #[test]
+    fn a_server_mod_listening_to_a_client_hook_is_refused_but_the_host_is_not() {
+        use horizon_mod_package::manifest::Side;
+        let mods: Mods = vec![
+            ModEntry::new("reloads", Box::new(Reloads)),
+            ModEntry::new("event_horizon_lua", Box::new(Reloads)),
+        ]
+        .into();
+        mod_platform::__private::part_tests::install_parts_fixture(&mods).unwrap();
+        mod_platform::testing::with_mods(mods, || {
+            let refused = super::server_side_refusal("reloads", Side::Server, false).unwrap();
+            assert!(refused.contains("listens to the client hook add_client_reload_listeners"));
+            assert_eq!(super::server_side_refusal("reloads", Side::Both, false), None);
+            assert!(super::server_side_refusal("event_horizon_lua", Side::Server, false).is_some());
+            assert_eq!(
+                super::server_side_refusal("event_horizon_lua", Side::Server, true),
+                None
+            );
+        });
+    }
+
     #[test]
     fn what_a_client_must_have_is_named_for_its_mod_only() {
         let mods: Mods = vec![
