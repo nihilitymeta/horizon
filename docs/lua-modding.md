@@ -166,6 +166,7 @@ A mod's private data on a player, an entity or a block entity is `horizon.attach
 namespace. No raw NBT is needed for it. See the attachment functions in the Lua API.
 Across all holders, one mod may create at most 65536 attachment keys and hold at most 64 MiB of attachment values, per run of the game (a removal gives back its key and bytes; a restart starts the count again); a block entity keeps at most 4096 new keys by the same count.
 One mod may queue at most 512 KiB of synced attachment data per second (a synced write counts its value's bytes, and a removal of a synced key or an unsyncing write counts 64 bytes); a refused write stores nothing.
+Saved attachment data is bounded on load: a mod's data on one holder over 1 MiB of NBT is dropped, and a holder keeps at most 64 MiB of saved attachment data (namespaces in sorted order while they fit). A dropped namespace is logged by the mod's id, never its content; a client keeps the attachment maps of at most 4096 holders from one server.
 
 Raw NBT merges (`merge_nbt`, `merge_data`) need the `nbt` power, never target a player, and refuse the keys
 `UUID`, `id`, `Pos`, `Passengers`, `Inventory`, `EnderItems` and `horizon:attachments` (top level, case-sensitive); a block entity merge also refuses `x`, `y` and `z`.
