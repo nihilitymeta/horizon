@@ -45,6 +45,40 @@ pub struct EntityType {
     /// a living type that never burns, e.g. does not take sunburn or fire damage; omitted, the template's.
     #[serde(default)]
     pub fire_immune: Option<bool>,
+    /// a living type's model parts scaled by an attachment's field, by part name: the part is
+    /// scaled by `clamp(base + per_unit * attachment[field], min, max)`; omitted, none are scaled.
+    #[serde(default)]
+    pub part_scales: BTreeMap<String, PartScale>,
+}
+
+/// one entry of `part_scales`: a part's scale from an attachment's field.
+#[derive(Clone, Debug, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct PartScale {
+    /// `<namespace>:<name>` of the attachment, in a namespace the mod owns.
+    pub attachment: String,
+    /// the attachment's field the scale reads.
+    pub field: String,
+    #[serde(default = "one")]
+    pub base: f64,
+    #[serde(default)]
+    pub per_unit: f64,
+    #[serde(default = "tenth")]
+    pub min: f64,
+    #[serde(default = "four")]
+    pub max: f64,
+}
+
+fn one() -> f64 {
+    1.0
+}
+
+fn tenth() -> f64 {
+    0.1
+}
+
+fn four() -> f64 {
+    4.0
 }
 
 fn deserialize_passenger_attachments<'de, D: serde::Deserializer<'de>>(
@@ -125,6 +159,12 @@ impl EntityType {
         if self.fire_immune.is_some() {
             return Err(format!(
                 "{name}: only a living type has fire_immune (its template is {})",
+                self.template
+            ));
+        }
+        if !self.part_scales.is_empty() {
+            return Err(format!(
+                "{name}: only a living type has part_scales (its template is {})",
                 self.template
             ));
         }
