@@ -1,4 +1,4 @@
-//! The developer tools' server half, owner-local part (#31, docs/dev-tools.md): once a server tick,
+//! The developer tools' server half, owner-local part (#31, docs/event-horizon/dev-tools.md): once a server tick,
 //! after every level ticked ([`tick`], the mod's `server_tick` hook), the store's requests are
 //! served (a window's `/mobai log` button starts or stops one mob's log), and each entity the
 //! commands watch is read into the shared [`event_horizon_observe`] store: its data, its watched

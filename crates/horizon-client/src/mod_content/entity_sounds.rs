@@ -42,6 +42,15 @@ pub(super) fn mod_entity_row(
         }
     }
     fields.insert("template".into(), to_raw_value(&t.template).map_err(fail)?);
+    if let Some(texture) = &t.texture {
+        fields.insert("texture".into(), to_raw_value(texture).map_err(fail)?);
+    }
+    if let Some(fire_immune) = t.fire_immune {
+        fields.insert(
+            "fire_immune".into(),
+            to_raw_value(&fire_immune).map_err(fail)?,
+        );
+    }
     if t.sounds != Default::default() {
         fields.insert("sounds".into(), to_raw_value(&t.sounds).map_err(fail)?);
     }

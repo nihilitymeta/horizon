@@ -278,8 +278,18 @@ pub fn avatar(m: &Mob) -> bool {
 pub fn layers_shown(m: &Mob) -> bool {
     !(avatar(m) && m.extra.spectator)
 }
-/// The model layer key and texture for the mob's body.
+/// The model layer key and texture for the mob's body. A mod's entity type may name its own texture
+/// (`namespace:path`, set from its `texture` key): it replaces the species' texture.
 pub fn body<'a>(m: &'a Mob) -> (Cow<'static, str>, Cow<'a, str>) {
+    let (model, texture) = species_body(m);
+    if !avatar(m) && m.kind.texture.contains(':') {
+        (model, Cow::Borrowed(m.kind.texture.as_str()))
+    } else {
+        (model, texture)
+    }
+}
+/// The species' model layer key and texture for the mob's body.
+fn species_body<'a>(m: &'a Mob) -> (Cow<'static, str>, Cow<'a, str>) {
     use Species as S;
     let baby = m.is_baby();
     let b = |s: &'static str| -> Cow<'static, str> {
@@ -3599,6 +3609,26 @@ mod tests {
         // Parrot.Variant.byId clamps an id out of range.
         assert_eq!(shoulder_parrot_texture(5), "entity/parrot/parrot_grey");
         assert_eq!(shoulder_parrot_texture(-1), "entity/parrot/parrot_red_blue");
+    }
+
+    /// A mod entity type's `namespace:path` texture replaces the species' texture; a vanilla zombie
+    /// keeps its own.
+    #[test]
+    fn mod_entity_texture_replaces_the_species_texture() {
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../.local/horizon-client/26.3");
+        if !root.join("entity-models.json").exists() {
+            return;
+        }
+        let types = super::super::MobTypes::load(&root).unwrap();
+        let zombie = types.types["minecraft:zombie"].clone();
+        let at = horizon_core::geometry::Vec3::ZERO;
+        let plain = Mob::new(1, std::sync::Arc::new(zombie.clone()), at, 0.0);
+        assert_eq!(body(&plain).1, "entity/zombie/zombie");
+        let mut modded = zombie;
+        modded.texture = "lua_x:entity/leech".to_string();
+        let modded = Mob::new(1, std::sync::Arc::new(modded), at, 0.0);
+        assert_eq!(body(&modded).1, "lua_x:entity/leech");
     }
 
     /// VillagerProfessionLayer's textures (type, or baby for a baby;

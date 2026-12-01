@@ -11,7 +11,7 @@
 //!
 //! A merge adds and changes keys; it cannot remove one. An empty table therefore changes nothing: a
 //! merge of `{}` does not clear a tag (the NBT's own empty-compound behaviour, documented in
-//! `docs/lua-modding.md`). A non-table argument is left to the converter, which refuses it.
+//! `docs/event-horizon/lua-modding.md`). A non-table argument is left to the converter, which refuses it.
 //!
 //! Runs after the power check and before the host is called; a refusal costs one unit, as a guard
 //! refusal does.

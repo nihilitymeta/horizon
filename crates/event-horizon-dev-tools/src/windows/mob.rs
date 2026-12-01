@@ -1,4 +1,4 @@
-//! The mob windows of the developer tools (docs/dev-tools.md): the goals, senses and nav windows of
+//! The mob windows of the developer tools (docs/event-horizon/dev-tools.md): the goals, senses and nav windows of
 //! one entity (`/goals`, `/senses`, `/nav`), and the chart window of one watched path (`/watch`).
 //! They draw what the store holds: the AI tap fills the brain snapshot and the goal history, the
 //! server tick fills the samples. The helpers they share with the data view are in the parent.

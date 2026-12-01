@@ -1,5 +1,5 @@
 //! Read-only observation of server entities for the developer tools
-//! (docs/dev-tools.md). The commands name what to watch and how
+//! (docs/event-horizon/dev-tools.md). The commands name what to watch and how
 //! ([`View`]): `/inspect` the data `/data get entity` prints, `/goals` a
 //! mob's goal selectors with their history, `/senses` what a mob perceives,
 //! `/nav` its path, `/watch` a numeric NBT path over time. Each server tick

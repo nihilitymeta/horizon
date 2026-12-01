@@ -90,7 +90,7 @@ pub const HORIZON_MAPPINGS: &[(&str, &str, &str)] = &[
     ("key.fullbright", "key.keyboard.unknown", "misc"),
 ];
 /// Event Horizon's own mappings, always bound whatever crates registered theirs (`HORIZON_MAPPINGS` is only the
-/// fallback when none did): `key.devTools` frees the mouse in the developer tools' windows (docs/dev-tools.md);
+/// fallback when none did): `key.devTools` frees the mouse in the developer tools' windows (docs/event-horizon/dev-tools.md);
 /// it is listed on Key Binds only in a game that has them (`show_dev_tools_key`).
 pub const EVENT_HORIZON_MAPPINGS: &[(&str, &str, &str)] =
     &[("key.devTools", "key.keyboard.f8", "misc")];

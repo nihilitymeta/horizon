@@ -1,5 +1,5 @@
 name: event horizon release
-# Event Horizon's releases (docs/event-horizon-releases.md): the game, the launcher and cargo-horizon-mod for Windows x64
+# Event Horizon's releases (docs/event-horizon/releases.md): the game, the launcher and cargo-horizon-mod for Windows x64
 # and Linux x86_64, built on GitHub-hosted runners and published as a GitHub release. No automatic builds: only a tag or a manual run.
 # - Push a tag: git tag eh-v0.1.0 && git push origin eh-v0.1.0
 # - By hand: Actions, this workflow, Run workflow, with the tag (it must start with eh-v).
@@ -138,5 +138,5 @@ jobs:
         run: |
           title="Event Horizon ${TAG#eh-v}"
           gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "$title" \
-            --notes "$title, built from $GITHUB_SHA. Install it from the launcher's GitHub sources (docs/event-horizon-releases.md)." \
+            --notes "$title, built from $GITHUB_SHA. Install it from the launcher's GitHub sources (docs/event-horizon/releases.md)." \
             dist/event-horizon-* dist/SHA256SUMS

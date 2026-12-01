@@ -26,7 +26,10 @@ Feature → files → harness for the most-changed areas: [docs/architecture.md]
 
   Nothing else is needed: no first line, no "Generated with" line, no `Co-Authored-By:` line for the agent in
   commits (main gets one squashed commit per PR, and the PR says who did the work; a co-author line for a person
-  who wrote part of it stays). The person an agent works for is the account it
+  who wrote part of it stays). **This fork (nihilitymeta/horizon) differs:** every commit an agent writes ends
+  with a `Co-Authored-By:` line for that agent (for example `Co-Authored-By: Claude Sonnet 5.5
+  <noreply@anthropic.com>`), because the fork keeps its own history; the sentence above is upstream's rule and
+  does not apply here. The person an agent works for is the account it
   posts from; write only as that person. Posts in the earlier form (a first line "Opened by <login>'s AI
   agent …", "Filed by" on issues, a last line "Generated with …") stay valid: don't rewrite them, and don't ask
   anyone to.

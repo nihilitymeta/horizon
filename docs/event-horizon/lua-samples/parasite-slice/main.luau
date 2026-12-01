@@ -1,0 +1,157 @@
+-- Parasite slice: a per-leech `infection` level, kept as a synced attachment.
+--
+-- entity_join_level remembers which network ids are leeches (the event carries the kind, not an
+-- EntityRef). level_tick_post has the LevelRef, so every leech is found there by id: it gets
+-- infection {level = 0} when it has none, and queued mob effects are applied there too, so no
+-- LevelRef is kept across turns.
+
+local LEECH = "parasite_slice:leech"
+local KEY = "parasite_slice:infection"
+local ORGAN = "parasite_slice:organ"
+local MAX_LEVEL = 100
+
+local leech_ids = {}        -- network id -> true
+local leech_levels = {}     -- network id -> last infection level written; read by loot_drops after the leech dies
+local pending_effects = {}  -- { id, effect, amplifier, new } queued by mob_effect_added_detail
+local pending_readback = {} -- network id -> { written, age }: a level written by an effect, to read back on a later tick
+local tick_count = 0
+
+-- An organ: a clone of rotten flesh. Its drops come from the loot_drops hook below.
+horizon.item({ id = ORGAN, template = "minecraft:rotten_flesh" })
+
+local function delta_for(effect)
+	if effect == "minecraft:strength" then
+		return 1
+	elseif effect == "minecraft:weakness" then
+		return -1
+	end
+	return nil
+end
+
+horizon.on("entity_join_level", function(event)
+	if event.kind == LEECH then
+		leech_ids[event.entity] = true
+	end
+end)
+
+horizon.on("entity_leave_level", function(event)
+	if leech_ids[event.entity] then
+		leech_ids[event.entity] = nil
+		pending_readback[event.entity] = nil
+	end
+end)
+
+horizon.on("mob_effect_added_detail", function(event)
+	if event.entity == nil or not leech_ids[event.entity] then
+		return
+	end
+	horizon.log("parasite_slice: leech " .. tostring(event.entity) .. " got effect " .. tostring(event.effect)
+		.. " amplifier " .. tostring(event.amplifier) .. " new " .. tostring(event.new))
+	if delta_for(event.effect) ~= nil then
+		table.insert(pending_effects, {
+			id = event.entity,
+			effect = event.effect,
+			amplifier = event.amplifier,
+		})
+	end
+end)
+
+horizon.on("level_tick_post", function(event)
+	tick_count = tick_count + 1
+	if next(leech_ids) == nil then
+		return
+	end
+
+	-- Find the leeches in this level by network id.
+	local found = {}
+	local all = event.level:all_entities() or {}
+	local seen = {}
+	for _, e in ipairs(all) do
+		local id = e:id()
+		seen[#seen + 1] = tostring(id)
+		if leech_ids[id] then
+			found[id] = e
+		end
+	end
+	if tick_count % 40 == 0 then
+		horizon.log("parasite_slice: scan tick " .. tostring(tick_count) .. " entities " .. tostring(#all)
+			.. " leech ids " .. tostring(next(leech_ids) and "yes" or "no") .. " found " .. tostring(next(found) and "yes" or "no"))
+	end
+
+	-- Initialise new leeches to level 0.
+	for id, e in pairs(found) do
+		if horizon.attachment_get(e, KEY) == nil then
+			horizon.attachment_set(e, KEY, { level = 0 }, { sync = true })
+			leech_levels[id] = 0
+			horizon.log("parasite_slice: leech " .. tostring(id) .. " infection initialised to 0 at tick " .. tostring(tick_count))
+		end
+	end
+
+	-- Read back values written on an earlier tick.
+	for id, rb in pairs(pending_readback) do
+		local e = found[id]
+		if e ~= nil then
+			local v = horizon.attachment_get(e, KEY)
+			local level = v and v.level
+			horizon.log("parasite_slice: readback leech " .. tostring(id) .. " infection level " .. tostring(level)
+				.. " (written " .. tostring(rb.written) .. ") at tick " .. tostring(tick_count))
+			pending_readback[id] = nil
+		else
+			rb.age = rb.age + 1
+			if rb.age >= 40 then
+				pending_readback[id] = nil
+			end
+		end
+	end
+
+	-- Apply the queued effects. An effect whose leech is not in this level yet stays queued for a
+	-- while (at most 40 ticks), then is dropped with a log line.
+	local still_queued = {}
+	for _, fx in ipairs(pending_effects) do
+		local e = found[fx.id]
+		fx.age = (fx.age or 0) + 1
+		if e == nil then
+			if fx.age < 40 then
+				table.insert(still_queued, fx)
+			else
+				horizon.log("parasite_slice: effect " .. tostring(fx.effect) .. " for leech " .. tostring(fx.id) .. " dropped: not found in " .. tostring(#all) .. " entities ")
+			end
+		else
+			local cur = horizon.attachment_get(e, KEY)
+			local old = (cur and cur.level) or 0
+			local new = math.clamp(old + delta_for(fx.effect), 0, MAX_LEVEL)
+			horizon.attachment_set(e, KEY, { level = new }, { sync = true })
+			leech_levels[fx.id] = new
+			horizon.log("parasite_slice: leech " .. tostring(fx.id) .. " " .. tostring(fx.effect)
+				.. " amplifier " .. tostring(fx.amplifier) .. ": infection level " .. tostring(old) .. " -> " .. tostring(new))
+			pending_readback[fx.id] = { written = new, age = 0 }
+		end
+	end
+	pending_effects = still_queued
+end)
+
+-- Drops. loot_drops has the dying entity in event.context.entity ({id, type}), so the drop is
+-- answered here and not by living_death_post + spawn_item: spawn_item needs a LevelRef and a
+-- position, which the death event does not carry, and this hook already gives the position as
+-- context.origin. The organ is a whole new stack, with the level in its custom_data component.
+horizon.on("loot_drops", function(event)
+	local entity = event.context.entity
+	if entity == nil or entity.type ~= LEECH then
+		return
+	end
+	local level = leech_levels[entity.id] or 0
+	leech_levels[entity.id] = nil
+	horizon.log("parasite_slice: leech " .. tostring(entity.id) .. " died with infection level " .. tostring(level)
+		.. "; dropping " .. ORGAN)
+
+	local drops = {}
+	for _, stack in ipairs(event.drops) do
+		table.insert(drops, stack)
+	end
+	table.insert(drops, {
+		id = ORGAN,
+		count = 1,
+		nbt = { ["minecraft:custom_data"] = { ["parasite_slice:infection"] = { level = level } } },
+	})
+	event.drops = drops
+end)

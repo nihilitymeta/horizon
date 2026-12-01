@@ -1,4 +1,4 @@
-//! The developer tools' commands (docs/dev-tools.md) as a built-in mod's: `/inspect`, `/goals`,
+//! The developer tools' commands (docs/event-horizon/dev-tools.md) as a built-in mod's: `/inspect`, `/goals`,
 //! `/senses`, `/nav`, `/watch` and `/mobai log` are in the server's command tree and run from the
 //! mod's hooks. The bodies keep the old messages, counts and store calls, on the shared
 //! [`event_horizon_observe`] store the windows read. `/lua` runs a chunk in the console's sandboxed

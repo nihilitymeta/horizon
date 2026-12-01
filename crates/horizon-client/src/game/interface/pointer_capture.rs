@@ -165,7 +165,7 @@ impl Game<'_> {
             return;
         }
         // A built-in mod that holds the pointer keeps it: nothing grabs it
-        // until the mod gives it back (docs/dev-tools.md).
+        // until the mod gives it back (docs/event-horizon/dev-tools.md).
         let capture = capture && !horizon_client_input::window_tap::holds_pointer();
         // MouseHandler.grabMouse never captures an inactive window, and vanilla
         // grabs only on `setScreen(null)`: the pack prompt and server dialogs

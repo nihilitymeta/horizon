@@ -29,7 +29,7 @@ is required for that check, so `git rev-parse --is-shallow-repository` must prin
 
 A native mod names the revision it builds against in the `[native]` section of its
 `horizon-mod.toml`: `game`, `horizon` and the exact `mixins` commit
-([native-mod-source-revisions.md](mod-api/native-mod-source-revisions.md)). That names the mod's
+([native-mod-source-revisions.md](../mod-api/native-mod-source-revisions.md)). That names the mod's
 target, not the branch's pin.
 
 ## 2. Before you merge
@@ -62,8 +62,8 @@ The merge's first parent is the fork and its second parent is upstream. For each
 - **Language and JSON files that both sides changed**: this tree has no union scripts. Merge them by
   hand, then run the checks in section 6.
 
-Record each conflict's disposition in `docs/sync/<name>.md`, one line per file, as
-`docs/sync/c09.md` does: what upstream changed, what the fork kept, and what was left out and why.
+Record each conflict's disposition in `docs/event-horizon/sync-reports/<name>.md`, one line per file, as
+`docs/event-horizon/sync-reports/c09.md` does: what upstream changed, what the fork kept, and what was left out and why.
 
 After the merge, find the upstream changes it did not carry into the fork:
 
@@ -88,7 +88,7 @@ change to a hook declaration.
    ```
    `horizon-stage surface ROOT OUT` reads the source tree at `ROOT` and writes only the export.
 2. **If a hook was declared or changed**, fill the placeholder bodies first
-   ([adding-a-hook.md](mod-api/adding-a-hook.md)):
+   ([adding-a-hook.md](../mod-api/adding-a-hook.md)):
    ```sh
    cargo run -p xtask -- mod-api
    ```
@@ -118,7 +118,7 @@ change to a hook declaration.
 Every record of `surface.json` has a `hash`: the first 128 bits, as 32 hex digits, of the SHA-256 of
 the record's contract. The contract leaves out `id`, `hash`, `doc`, `wasm_reason`, `paths`, and a few
 wasm and fit-test fields; the rule is in the header of
-[crates/horizon-mod-surface/src/lib.rs](../crates/horizon-mod-surface/src/lib.rs) (`# Hashes`).
+[crates/horizon-mod-surface/src/lib.rs](../../crates/horizon-mod-surface/src/lib.rs) (`# Hashes`).
 A record whose hash changed has a changed contract. The generated `handles_coverage.txt` header names
 the surface hash it was made from, so a stale file is visible.
 
@@ -162,7 +162,7 @@ is a finding about the branch as it was, and the sync report should say so.
 
 1. Run the Lua generation in section 4 with `--check` and confirm exit 0.
 2. Write the merge commit message with the new pin (`git rev-parse refs/sync/upstream-main`), the
-   files in the list from section 2, and the link to `docs/sync/<name>.md`.
+   files in the list from section 2, and the link to `docs/event-horizon/sync-reports/<name>.md`.
 3. Put the `dropped_upstream.py --markdown` table and the surface diff (section 5) in the PR body.
 4. Land the sync branch with a merge commit, not a squash or a rebase. The upstream parent must stay in
    the history, because `tools/merge_base.py` reads it to find the sync on the next run.

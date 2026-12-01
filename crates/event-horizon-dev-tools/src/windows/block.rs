@@ -1,4 +1,4 @@
-//! The block windows (`/blockinfo`, docs/dev-tools.md): one per watched block, drawn from the
+//! The block windows (`/blockinfo`, docs/event-horizon/dev-tools.md): one per watched block, drawn from the
 //! snapshot the server's tick read ([`crate::inspect`]). The block's name and state, its block
 //! entity's data as a tree, its light, biome and power, the six strong signals, and its collision
 //! and outline boxes. The four facts this base does not read (random ticks, pending ticks, tags and
