@@ -21,7 +21,7 @@ ISOLATED = {
 }
 
 
-def test_bodies(source):
+def source_test_bodies(source):
     for match in TEST.finditer(source):
         depth, end = 1, match.end()
         while depth and end < len(source):
@@ -40,7 +40,7 @@ def violations(root):
             source = path.read_text(encoding="utf-8")
             # Strip comments so explanatory mentions cannot satisfy initialization.
             source = re.sub(r'//[^\n]*|/\*.*?\*/', '', source, flags=re.S)
-            bodies = list(test_bodies(source))
+            bodies = list(source_test_bodies(source))
             if relative in ISOLATED:
                 if len(bodies) != 1:
                     failures.append(relative + ': isolation requires exactly one test')
@@ -64,7 +64,7 @@ class ModDispatchInitialization(unittest.TestCase):
 
     def test_guard_rejects_uninitialized_dispatch(self):
         source = '#[test]\nfn poison() { mod_api::dispatch_client_tick_pre(&mut host); }'
-        name, body = next(test_bodies(source))
+        name, body = next(source_test_bodies(source))
         self.assertEqual(name, 'poison')
         self.assertIsNotNone(DISPATCH.search(body))
         self.assertIsNone(READY.search(body))
