@@ -1,0 +1,6 @@
+id = "parasite_slice"
+name = "Parasite Slice"
+version = "0.2.0"
+side = "both"
+entries = ["main.luau"]
+description = "Leech infection level; drops an organ that carries the level at death."

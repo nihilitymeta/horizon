@@ -1,6 +1,6 @@
 # Lua sample mods
 
-Four small Event Horizon Lua mods, each a folder with its `lua-mod.toml` and `main.luau`.
+Five small Event Horizon Lua mods, each a folder with its `lua-mod.toml` and `main.luau`.
 They are checked with `event-horizon-lua-check check <folder>`.
 
 To install one, copy its folder to `lua-mods/<id>/` in the game folder, where `<id>` is the
@@ -15,3 +15,10 @@ To install one, copy its folder to `lua-mods/<id>/` in the game folder, where `<
   list of every entry in `minecraft:chests/simple_dungeon`, and `loot_function` to double the count of that
   stack (capped at 64).
 - `loot-drops/`: uses `loot_drops` to add one `minecraft:bone` to the drops of a zombie that a player killed.
+- `parasite-slice/`: a vertical slice of the parasite mod, checked in a real game. A `leech` mob
+  (zombie clone with its own texture), a synced per-mob attachment `parasite_slice:infection` that
+  strength and weakness effects raise and lower, and an `organ` item that drops when a leech dies and
+  carries the infection level in its `custom_data`. Attachment names must be namespaced
+  (`parasite_slice:infection`, not `infection`). A mod cannot read an item entity's stack from Lua,
+  and an event gives a mob's network id but no `EntityRef`, so the mod remembers ids and scans
+  `all_entities()` (fine for a proof, not for many mobs).
