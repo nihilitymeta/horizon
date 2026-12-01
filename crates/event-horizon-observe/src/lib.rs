@@ -1,6 +1,6 @@
 //! Event Horizon's developer tools: what the game observes of the entities it
 //! watches, and how a server and a guest's client say it to each other
-//! (docs/dev-tools.md). The types the windows show ([`View`],
+//! (docs/event-horizon/dev-tools.md). The types the windows show ([`View`],
 //! [`BrainSnapshot`], [`BlockSnapshot`]), the process-wide store that keeps
 //! them ([`add`], [`snapshots`]), the bounded name interner
 //! ([`received_name`]) and the wire codec ([`wire`]). Nothing here changes an

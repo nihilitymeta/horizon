@@ -1,4 +1,4 @@
-//! The developer tools' game-side plumbing (docs/dev-tools.md) on the `horizon:dev_tools` channel:
+//! The developer tools' game-side plumbing (docs/event-horizon/dev-tools.md) on the `horizon:dev_tools` channel:
 //! the shared store empties when a world leaves, a guest's client tells the server what its
 //! windows want, and the server's pages come back to this client's windows. The commands and the
 //! windows' server half live in `event-horizon-dev-tools`; the store is `mobs::observe`.

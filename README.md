@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <b>Event Horizon</b> is a fork of the upstream Horizon project. It adds Lua mods (sandboxed Luau scripts in <code>lua-mods/</code>) and a built-in developer-tools mod that starts with <code>HORIZON_DEV_TOOLS=1</code> or <code>--dev-tools</code>. See <a href="docs/lua-modding.md">Lua mods</a>, <a href="docs/dev-tools.md">developer tools</a> and <a href="docs/event-horizon-releases.md">releases</a>.
+  <b>Event Horizon</b> is a fork of the upstream Horizon project. It adds Lua mods (sandboxed Luau scripts in <code>lua-mods/</code>) and a built-in developer-tools mod that starts with <code>HORIZON_DEV_TOOLS=1</code> or <code>--dev-tools</code>. See <a href="docs/event-horizon/lua-modding.md">Lua mods</a>, <a href="docs/event-horizon/dev-tools.md">developer tools</a> and <a href="docs/event-horizon/releases.md">releases</a>.
 </p>
 
 <p align="center">

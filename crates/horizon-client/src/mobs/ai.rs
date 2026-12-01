@@ -2527,7 +2527,7 @@ fn ai_step(m: &mut Mob, w: &MobWorld, level: &mut DamageLevel<'_>, events: &mut 
         m.ai.xxa = 0.0;
         m.ai.zza = 0.0;
     }
-    // The developer tools' brain panel reads the mob after its goals ticked (docs/dev-tools.md).
+    // The developer tools' brain panel reads the mob after its goals ticked (docs/event-horizon/dev-tools.md).
     super::observe::observe(m, w);
     m.handle_jumping(w);
     let input = Vec3::new(

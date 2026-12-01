@@ -1,4 +1,4 @@
-//! The developer tools' windows on a guest's own screen (docs/dev-tools.md,
+//! The developer tools' windows on a guest's own screen (docs/event-horizon/dev-tools.md,
 //! "A guest's windows"): what the server and a Horizon client with the
 //! windows say to each other. The server sends the page a guest's inspect
 //! stick opened, every so often while it is open; the client fills its own

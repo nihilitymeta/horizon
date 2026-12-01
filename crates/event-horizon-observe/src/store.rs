@@ -227,7 +227,7 @@ pub struct BlockSnapshot {
     pub taken: Instant,
 }
 
-/// The window a server shows this client, a guest's (docs/dev-tools.md, "A
+/// The window a server shows this client, a guest's (docs/event-horizon/dev-tools.md, "A
 /// guest's windows"): which, and the interval the server sends it at.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Remote {

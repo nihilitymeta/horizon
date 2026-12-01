@@ -9407,7 +9407,7 @@ impl Game<'_> {
             return;
         }
         // A built-in mod that holds the pointer sees each window event first
-        // (docs/dev-tools.md): while it holds the pointer, the mouse and a
+        // (docs/event-horizon/dev-tools.md): while it holds the pointer, the mouse and a
         // text field's keyboard are its own, and its key frees the pointer and
         // takes it back.
         {

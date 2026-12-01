@@ -1031,7 +1031,7 @@ enum Cmd {
         action: Option<RustCmd>,
     },
     /// GitHub sources: game builds a repository publishes as releases, such as Event Horizon's,
-    /// installed on an installed version's game files (docs/event-horizon-releases.md)
+    /// installed on an installed version's game files (docs/event-horizon/releases.md)
     Sources {
         #[command(subcommand)]
         action: Option<SourcesCmd>,

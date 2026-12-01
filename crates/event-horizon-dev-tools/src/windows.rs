@@ -1,4 +1,4 @@
-//! The windows' half of the developer tools (docs/dev-tools.md): the egui windows that draw what the
+//! The windows' half of the developer tools (docs/event-horizon/dev-tools.md): the egui windows that draw what the
 //! store holds. Nothing is drawn until something is inspected: [`ui`] draws one window per view of
 //! each watched entity, and the `/watch` charts of each. This file holds the data view (`/inspect`):
 //! the NBT tree with its filter and its per-number watch buttons, and the stop button, plus the

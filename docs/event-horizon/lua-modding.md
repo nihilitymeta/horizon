@@ -104,8 +104,10 @@ The Lua host is a built-in mod of side `server`, so the join check does not requ
 
 ## Dependencies and load order
 
-A dependency loads before the mods that need it. A mod whose dependency is missing,
-disabled or refused is refused too, with the reason (`load_order.rs`). Dependency
+A dependency loads before the mods that need it. A mod whose required dependency is missing,
+disabled or refused is refused too, with the reason (`load_order.rs`). A dependency written
+`{ version = "^1", optional = true }` is optional: when it is missing or disabled the mod still loads,
+and when it is present it loads first (`manifest.rs`, `load_order.rs`). Dependency
 cycles are found and refused. The order is the same on every run: a dev mod comes
 before an installed one, then the ids sort alphabetically.
 
@@ -116,11 +118,12 @@ kept (`discover.rs`).
 
 A mod with no entry in `lua-mods/enabled.toml` is enabled. The file's `[mods]` table
 holds `id = false` for a mod that is off. The game writes that file when you use the
-Mods screen. A file that is missing, not valid, or over 64 KiB is read as "every mod
-enabled", and the game starts with one notice in the log (`enabled.rs`).
+Mods screen. A file that is missing is read as "every mod enabled", with no notice. A file that is a symlink, over
+64 KiB, not UTF-8, or not valid TOML is read the same way, and the game starts with one notice in the
+log (`enabled.rs`).
 
 A change takes effect at the next start. The Mods screen shows a restart note
-(`provider.rs`, `set_enabled`).
+(`mods_screen.rs`, `toggle_lua`; `provider.rs`, `set_enabled`, writes the file).
 
 ## Write powers
 
@@ -143,20 +146,20 @@ A disabled, skipped or refused mod holds no power at all.
 
 | Power | What it gates in this build |
 |---|---|
-| `world` | 25 writes: removing entities and block-entity bars, `remove_block`, weather, clock time, world border, lightning, saving, random ticks, forced block and fluid ticks (`LevelRef:block_tick` and `LevelRef:fluid_tick`, which run a block's or fluid's own tick behaviour, as a random tick does), teleports, removing mob goals, forcing a chunk (`ChunkRef:set_forced`), and a player's block writes, `PlayerRef:place_block` and `PlayerRef:destroy_block` (which breaks the block and drops its loot). A forced chunk is saved with the world and stays forced until `set_forced(false)` or `/forceload remove`, so grant `world` only to mods you trust with that |
+| `world` | 25 writes: removing entities, boss bars (`BossBarRef::remove`, `remove_player`), an entity's tags (`EntityRef::remove_tag`), `LevelRef::invalidate_capabilities`, `remove_block`, weather, clock time, world border, lightning, saving, random ticks, forced block and fluid ticks (`LevelRef:block_tick` and `LevelRef:fluid_tick`, which run a block's or fluid's own tick behaviour, as a random tick does), teleports, removing mob goals, forcing a chunk (`ChunkRef:set_forced`), and a player's block writes, `PlayerRef:place_block` and `PlayerRef:destroy_block` (which breaks the block and drops its loot). A forced chunk is saved with the world and stays forced until `set_forced(false)` or `/forceload remove`, so grant `world` only to mods you trust with that |
 | `spawn` | 7 writes: `award_experience`, `set_respawn_data`, `PlayerRef::respawn`, `spawn_mob` (a mob joins the level, as a natural spawn does), and the item spawns `spawn_item`, `spawn_item_with_motion` and `pop_resource` (an item stack `{id, count, nbt}`). One hook turn may cause at most `spawns_per_turn` spawns over the four spawn writes (default 64, owner ceiling 1024, see Owner limits below): the next one is refused |
 | `inventory` (changes players' and mobs' items) | 6 writes: `PlayerRef::give_stack(stack)`, `PlayerRef::set_inventory_slot(slot, stack)`, `PlayerRef::set_ender_chest_slot(slot, stack)`, `LivingRef::set_hand_item(hand, stack)`, `PlayerRef::drop_stack(stack, thrown_by_player)`, which throws the stack from the player's eyes as an item and returns nil, or returns the stack back when the drop was refused (`{id, count, nbt}`), and `LivingRef::set_equipment(slot, stack)`, where `slot` is one of `main_hand`, `off_hand`, `head`, `chest`, `legs`, `feet`, `body`, `saddle` and a nil stack clears the slot. A `LivingRef` comes from an entity: `entity:living()` answers a living entity (a mob, a player's entity, an armor stand, the dragon) with its handle and nil for any other entity, so `spawn_mob(...):living():set_equipment("head", nil)` works from a command or event handler. A player's handle is `player:entity():living()`. A `MobRef` only arrives in mob hook turns (goals, brain), where writes are refused; `mob:living()` is the same conversion there. An item stack is `{id, count, nbt}`. Still denied: `LivingRef::hurt_and_break` (an equipment slot, and it breaks an item) and `LivingRef::drop` (it takes a stack and returns an entity, not yet decided) |
 | `explosions` | 2 writes: `level:explode(source, center, power, fire, interaction, settings)` and `level:explosion_destroy_blocks(positions, source, center, power, fire, interaction)`. The power is a Lua number from 0 to `explosion_power` (default 16, owner ceiling 64): a missing, non-number (a string, even `"999"`), negative, NaN, infinite or larger power is refused before the host sees the call. One hook turn may cause at most `explosions_per_turn` explosions over both writes (default 4, owner ceiling 64): the fifth is refused. The read `explosion_resistance` needs no power. Still denied: `explosion_resistances` (its `ResistanceCells` argument does not convert) |
 | `game_rules` | 1 write: `level:set_game_rule(name, value)`. It changes the world's saved rules, and a changed rule stays changed after the mod is removed. The value is a boolean, a whole number, or `{tag = "bool", true}` / `{tag = "int", 7}` |
 | `players` (changes players' recipes and maps) | 5 writes: `PlayerRef::award_recipes(ids)` and `PlayerRef::reset_recipes(ids)`, where `ids` is a list of recipe ids (strings), which unlock the recipes in the player's book (as `/recipe give`) or take them out (as `/recipe take`), each returning the number of recipe displays changed, or nil for a player the host cannot reach. The guard refuses a list of more than 64 ids, an empty id, an id of more than 128 characters, and an id with a control character (`horizon: award_recipes refused: <reason>`). `PlayerRef::send_map(map_id, colors)` sends a player the picture of a map: `colors` is a Lua string or an array table of integers 0 to 255, exactly 16384 bytes (128 x 128 colours, row by row), and `map_id` is the map's id (use ids far from the world's own). It returns false for a player not here, or a picture of the wrong length. The guard refuses a picture of more than 16384 bytes, or a table entry outside 0 to 255, and at most `maps_per_turn` pictures per hook turn (default 8, see Owner limits below). `PlayerRef::disconnect(reason)` removes the player from the server, with a reason they see: it returns true when the host removed them. A reason must be one plain string (a component table is refused). The host receives `[<mod id>] <reason>`, cut to 200 characters, and a turn makes at most `kicks_per_turn` disconnects (default 1, see Owner limits below). A player at permission level 2 or above (an operator) is refused (`horizon: disconnect refused: that player cannot be removed by a mod`), and so is a player whose level cannot be read. Read the disconnect note below before granting this power. `PlayerRef::trigger_block_use(pos)` fires the block-use criteria for the player, and so their advancement rewards, and needs this power too. Still denied: the other player writes, such as `award_stat` and `set_game_mode` |
 | `nbt` | 2 writes: `EntityRef:merge_nbt(table)` (a raw merge into a saved entity; returns true when its data changed) and `BlockEntityRef:merge_data(table)` (a raw merge into a saved block entity). A merge adds and changes keys; it cannot remove one, so `{}` changes nothing. Refused by the guard: any merge into a player (`horizon: merge_nbt refused: players cannot be changed with raw NBT`), and a table whose top-level keys include `UUID`, `id`, `Pos`, `Passengers`, `Inventory`, `EnderItems` or `horizon:attachments` (a block entity merge also refuses `x`, `y`, `z`) (`horizon: merge_data refused: key Pos cannot be merged`; case-sensitive, top level only). Still denied: `replace_data`, `set_lock`, `EntityRef:nbt` (a raw read), `set_persistent_data` on a player, and every raw NBT write to a player |
-| `commands` | 1 write: `entity:run_command(line, level)`, which runs a game command as the entity (the player, or a mob). `level` is `"all"`, `"moderators"` or `"gamemasters"` (the level cap is 2: `"admins"` and `"owners"` are refused). The line is checked against the command allowlist below before the host sees it. `entity:run_command_with_output(line, level)` takes the same arguments and the same checks, and returns a table `{success = boolean, feedback = {string, ...}}` with the command's messages: at most 64 lines of 1024 characters each, and a final `"..."` entry when lines were cut or dropped. Still denied: the console-level command runner |
+| `commands` | 2 writes: `entity:run_command(line, level)`, which runs a game command as the entity (the player, or a mob). `level` is `"all"`, `"moderators"` or `"gamemasters"` (the level cap is 2: `"admins"` and `"owners"` are refused). The line is checked against the command allowlist below before the host sees it. `entity:run_command_with_output(line, level)` takes the same arguments and the same checks, and returns a table `{success = boolean, feedback = {string, ...}}` with the command's messages: at most 64 lines of 1024 characters each, and a final `"..."` entry when lines were cut or dropped. Still denied: the console-level command runner |
 | `registration`, `transactions` | named in the manifest and the Mods screen; no write is gated by them yet, so granting them does nothing |
 | `network`, `files` | reserved: they can be requested and granted, but they are never effective |
 
 The gated list is generated (`generated/powers.rs`). A write outside it is either plain, so it needs no power (the plain writes are the first section of `reviewed_writes.txt`, and each new one is reviewed by name against the powerful-name rules), or not bound at all, and then it is denied. The loot and world operations `LevelRef::destroy_block`, `LevelRef::block_drops` and `LevelRef::roll_loot` are among the denied ones.
 Gated under `players`: `PlayerRef::award_recipes`, `PlayerRef::reset_recipes`,
-`PlayerRef::send_map` and `PlayerRef::disconnect`. Gated under `commands`:
+`PlayerRef::send_map`, `PlayerRef::disconnect` and `PlayerRef::trigger_block_use`. Gated under `commands`:
 `EntityRef::run_command` and `EntityRef::run_command_with_output`.
 Declarations, `event.feedback`, the `horizon.attachment_*` calls and settings are not
 gated.
@@ -166,7 +169,7 @@ gated.
 A mod's private data on a player, an entity or a block entity is `horizon.attachment_get`,
 `horizon.attachment_set` and `horizon.attachment_remove` (players included), under the mod's own
 namespace. No raw NBT is needed for it. See the attachment functions in the Lua API.
-Across all holders, one mod may create at most 65536 attachment keys and hold at most 64 MiB of attachment values, per run of the game (a removal gives back its key and bytes; a restart starts the count again); a block entity keeps at most 4096 new keys by the same count.
+Across all holders, one mod may create at most 65536 attachment keys and hold at most 64 MiB of attachment values, per run of the game (a removal gives back its key and bytes; a restart starts the count again); a mod may create at most 4096 new block-entity keys in all, counted over all its block entities (`MAX_BLOCK_ENTITY_NEW_KEYS`, `attachments.rs`).
 One mod may queue at most 512 KiB of synced attachment data per second (a synced write counts its value's bytes, and a removal of a synced key or an unsyncing write counts 64 bytes); a refused write stores nothing.
 Saved attachment data is bounded on load: a mod's data on one holder over 1 MiB of NBT is dropped, and a holder keeps at most 64 MiB of saved attachment data (namespaces in sorted order while they fit). A dropped namespace is logged by the mod's id, never its content; a client keeps the attachment maps of at most 4096 holders from one server.
 
@@ -230,7 +233,7 @@ beta = ["*"]                  # any command not on the never list, still at leve
 ```
 
 - **Default set** (a mod with no `[command_allow]` entry): `say`, `tellraw`, `title`, `playsound`, `particle`, `effect`, `tag`, `bossbar`, `scoreboard`. Anything else is refused.
-- **Never** (refused whatever the owner lists, `*` included): `execute`, `function`, `reload`, `datapack`, `op`, `deop`, `ban`, `ban-ip`, `pardon`, `kick`, `stop`, `save-all`, `whitelist`, `perf`, `debug`.
+- **Never** (refused whatever the owner lists, `*` included): `execute`, `function`, `reload`, `datapack`, `op`, `deop`, `ban`, `ban-ip`, `pardon`, `kick`, `stop`, `save-all`, `whitelist`, `perf`, `debug`, `return`, `schedule`.
 - **Level cap**: `all`, `moderators` and `gamemasters` pass; `admins` and `owners` are refused. Level 3 and 4 commands therefore cannot run from a mod.
 - **Names**: the command name is the first word of the line, after trimming spaces, one leading `/` and a `minecraft:` prefix. Matching is exact and case-sensitive. List bare names (`give`, not `minecraft:give`).
 - **Lines**: at most 1024 characters, with no newline, carriage return or NUL.
@@ -278,9 +281,9 @@ Each mod runs in its own Luau state (`state.rs`):
   several keys costs its elements at each reference. A list of entries (a list of item stacks,
   for one) shares that budget across all its entries, so the whole list is one conversion. A nonzero number too small for a float
   (it would round to 0) is refused; an exact 0 is fine.
-- A sound id is at most 256 characters (`native_hooks/shared.rs`, `sound_id`); a longer one is refused and the sound is not played.
-- A sound is heard within 16 blocks, times its volume above 1, and never farther than 256 blocks (`lan/containers.rs`, `sound_range`); the volume itself is sent as given. A sound name a hook gives is refused past 256 bytes, as a sound id is (`level_sounds.rs`).
-- An entity's tag is at most 256 bytes, and an entity's tags come to at most 16 KiB in total (`native_entity_data.rs`, `tag_fits`); adding a tag past either limit, or past 1024 tags, returns false.
+- A sound id is at most 256 characters (`crates/horizon-client/src/game/native_hooks/shared.rs`, `sound_id`); a longer one is refused and the sound is not played.
+- A sound is heard within 16 blocks, times its volume above 1, and never farther than 256 blocks (`crates/horizon-client/src/lan/containers.rs`, `sound_range`); the volume itself is sent as given. A sound name a hook gives is refused past 256 bytes, as a sound id is (`crates/horizon-client/src/game/native_hooks/level_sounds.rs`).
+- An entity's tag is at most 256 bytes, and an entity's tags come to at most 16 KiB in total (`crates/horizon-client/src/game/modding/native_entity_data.rs`, `tag_fits`); adding a tag past either limit, or past 1024 tags, returns false.
 - A value a script writes is range-checked where it lands, and a write outside its range returns false and changes nothing: a velocity a script sets or pushes onto a mob or a player stays within 100 blocks a tick on each axis (a push that would pass it is refused whole); an explosion's knockback multiplier is 0 to 10; a mob's navigation or move speed is 0 to 100; a player's experience levels stay within 0 to 1,000,000 (a give past that is refused, a negative give takes levels off down to 0); a block entity's name is at most 256 bytes; riptide takes at most 1200 ticks and 1000 damage; an item cooldown's group is a namespaced identifier, its ticks are 0 to 1,000,000, and a player has at most 256 live groups; a mod may show block cracks for at most 1024 breaker ids at once.
 - The mod-visible tag-name table holds at most 65,536 names. The game's own item, block, fluid, loot and datapack tag names are registered at world load, before any script runs, so a mod's names cannot take their places; a name past the cap reads as an unknown tag (false or empty) and takes no new slot.
 - A text a mod shows (a sign or a text display) is split into lines in time linear in its length, so a very long text at a tiny width does not stall the render thread.
@@ -329,7 +332,7 @@ Limits on declarations, per mod (`declare.rs`):
 |---|---|
 | `horizon.on` | 256 |
 | `horizon.block`, `horizon.item` | 256 each |
-| `horizon.block_part`, `horizon.item_part` | 128 together |
+| `horizon.block_part`, `horizon.item_part` | 128 each |
 | `horizon.block_entity_type` | 64 |
 | `horizon.world_fluid` | 8 |
 | `horizon.entity_part` | 16 (one per entity type) |
@@ -371,11 +374,11 @@ horizon.on("run_mod_command", function(event)
 end)
 ```
 
-A command name (the usage's first word) belongs to one mod: a Lua mod whose command name an earlier loaded Lua mod already declares has that command refused at load, with a notice, and hears no invocation of it. A Lua command whose name a native mod's command already uses is skipped at load, with a notice, and hears no invocation of that name.
+A command name (the usage's first word) belongs to one mod: a Lua mod whose command name an earlier loaded Lua mod already declares has that command refused at load, with a notice, and hears no invocation of it. A Lua command whose name a native mod's command already uses is shadowed: it hears no invocation of that name while the native command exists, and hears it again once the native command is gone, with a notice (`host.rs`, `is_shadowed`).
 `event.feedback` gives at most 32 lines per command, each at most 4096 bytes
 (`commands.rs`, `MAX_FEEDBACK`, `MAX_FEEDBACK_BYTES`). Setting `event.ran = true`
 answers the command as run; the command test that checks it expects the command to
-be cancelled (`commands.rs`, tests around line 650).
+be cancelled (`commands.rs`, the test `setting_ran_true_cancels_the_command`).
 
 Settings are read with `horizon.setting(key)` and changes are seen once with
 `horizon.on_setting_changed(handler)`. A script cannot change a setting.
@@ -614,9 +617,9 @@ The reads work in every hook turn that has a host, and in `loot_condition` and `
 events carry the tag service. A hook with neither (for example `loot_table_load`) raises
 `not available in this hook`.
 
-### Not available yet
+### Not available
 
-- A loot stack's `exploration` is read-only (see [Refused answers](#refused-answers)).
+- A loot stack's `exploration` cannot be written: the engine refuses it (see [Refused answers](#refused-answers)).
 
 ## The Lua API
 
@@ -646,7 +649,9 @@ cargo run -p event-horizon-lua-check -- check path/to/mod
 
 It loads the mod headless through the Lua host, lints its scripts with selene and
 checks their format with StyLua. Exit code 0 means fine, 1 is a finding (a refused load,
-a syntax or lint error, or a warning with `--strict`), and 2 is a usage error.
+a syntax or lint error, a failure of the script check itself, or a warning with `--strict`; `emit-types`
+also returns 1 when it cannot write or an existing file differs and `--force` is not given), and 2 is a
+usage error or a path that is neither a folder nor a `.hlua` archive.
 `--list` shows which Lua mods a game folder and dev paths give, and their status.
 `emit-types <dir>` writes `horizon.d.luau` and a `.luaurc` for `luau-lsp`.
 

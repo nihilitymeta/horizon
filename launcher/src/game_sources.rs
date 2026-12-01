@@ -1,5 +1,5 @@
 //! GitHub sources: game builds a repository publishes as GitHub releases, such as Event Horizon's
-//! own (docs/event-horizon-releases.md). This module holds the list of sources, the saved file
+//! own (docs/event-horizon/releases.md). This module holds the list of sources, the saved file
 //! that keeps it, the repository names, and the newest release of a source for this computer.
 //! A release's archive for this platform (`<name>-<platform>.tar.gz` or `.zip`) is what a later
 //! step downloads and installs.

@@ -1,0 +1,111 @@
+# Rust or Lua: where a feature goes, and why
+
+Read this before you start a feature, or before you ask for a new Lua function. It answers one
+question: does this go in Lua, or does it need Rust?
+
+*Last checked against `engine-work` at `0aaa493637`, 2026-12-01. The limits below are constants in the
+code; the file next to each says where.*
+
+## The rule
+
+**Rust provides the verbs. Lua composes them.**
+
+Rust is for what is fast, safe, or visible. Lua is for what the mod's author wants to change often:
+rules, numbers, content, and the order in which things happen. A Lua mod never runs the game. It answers
+questions the game asks it, and asks the game to do things through handles the game gives it.
+
+## Decide in four questions
+
+Ask them in order. The first "yes" decides.
+
+1. **Does it draw pixels, play a sound, change a model, or add a screen?** Rust. Lua has no way to
+   draw (it can only answer hooks and change data).
+2. **Does it run every tick for many things** (every mob, every block in an area, every player)?
+   Rust. Lua has a time budget, and a swarm of Lua handlers will run out of it.
+3. **Does it add a new *kind* of thing the game must know about at start-up** (a new registry, a new
+   network packet, a new save format)? Rust. The game fixes these before any script runs.
+4. **Is it a rule, a number, a recipe, a drop, a command, or a decision made once in a while?** Lua.
+
+If you are unsure, start in Lua. Moving a rule from Lua to Rust later costs a rewrite of that rule.
+Starting in Rust when Lua would have done costs a build for every tweak.
+
+## What goes where
+
+| Concern | Where | Why |
+|---|---|---|
+| Sandbox, time budgets, write powers, sync | Rust (done) | A mod must not be able to harm a player or a server. Only the host can enforce that. |
+| The `horizon` API itself | Rust, **generated** | The Lua functions come from the mod API; see "Adding a Lua function" below. |
+| Item and block behaviour (use, break, place) | Lua | These are rules. The author tweaks them. |
+| Recipes, loot, spawn data, lang files | Data files in the mod's `data/` and `lang/` | No code needed. |
+| Custom values on players, mobs, blocks | Lua, through attachments | Saved with the world and synced for you. |
+| Balance numbers, which effect does what | Lua or settings | Changed most often, so keep them where they reload without a build. |
+| Slow mechanics (spread every N ticks, per player) | Lua | Cheap enough, and easy to tune. |
+| Which goals a mob has, and their order and numbers | Lua (`goals = {...}` on an entity part) | Choosing, not running. |
+| What a goal *does* each tick (pathing, latching, seeking) | Rust | Hot, and Lua goals are throttled (below). |
+| New mob types | Data file plus Rust for anything beyond a re-statted template | See "Mobs" below. |
+| Limbs that scale, new models, new screens | Rust, with a value Lua can set | Rendering. |
+
+## Limits you will hit, with the file that sets them
+
+- **Lua mob goals are throttled.** All mods together get 4 ms of Lua per 50 ms window for goals, each
+  mod 2 ms, each turn 1 ms, and three over-budget turns in a row stops the goal
+  (`crates/event-horizon-lua/src/goal_budget.rs`). One parasite is fine. A swarm is not. Write the goal in
+  Rust and let Lua choose it.
+- **Every hook turn has a time budget and a cost counter** (`budget.rs`). A hook that runs per entity per
+  tick (`entity_tick_post`, `player_tick_post`) works for a few things and is the wrong main loop for
+  many.
+- **A new mob is a copy of a template.** `data/<mod>/horizon/entity_type/<name>.json` names one of seven
+  templates (snowball, cat, parrot, villager, wandering trader, wolf, zombie) and may override its
+  attributes, sounds, shadow, and passenger points. There is no field for a model, a size, or a new
+  behaviour class (`crates/horizon-mod-package/src/content/entity_type.rs`).
+- **Blocks and items are copies of vanilla templates** too (`BlockRecord`, `ItemRecord` in
+  `horizon.d.luau`). Their behaviour is added with parts.
+- **Entity parts attach to existing types.** `entity_part` binds handlers to a type; it does not create
+  one.
+- **A menu part attaches to an existing menu type.** A new screen layout needs Rust to draw it.
+- **Writes need a power** the mod asks for and the owner grants (`powers.rs`, `lua-modding.md`). A write
+  nobody has reviewed is denied.
+- **Registry content (new types) must reach every client**, so a mod that adds it is side `both`, and a
+  client without the mod is refused.
+
+*Not yet verified:* whether a template-based mob can use its own texture from the mod's `assets/`. Check
+this before you design a mob's look, and record the answer here.
+
+## Adding a Lua function (a "seam") without writing Rust yourself
+
+The Lua API is **generated** from the mod API in Rust (`horizon-mod-vocab`). You do not add Lua functions
+by hand, and you should not grow the API ahead of need. The unit of growth is one verb, requested like
+this, then built by an agent:
+
+1. **Name the verb and the sentence it completes.** "A script can *set a mob's limb scale* so the
+   renderer draws it bigger."
+2. **Write the Lua you want to type.** Three lines, as an example mod would use it.
+3. **Say who needs it.** Name the mod file or the design line that uses it. If nothing in the mod uses
+   it yet, do not build it.
+4. **Say whether it hurts others:** can it spam, grow memory, or harm a player? That decides its power
+   and its limit.
+5. **One test**, in a real game if it changes what the player sees or the server does.
+
+The agent then declares it in the mod API, regenerates the bindings
+([sync.md](sync.md), section 4), adds the handler in the host if it is a write, and runs the
+tests one build at a time. After it lands, copy the three-line example into the mod's docs.
+
+## Habits that kept this project stuck
+
+- **"Done with Lua" is not a state.** The API is done when the next slice of the real mod runs. Build
+  vertical slices (one mob, end to end), not layers.
+- **Audits generate issues forever.** A security or coverage sweep finds ten things, each of which
+  finds ten more. Run one only when something concrete is going out to other people, and cap it.
+- **Do not build a verb nobody has asked for.** About 700 API entries exist. The surface that matters is
+  the part the mod uses.
+- **Do not rewrite to feel progress.** The sandbox and budgets took the most work and are the hardest
+  to redo. Add to them.
+
+## Rough cost, so you can choose
+
+| Change | Feedback time |
+|---|---|
+| Edit a Lua script or data file | `/luareload` in the game, seconds |
+| Edit a setting or a lang file | Restart the game |
+| Add or change a Rust verb | A build (about 4 to 5 minutes on this machine for `--profile fast`) and a regenerate |
+| Anything that touches rendering | A build, and a look at a real screenshot |
