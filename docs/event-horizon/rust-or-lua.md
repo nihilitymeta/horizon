@@ -68,11 +68,12 @@ Starting in Rust when Lua would have done costs a build for every tweak.
 - **Registry content (new types) must reach every client**, so a mod that adds it is side `both`, and a
   client without the mod is refused.
 
-- **A template mob always looks like its template.** Checked in a real game on 2026-12-01: a `zombie` clone
-  is drawn exactly like a zombie, and a mod texture at `assets/<pack id>/textures/entity/` is never used.
-  The renderer takes the template's species row, model and texture (`crates/horizon-client/src/mod_content.rs`,
-  `mobs.rs`, `mobs/species.rs`), and nothing reads a mod's own mob texture. A mod mob needs a Rust change
-  before it can have its own look. Attribute overrides do work: `max_health` 8 spawns with 8 health.
+- **A template mob has the template's model, and its texture unless the mod names one.** A `zombie` clone
+  is drawn with the zombie model and, by default, the zombie's texture. An entity type's optional `texture`
+  key (`"texture": "lua_<mod id>:entity/leech"`, the file `assets/lua_<mod id>/textures/entity/leech.png`)
+  replaces the texture; checked in a real game on 2026-12-01 with a solid-colour texture. The model, the
+  size, and the behaviour class stay the template's, so a different body needs a Rust change. Attribute
+  overrides work too: `max_health` 8 spawns with 8 health.
 - **A mod cannot put files in another namespace.** A texture at `assets/minecraft/...` refuses the whole mod
   (`lua_mod.content.refused`); a mod's files go under its own pack namespace (`lua_<mod id>`).
 

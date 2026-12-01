@@ -341,6 +341,28 @@ Limits on declarations, per mod (`declare.rs`):
 
 - An id (`horizon.block`, `horizon.item`, `horizon.block_entity_type`, `horizon.world_fluid`, a part's id, a template) is at most 128 bytes (`MAX_ID_CHARS`). A path has no `..` segment and does not start with `/`.
 
+## Declaring a mob
+
+A mod adds a mob type with a data file, `data/<mod id>/horizon/entity_type/<name>.json`, with no script.
+The type's id is `<mod id>:<name>`, and the mod must be side `both` so every client has the type. The file
+is a copy of a vanilla template with a few overrides (`entity_type.rs` in `horizon-mod-package`):
+
+```json
+{ "template": "minecraft:zombie",
+  "attributes": { "minecraft:max_health": 8.0 },
+  "texture": "lua_my_mod:entity/leech" }
+```
+
+| Key | Meaning |
+|---|---|
+| `template` | One of `minecraft:snowball`, `cat`, `parrot`, `villager`, `wandering_trader`, `wolf`, `zombie`. The mob keeps the template's model, size and behaviour class. |
+| `attributes` | Default attribute values that differ from the template's, by attribute id. |
+| `texture` | A living type's own texture, `<namespace>:<path>` with the path under `textures/` and no `.png`. The namespace must be one the mod owns (a Lua mod's assets are in `lua_<mod id>`), and the file must be in the package. Without it the mob keeps the template's texture. |
+| `sounds`, `shadow_radius`, `shadow_strength`, `passenger_attachments` | Overrides of the template's. |
+| `item`, `damage` | For a thrown type (the snowball template) only. |
+
+A new body shape, size or behaviour needs a change in the game, not in the mod. See [rust-or-lua.md](rust-or-lua.md).
+
 ## Writing handlers
 
 A handler is registered with `horizon.on(name, handler, options)`. The name is one
