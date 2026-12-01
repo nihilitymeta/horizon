@@ -358,6 +358,7 @@ is a copy of a vanilla template with a few overrides (`entity_type.rs` in `horiz
 | `template` | One of `minecraft:snowball`, `cat`, `parrot`, `villager`, `wandering_trader`, `wolf`, `zombie`. The mob keeps the template's model, size and behaviour class. |
 | `attributes` | Default attribute values that differ from the template's, by attribute id. |
 | `texture` | A living type's own texture, `<namespace>:<path>` with the path under `textures/` and no `.png`. The namespace must be one the mod owns (a Lua mod's assets are in `lua_<mod id>`), and the file must be in the package. Without it the mob keeps the template's texture. |
+| `fire_immune` | A living type that never burns: it takes no sunburn or fire damage. A boolean; omitted, the template's. Only a living type may set it. |
 | `sounds`, `shadow_radius`, `shadow_strength`, `passenger_attachments` | Overrides of the template's. |
 | `item`, `damage` | For a thrown type (the snowball template) only. |
 

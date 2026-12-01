@@ -42,6 +42,9 @@ pub struct EntityType {
     /// `.png`), in a namespace the mod owns; omitted, the mob keeps its template's.
     #[serde(default)]
     pub texture: Option<String>,
+    /// a living type that never burns, e.g. does not take sunburn or fire damage; omitted, the template's.
+    #[serde(default)]
+    pub fire_immune: Option<bool>,
 }
 
 fn deserialize_passenger_attachments<'de, D: serde::Deserializer<'de>>(
@@ -116,6 +119,12 @@ impl EntityType {
         if self.texture.is_some() {
             return Err(format!(
                 "{name}: only a living type has a texture (its template is {})",
+                self.template
+            ));
+        }
+        if self.fire_immune.is_some() {
+            return Err(format!(
+                "{name}: only a living type has fire_immune (its template is {})",
                 self.template
             ));
         }

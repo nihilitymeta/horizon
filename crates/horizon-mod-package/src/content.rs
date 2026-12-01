@@ -3087,6 +3087,16 @@ capabilities = ["registries"]
     }
 
     #[test]
+    fn thrown_entity_types_refuse_fire_immune() {
+        let files: &[(&str, &[u8])] = &[(
+            "data/ruby/horizon/entity_type/bolt.json",
+            br#"{"template": "minecraft:snowball", "fire_immune": true}"#,
+        )];
+        let e = hmod("fire-immune-thrown", MANIFEST_TEXT, files).unwrap_err();
+        assert!(e.contains("only a living type has fire_immune"), "{e}");
+    }
+
+    #[test]
     fn living_entity_types_load_passenger_attachments() {
         let files: &[(&str, &[u8])] = &[
             (

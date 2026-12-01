@@ -2155,7 +2155,7 @@ fn content_root_with_only_an_item_checks_its_identity() {
     fs::remove_dir_all(&scratch).unwrap();
 }
 
-/// a living mod type's `texture` is its row's `texture`; its template's row has none.
+/// a living mod type's `texture` and `fire_immune` are its row's; its template's row has no texture.
 #[test]
 #[ignore = "daily"]
 fn content_root_gives_a_mod_living_type_its_texture() {
@@ -2170,7 +2170,7 @@ fn content_root_gives_a_mod_living_type_its_texture() {
             ("horizon-mod.toml", &manifest("example", "")),
             (
                 "data/example/horizon/entity_type/leech.json",
-                r#"{"template": "minecraft:zombie", "texture": "example:entity/leech"}"#,
+                r#"{"template": "minecraft:zombie", "texture": "example:entity/leech", "fire_immune": true}"#,
             ),
             ("assets/example/textures/entity/leech.png", "png"),
         ],
@@ -2185,6 +2185,7 @@ fn content_root_gives_a_mod_living_type_its_texture() {
     let types: serde_json::Value =
         serde_json::from_slice(&fs::read(root.join("entity-types.json")).unwrap()).unwrap();
     assert_eq!(types["example:leech"]["texture"], "example:entity/leech");
+    assert_eq!(types["example:leech"]["fire_immune"], true);
     assert!(types["minecraft:zombie"].get("texture").is_none());
     fs::remove_dir_all(&scratch).unwrap();
 }
