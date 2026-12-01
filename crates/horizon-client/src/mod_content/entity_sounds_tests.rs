@@ -17,6 +17,7 @@ fn a_living_mod_types_row_is_its_templates_with_its_attributes() {
         passenger_attachments: attachments.to_vec(),
         texture: None,
         fire_immune: None,
+        part_scales: Default::default(),
     };
     let modded = ghoul(&[("minecraft:max_health", 40.0)], &[[0.0, 0.7, -0.1]]);
     let written: serde_json::Value =

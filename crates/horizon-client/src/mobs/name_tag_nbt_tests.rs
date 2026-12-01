@@ -53,6 +53,7 @@ fn kind() -> Arc<MobType> {
         model: Arc::new(part),
         layers: Default::default(),
         texture: String::new(),
+        part_scales: Vec::new(),
         brain: super::super::Brain::Passive,
         anim: super::super::Anim::Humanoid { zombie_arms: false },
         sounds: ["entity.cow.hurt", "entity.cow.hurt", "entity.cow.death"],

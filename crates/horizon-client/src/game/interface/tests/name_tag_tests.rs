@@ -71,6 +71,7 @@ fn mob(id: u32, entity: &str, species: Species, width: f64, height: f64) -> Mob 
         model: Arc::new(part),
         layers: Default::default(),
         texture: String::new(),
+        part_scales: Vec::new(),
         brain: Brain::Passive,
         anim: Anim::Humanoid { zombie_arms: false },
         sounds: ["entity.cow.hurt", "entity.cow.hurt", "entity.cow.death"],

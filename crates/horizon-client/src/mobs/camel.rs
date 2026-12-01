@@ -752,6 +752,7 @@ mod tests {
             model,
             layers: Default::default(),
             texture: String::new(),
+            part_scales: Vec::new(),
             brain: Brain::Passive,
             anim: Anim::Camel,
             sounds: [""; 3],

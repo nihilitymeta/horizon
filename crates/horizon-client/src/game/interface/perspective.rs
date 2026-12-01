@@ -238,6 +238,7 @@ fn load_player_type(models: &horizon_client::mobs::EntityModelDocument) -> Optio
                 })
                 .collect(),
             texture: "entity/player/wide/steve".into(),
+            part_scales: Vec::new(),
             brain: Brain::Passive,
             anim: Anim::Humanoid { zombie_arms: false },
             sounds: [

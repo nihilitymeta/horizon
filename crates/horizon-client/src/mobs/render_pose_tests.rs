@@ -345,3 +345,44 @@ fn a_player_s_hidden_cape_leaves_the_body_as_it_is() {
     assert!(hides_cape(&player, &cape));
     assert!(!hides_cape(&player, &Default::default()));
 }
+
+#[test]
+fn part_scales_multiply_the_named_part_only() {
+    let (mob, data) = humanoid_zombie();
+    let atlas = |_: &str| Some([0.0, 0.0, 1.0, 1.0]);
+    let parts_of = |mob: &Mob| {
+        let mut parts = None;
+        render_with_hidden(
+            mob,
+            0.5,
+            glam::DVec3::ZERO,
+            &atlas,
+            0xf0f0,
+            &data,
+            &Default::default(),
+            &[],
+            Default::default(),
+            Some(&mut parts),
+            &mut Vec::new(),
+        );
+        parts.expect("a humanoid")
+    };
+    let before = parts_of(&mob);
+    let mut scaled = mob;
+    let arm = mod_api::HumanoidPart::RightArm;
+    let head = mod_api::HumanoidPart::Head;
+    scaled.part_scales = vec![(arm.model_name().into(), 2.0)];
+    let after = parts_of(&scaled);
+    let (a, b) = (&after.get(arm).unwrap().pose, &before.get(arm).unwrap().pose);
+    assert_eq!(
+        [a.x_scale, a.y_scale, a.z_scale],
+        [b.x_scale * 2.0, b.y_scale * 2.0, b.z_scale * 2.0],
+        "the named part's scale is doubled"
+    );
+    let (a, b) = (&after.get(head).unwrap().pose, &before.get(head).unwrap().pose);
+    assert_eq!(
+        [a.x_scale, a.y_scale, a.z_scale],
+        [b.x_scale, b.y_scale, b.z_scale],
+        "another part's scale is unchanged"
+    );
+}

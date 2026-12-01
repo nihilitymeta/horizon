@@ -2896,6 +2896,7 @@ mod portal_bounds_tests {
             }),
             layers: Default::default(),
             texture: String::new(),
+            part_scales: Vec::new(),
             brain: Brain::Passive,
             anim: Anim::Rabbit,
             sounds: [""; 3],

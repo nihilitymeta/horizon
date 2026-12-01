@@ -889,6 +889,29 @@ pub fn setup(
     p: &mut Poses,
     w_anims: &HashMap<String, super::keyframes::Animation>,
 ) {
+    setup_posed(m, s, p, w_anims);
+    apply_part_scales(m, p);
+}
+
+/// A mod's `part_scales` (`Mob::part_scales`): each named part the model has is drawn that many times
+/// larger, its children and equipment layers with it. Done last, so the scale rides on the finished pose.
+fn apply_part_scales(m: &Mob, p: &mut Poses) {
+    for (name, scale) in &m.part_scales {
+        if p.has(name) {
+            let pose = p.get(name);
+            pose[6] *= scale;
+            pose[7] *= scale;
+            pose[8] *= scale;
+        }
+    }
+}
+
+fn setup_posed(
+    m: &Mob,
+    s: &State,
+    p: &mut Poses,
+    w_anims: &HashMap<String, super::keyframes::Animation>,
+) {
     let Some(over) = &m.emote else {
         return vanilla_setup(m, s, p, w_anims);
     };
