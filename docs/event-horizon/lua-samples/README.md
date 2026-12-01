@@ -27,3 +27,13 @@ Checked with two players (a LAN host and a second client, both with the mod): a 
 `attachment_set(..., { sync = true })` on the server is readable by `attachment_get` in a client turn of
 the other process, which wrote nothing itself. On a client `level:all_entities()` returns nothing (the
 engine allows it on the server only); use `level:entities_in(min, max)` there.
+
+Known and accepted in the sample (checked in a real game on 2026-12-01):
+
+- `leech_big` (zombie template, 40 max health, speed 0.35, no texture, no `fire_immune`) summons and reports
+  those attributes, beside a `leech` at 8 max health. Only `leech` carries the infection logic and the
+  texture; `leech_big` is a plain stat variant. Without `fire_immune` it burns in daylight like a zombie
+  (its health was 35 of 40 four seconds after the summon at noon).
+- `fire_immune: true` stops a zombie clone burning, but a zombie clone that wears a helmet still gets the
+  zombie's sun-protection behaviour (`SunProtectionWear`) in daylight. Not changed: no helmeted leech is in
+  the slice.
