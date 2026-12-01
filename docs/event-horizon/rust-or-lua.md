@@ -63,6 +63,11 @@ Starting in Rust when Lua would have done costs a build for every tweak.
 - **Entity parts attach to existing types.** `entity_part` binds handlers to a type; it does not create
   one.
 - **A menu part attaches to an existing menu type.** A new screen layout needs Rust to draw it.
+- **Lua can change a living entity's attributes at runtime: yes.** `entity:living():set_attribute_base(id, value)` is a
+  plain write (no power) and takes effect at once. Checked in a real game on 2026-12-01 (IntegratedGpu): a
+  mob's `minecraft:movement_speed` went from base 0.25 to 0.5, and `attribute_value` read 0.5 straight after
+  (log: `attr_lab: id 2 base 0.25 value 0.25 set_returned true -> base 0.5 value 0.5`). What this does not
+  show is how the mob then moves or whether a base change survives a save.
 - **Writes need a power** the mod asks for and the owner grants (`powers.rs`, `lua-modding.md`). A write
   nobody has reviewed is denied.
 - **Registry content (new types) must reach every client**, so a mod that adds it is side `both`, and a

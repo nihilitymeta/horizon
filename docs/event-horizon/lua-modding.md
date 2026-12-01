@@ -100,7 +100,7 @@ the other mods still load.
 loaded; it is listed with a notice, not a refusal (`discover.rs`,
 `SKIPPED_CLIENT_ONLY`).
 
-The Lua host is a built-in mod of side `server`, so the join check does not require it: a client without it can join a server that runs Lua mods. A Lua mod of side `both` is announced, and a client that does not have it is refused with its name. Use `side = "server"` for anything a server automates on its own.
+The Lua host is a built-in mod of side `server`, so the join check does not require it: a client without it can join a server that runs Lua mods. A Lua mod of side `both` is announced, and a client that does not have it is refused with its name. (Checked in a real game on 2026-12-01: a LAN host with a `both` mod refused a client with no mods: "Your mods don't match this server's. Install these mods to join: lua_parasite_slice 0.2.1, parasite_slice 0.2.1", listing each mod with its version.) Use `side = "server"` for anything a server automates on its own.
 
 ## Dependencies and load order
 
@@ -210,11 +210,11 @@ can never read or change these numbers (`powers.rs`, `Limits`; `enabled.rs`).
 `PlayerRef::disconnect` is the one write that removes a player, so it needs the owner's grant
 like every gated write. The guard (`disconnect.rs`) refuses a player at permission level 2 or
 above, a reason that is not one plain string, and a second disconnect in one turn (with
-`kicks_per_turn` at its default of 1). It cannot tell the host from another player, and it
-does not have to: the singleplayer host has permission level 4, even in a survival world
-without cheats (checked in a real game on 2026-11-27: `permission_level()` returned 4 and
-`disconnect` was refused by the guard, the player stayed in the world). So a mod granted
-`players` cannot remove the host or any operator; it can remove a player below level 2, the
+`kicks_per_turn` at its default of 1). The singleplayer host's permission level is 4 when the world
+allows commands (cheats on) and 0 when it does not (checked in a real game on 2026-12-01:
+`permission_level()` returned 4 with `--creative` and 0 in a survival world without cheats; the
+2026-11-27 note that it is 4 even without cheats was wrong). With the host at level 0, `disconnect` returned false and the player stayed in the world (no guard
+refusal was logged; why the host was not removed was not traced, so do not rely on the level to protect the host). With level 4 the guard refuses (checked 2026-11-27). Any other player below level 2 can be removed, the
 way Bukkit's `kick` removes anyone not protected by a permission level. A second, non-operator
 player on a LAN or dedicated server was not tested here. Grant `players` only to a mod you
 trust with that.
@@ -287,7 +287,7 @@ Each mod runs in its own Luau state (`state.rs`):
 - A value a script writes is range-checked where it lands, and a write outside its range returns false and changes nothing: a velocity a script sets or pushes onto a mob or a player stays within 100 blocks a tick on each axis (a push that would pass it is refused whole); an explosion's knockback multiplier is 0 to 10; a mob's navigation or move speed is 0 to 100; a player's experience levels stay within 0 to 1,000,000 (a give past that is refused, a negative give takes levels off down to 0); a block entity's name is at most 256 bytes; riptide takes at most 1200 ticks and 1000 damage; an item cooldown's group is a namespaced identifier, its ticks are 0 to 1,000,000, and a player has at most 256 live groups; a mod may show block cracks for at most 1024 breaker ids at once.
 - The mod-visible tag-name table holds at most 65,536 names. The game's own item, block, fluid, loot and datapack tag names are registered at world load, before any script runs, so a mod's names cannot take their places; a name past the cap reads as an unknown tag (false or empty) and takes no new slot.
 - A text a mod shows (a sign or a text display) is split into lines in time linear in its length, so a very long text at a tiny width does not stall the render thread.
-- A refused package's row on the Mods screen has the id `refused:<folder name>` (shown and copied as such). A mod id is `[a-z0-9_]`, so a refused folder can never take a loaded or turned-off mod's id. Two data pack files a mod declares for one key are both kept and applied in declaration order, as pack layering is; one mod declares at most 64 data pack files.
+- A refused package's row on the Mods screen has the id `refused:<folder name>` (shown and copied as such). A mod id is `[a-z0-9_]`, so a refused folder can never take a loaded or turned-off mod's id. (The id is built in `provider.rs`: `refused:` and the name the refusal line starts with.) Two data pack files a mod declares for one key are both kept and applied in declaration order, as pack layering is; one mod declares at most 64 data pack files.
 
 Time is budgeted in several places:
 
