@@ -36,3 +36,43 @@ fn a_living_mod_types_row_is_its_templates_with_its_attributes() {
     let e = mod_entity_row(&row, &ghoul(&[("minecraft:flying_speed", 1.0)], &[])).unwrap_err();
     assert!(e.contains("not one of minecraft:zombie's"), "{e}");
 }
+
+#[test]
+fn a_living_mod_types_row_carries_its_part_scales() {
+    let zombie = r#"{"width":0.6,"height":1.95,"eye_height":1.74,"category":"monster","fire_immune":false,"attributes":{"minecraft:max_health":20.0}}"#;
+    let row = serde_json::value::RawValue::from_string(zombie.to_owned()).unwrap();
+    let mut ghoul = EntityType {
+        id: "ruby:ghoul".into(),
+        template: "minecraft:zombie".into(),
+        shadow_radius: None,
+        shadow_strength: None,
+        item: None,
+        damage: 0.0,
+        sounds: Default::default(),
+        attributes: Default::default(),
+        passenger_attachments: Vec::new(),
+        texture: None,
+        fire_immune: None,
+        part_scales: Default::default(),
+    };
+    let plain: serde_json::Value =
+        serde_json::from_slice(&mod_entity_row(&row, &ghoul).unwrap()).unwrap();
+    assert!(plain.get("part_scales").is_none(), "{plain}");
+    ghoul.part_scales.insert(
+        "right_arm".into(),
+        horizon_mod_package::content::PartScale {
+            attachment: "ruby:seat".into(),
+            field: "level".into(),
+            base: 1.0,
+            per_unit: 0.25,
+            min: 0.5,
+            max: 3.0,
+        },
+    );
+    let written: serde_json::Value =
+        serde_json::from_slice(&mod_entity_row(&row, &ghoul).unwrap()).unwrap();
+    assert_eq!(
+        written["part_scales"]["right_arm"],
+        serde_json::json!({"attachment": "ruby:seat", "field": "level", "base": 1.0, "per_unit": 0.25, "min": 0.5, "max": 3.0})
+    );
+}

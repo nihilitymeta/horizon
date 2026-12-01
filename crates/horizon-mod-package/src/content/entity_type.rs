@@ -1,6 +1,6 @@
 use super::LIVING_TEMPLATES;
 use super::entity_sounds::EntitySounds;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 
 /// an entity type the mod adds: a copy of a vanilla template's. A thrown one
@@ -52,7 +52,7 @@ pub struct EntityType {
 }
 
 /// one entry of `part_scales`: a part's scale from an attachment's field.
-#[derive(Clone, Debug, Deserialize, PartialEq)]
+#[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
 #[serde(deny_unknown_fields)]
 pub struct PartScale {
     /// `<namespace>:<name>` of the attachment, in a namespace the mod owns.

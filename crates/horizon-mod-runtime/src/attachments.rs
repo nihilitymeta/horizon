@@ -1106,6 +1106,13 @@ impl Attachments {
             })
             .collect()
     }
+    /// The encoded value of one attachment, as a client holds it after `apply_sync`: a client's copy
+    /// carries no `sync` flag, so `synced` leaves it out and this reads it by key instead.
+    pub fn encoded_value(&self, namespace: &str, name: &str) -> Option<&Compound> {
+        self.entries
+            .get(&(namespace, name) as &dyn AttachmentKeyView)?
+            .synced_value()
+    }
     /// Client side: keep what the server sent, decoded by the next `get`.
     pub fn apply_sync(&mut self, change: AttachmentSync) {
         let key = (change.namespace, change.name);
@@ -2130,5 +2137,18 @@ mod borrowed_key_tests {
             (&malformed as &dyn AttachmentKeyView).cmp(&valid),
             malformed.cmp(&(valid.0.into(), valid.1.into()))
         );
+    }
+
+    #[test]
+    fn a_clients_copy_reads_back_by_key() {
+        let mut client = Attachments::default();
+        client.apply_sync(AttachmentSync {
+            namespace: "ruby".into(),
+            name: "seat".into(),
+            value: Some([("level".into(), Tag::Int(6))].into()),
+        });
+        let value = client.encoded_value("ruby", "seat").expect("the value");
+        assert_eq!(value.get(&"level".into()), Some(&Tag::Int(6)));
+        assert!(client.encoded_value("ruby", "other").is_none());
     }
 }

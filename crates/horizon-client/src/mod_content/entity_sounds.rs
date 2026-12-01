@@ -51,6 +51,12 @@ pub(super) fn mod_entity_row(
             to_raw_value(&fire_immune).map_err(fail)?,
         );
     }
+    if !t.part_scales.is_empty() {
+        fields.insert(
+            "part_scales".into(),
+            to_raw_value(&t.part_scales).map_err(fail)?,
+        );
+    }
     if t.sounds != Default::default() {
         fields.insert("sounds".into(), to_raw_value(&t.sounds).map_err(fail)?);
     }
