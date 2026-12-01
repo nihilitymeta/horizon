@@ -2934,6 +2934,7 @@ mod worn_equipment_tests {
             model: model.clone(),
             layers: Default::default(),
             texture: "entity/zombie/husk".into(),
+            part_scales: Vec::new(),
             brain: horizon_client::mobs::Brain::Passive,
             anim: horizon_client::mobs::Anim::Humanoid { zombie_arms: true },
             sounds: ["", "", ""],

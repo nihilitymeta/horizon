@@ -1594,6 +1594,7 @@ mod tests {
             model: Arc::new(Part::parse("root", &serde_json::json!({}))),
             layers: Default::default(),
             texture: String::new(),
+            part_scales: Vec::new(),
             brain: Brain::Passive,
             anim: Anim::Villager,
             sounds: [""; 3],

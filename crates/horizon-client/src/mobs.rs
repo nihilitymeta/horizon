@@ -256,6 +256,8 @@ pub struct MobType {
     /// (e.g. `sheep#wool`, `zombie_baby#main`).
     pub layers: crate::fast_hash::FxHashMap<String, Arc<Part>>,
     pub texture: String,
+    /// Scales for named model parts, driven by mob attachments (sorted by part name).
+    pub part_scales: Vec<PartScaleDef>,
     pub brain: Brain,
     pub anim: Anim,
     pub sounds: [&'static str; 3],
@@ -265,6 +267,42 @@ pub struct MobType {
     /// TemptGoal items when they differ from the food.
     pub tempt: Arc<[String]>,
     pub passenger_attachments: Vec<[f32; 3]>,
+}
+/// One `part_scales` entry of a mob type: a part's scale, from a mob attachment value.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PartScaleDef {
+    pub part: String,
+    pub attachment: String,
+    pub field: String,
+    pub base: f64,
+    pub per_unit: f64,
+    pub min: f64,
+    pub max: f64,
+}
+impl PartScaleDef {
+    pub fn scale(&self, value: f64) -> f32 {
+        (self.base + self.per_unit * value).clamp(self.min, self.max) as f32
+    }
+}
+/// The entity type's `part_scales`, sorted by part name; a missing key gives none.
+fn parse_part_scales(t: &serde_json::Value) -> Vec<PartScaleDef> {
+    let Some(map) = t["part_scales"].as_object() else {
+        return Vec::new();
+    };
+    let mut out: Vec<PartScaleDef> = map
+        .iter()
+        .map(|(part, d)| PartScaleDef {
+            part: part.clone(),
+            attachment: d["attachment"].as_str().unwrap_or_default().to_owned(),
+            field: d["field"].as_str().unwrap_or_default().to_owned(),
+            base: d["base"].as_f64().unwrap_or(1.0),
+            per_unit: d["per_unit"].as_f64().unwrap_or(0.0),
+            min: d["min"].as_f64().unwrap_or(0.1),
+            max: d["max"].as_f64().unwrap_or(4.0),
+        })
+        .collect();
+    out.sort_by(|a, b| a.part.cmp(&b.part));
+    out
 }
 impl MobType {
     pub fn inventory_stack_limit(&self, stack: &crate::items::ItemStack) -> u32 {
@@ -563,6 +601,7 @@ impl MobTypes {
                     texture: t["texture"]
                         .as_str()
                         .map_or_else(|| def.texture.to_owned(), str::to_owned),
+                    part_scales: parse_part_scales(t),
                     brain: def.brain(),
                     anim: def.anim,
                     sounds: def.sounds,
@@ -1671,6 +1710,8 @@ pub struct Mob {
     /// The skin texture of a player mob (`PlayerInfo.getSkin`), which
     /// replaces the type's default when its download is ready.
     pub skin: Option<String>,
+    /// Each part the type's `part_scales` names, with its current scale.
+    pub part_scales: Vec<(String, f32)>,
     /// `PlayerSkin.model` is `SLIM`: the player model with 3-pixel arms.
     pub slim: bool,
     /// The 3D skin layers feature's model for this player: its outer layer
@@ -3798,6 +3839,7 @@ impl Mob {
             rider: None,
             outbox: Vec::new(),
             skin: None,
+            part_scales: Vec::new(),
             slim: false,
             skin_3d: None,
             cape: None,
@@ -5458,6 +5500,7 @@ pub(crate) mod sensor_scan_tests {
             model: Arc::new(Part::parse("root", &json!({}))),
             layers: Default::default(),
             texture: String::new(),
+            part_scales: Vec::new(),
             brain: Brain::Passive,
             anim: Anim::Rabbit,
             sounds: [""; 3],

@@ -2636,6 +2636,7 @@ mod tests {
             }),
             layers: Default::default(),
             texture: String::new(),
+            part_scales: Vec::new(),
             brain: Brain::Passive,
             anim: Anim::Humanoid { zombie_arms: true },
             sounds: ["", "", ""],

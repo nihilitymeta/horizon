@@ -1397,6 +1397,7 @@ mod tests {
                 }),
                 layers: Default::default(),
                 texture: String::new(),
+                part_scales: Vec::new(),
                 brain: Brain::Passive,
                 anim: Anim::Quadruped,
                 sounds: ["", "", ""],

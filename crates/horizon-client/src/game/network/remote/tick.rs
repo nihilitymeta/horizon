@@ -57,6 +57,7 @@ impl Game<'_> {
     /// One client tick while connected (Minecraft.tick with a ClientLevel).
     pub(super) fn tick_remote_body(&mut self) -> Result<()> {
         self.tick_remote_level()?;
+        self.refresh_part_scales();
         // Its rockets tick after the player (even waiting for chunks), then ParticleEngine.tick.
         self.tick_own_rockets();
         self.tick_remote_particle_engine();

@@ -28,6 +28,8 @@ Checked with two players (a LAN host and a second client, both with the mod): a 
 the other process, which wrote nothing itself. On a client `level:all_entities()` returns nothing (the
 engine allows it on the server only); use `level:entities_in(min, max)` there.
 
+The `leech`'s entity type also carries `part_scales`: its right arm grows (1.0 to 3.0) and its left arm shrinks (1.0 to 0.4) with `parasite_slice:infection`'s `level`, drawn from the synced value on every client. Visual only.
+
 Known and accepted in the sample (checked in a real game on 2026-12-01):
 
 - `leech_big` (zombie template, 40 max health, speed 0.35, no texture, no `fire_immune`) summons and reports

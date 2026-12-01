@@ -140,6 +140,69 @@ fn check_entity_texture(
         .map_err(|e| format!("{name}: texture {texture:?}: {e}"))
 }
 
+/// A living type's `part_scales`: at most 16 parts, each name `[a-z0-9_]` of 1 to 32 characters;
+/// each `attachment` is `<namespace>:<name>` in a namespace the mod owns, the name `[a-z0-9_./-]`
+/// of 1 to 64; each `field` is `[a-z0-9_]` of 1 to 32; the numbers are finite, with
+/// `0.1 <= min <= max <= 4.0`.
+fn check_part_scales(
+    name: &str,
+    part_scales: &std::collections::BTreeMap<String, PartScale>,
+    namespaces: &[String],
+) -> Result<(), String> {
+    if part_scales.len() > 16 {
+        return Err(format!("{name}: part_scales has at most 16 parts"));
+    }
+    let ident = |s: &str, max: usize| {
+        (1..=max).contains(&s.len())
+            && s.bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'_')
+    };
+    for (part, scale) in part_scales {
+        if !ident(part.as_str(), 32) {
+            return Err(format!(
+                "{name}: part_scales part {part:?} is [a-z0-9_] of 1 to 32 characters"
+            ));
+        }
+        let attachment = &scale.attachment;
+        let bad = || {
+            format!("{name}: part_scales {part}: attachment {attachment:?} is <namespace>:<name>")
+        };
+        let (namespace, attachment_name) = attachment.split_once(':').ok_or_else(bad)?;
+        if !namespaces.iter().any(|n| n == namespace) {
+            return Err(format!(
+                "{name}: part_scales {part}: attachment {attachment:?} is in a namespace the mod does not own"
+            ));
+        }
+        let name_ok = (1..=64).contains(&attachment_name.len())
+            && attachment_name
+                .bytes()
+                .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b"_./-".contains(&b));
+        if !name_ok {
+            return Err(bad());
+        }
+        if !ident(scale.field.as_str(), 32) {
+            return Err(format!(
+                "{name}: part_scales {part}: field {:?} is [a-z0-9_] of 1 to 32 characters",
+                scale.field
+            ));
+        }
+        if ![scale.base, scale.per_unit, scale.min, scale.max]
+            .iter()
+            .all(|f| f.is_finite())
+        {
+            return Err(format!(
+                "{name}: part_scales {part}: base, per_unit, min and max are finite numbers"
+            ));
+        }
+        if scale.min < 0.1 || scale.max > 4.0 || scale.min > scale.max {
+            return Err(format!(
+                "{name}: part_scales {part}: min and max are 0.1 <= min <= max <= 4.0"
+            ));
+        }
+    }
+    Ok(())
+}
+
 /// A vanilla identifier, `minecraft:path`.
 /// `Identifier.isValidNamespace` and `isValidPath` on an id with both parts
 /// given: `[a-z0-9_.-]`, and `/` in the path too.
@@ -919,7 +982,7 @@ pub const LIVING_TEMPLATES: [&str; 6] = [
 
 pub mod entity_sounds;
 mod entity_type;
-pub use entity_type::EntityType;
+pub use entity_type::{EntityType, PartScale};
 
 /// A block entity type declared in code, with the blocks it supports.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -1594,6 +1657,7 @@ impl Content {
                 if let Some(texture) = &file.texture {
                     check_entity_texture(&name, texture, &self.namespaces, &mut reader)?;
                 }
+                check_part_scales(&name, &file.part_scales, &self.namespaces)?;
                 self.entity_types.push(EntityType { id: kind, ..file });
                 continue;
             }
@@ -3094,6 +3158,58 @@ capabilities = ["registries"]
         )];
         let e = hmod("fire-immune-thrown", MANIFEST_TEXT, files).unwrap_err();
         assert!(e.contains("only a living type has fire_immune"), "{e}");
+    }
+
+    #[test]
+    fn thrown_entity_types_refuse_part_scales() {
+        let files: &[(&str, &[u8])] = &[(
+            "data/ruby/horizon/entity_type/bolt.json",
+            br#"{"template": "minecraft:snowball", "part_scales": {"head": {"attachment": "ruby:seat", "field": "height"}}}"#,
+        )];
+        let e = hmod("part-scales-thrown", MANIFEST_TEXT, files).unwrap_err();
+        assert!(e.contains("only a living type has part_scales"), "{e}");
+    }
+
+    #[test]
+    fn living_entity_types_refuse_a_part_scale_outside_the_mods_namespaces() {
+        let files: &[(&str, &[u8])] = &[(
+            "data/ruby/horizon/entity_type/leech.json",
+            br#"{"template": "minecraft:zombie", "part_scales": {"head": {"attachment": "minecraft:seat", "field": "height", "per_unit": 0.01}}}"#,
+        )];
+        let e = hmod("part-scale-foreign", MANIFEST_TEXT, files).unwrap_err();
+        assert!(e.contains("namespace the mod does not own"), "{e}");
+    }
+
+    #[test]
+    fn living_entity_types_load_part_scales() {
+        let files: &[(&str, &[u8])] = &[(
+            "data/ruby/horizon/entity_type/tall.json",
+            br#"{"template": "minecraft:zombie", "part_scales": {"head": {"attachment": "ruby:seat", "field": "height", "base": 1.5, "per_unit": 0.01, "min": 0.5, "max": 2.0}, "arm_left": {"attachment": "ruby:seat", "field": "reach"}}}"#,
+        )];
+        let content = hmod("part-scales", MANIFEST_TEXT, files).unwrap();
+        let scales = &content.entity_types[0].part_scales;
+        assert_eq!(
+            scales["head"],
+            PartScale {
+                attachment: "ruby:seat".to_owned(),
+                field: "height".to_owned(),
+                base: 1.5,
+                per_unit: 0.01,
+                min: 0.5,
+                max: 2.0,
+            }
+        );
+        assert_eq!(
+            scales["arm_left"],
+            PartScale {
+                attachment: "ruby:seat".to_owned(),
+                field: "reach".to_owned(),
+                base: 1.0,
+                per_unit: 0.0,
+                min: 0.1,
+                max: 4.0,
+            }
+        );
     }
 
     #[test]
