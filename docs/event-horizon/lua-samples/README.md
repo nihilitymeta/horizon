@@ -22,3 +22,8 @@ To install one, copy its folder to `lua-mods/<id>/` in the game folder, where `<
   (`parasite_slice:infection`, not `infection`). A mod cannot read an item entity's stack from Lua,
   and an event gives a mob's network id but no `EntityRef`, so the mod remembers ids and scans
   `all_entities()` (fine for a proof, not for many mobs).
+
+Checked with two players (a LAN host and a second client, both with the mod): a value set with
+`attachment_set(..., { sync = true })` on the server is readable by `attachment_get` in a client turn of
+the other process, which wrote nothing itself. On a client `level:all_entities()` returns nothing (the
+engine allows it on the server only); use `level:entities_in(min, max)` there.
