@@ -102,6 +102,44 @@ pub(crate) fn check_namespace(name: &str, manifest: &Manifest) -> Result<(), Str
     Ok(())
 }
 
+/// A living type's `texture`: `<namespace>:<path>` in a namespace the mod owns, the path
+/// under `textures/` of `[a-z0-9_.-/]` with no `..`, no leading or trailing `/`, no `.png`,
+/// and the file `assets/<namespace>/textures/<path>.png` in the package.
+fn check_entity_texture(
+    name: &str,
+    texture: &str,
+    namespaces: &[String],
+    reader: &mut FileReader<'_>,
+) -> Result<(), String> {
+    let bad = || {
+        format!(
+            "{name}: texture {texture:?} is <namespace>:<path> with a path under textures/ and no .png"
+        )
+    };
+    let (namespace, path) = texture.split_once(':').ok_or_else(bad)?;
+    if !namespaces.iter().any(|n| n == namespace) {
+        return Err(format!(
+            "{name}: texture {texture:?} is in a namespace the mod does not own"
+        ));
+    }
+    let chars_ok = path
+        .bytes()
+        .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b"_-./".contains(&b));
+    if path.is_empty()
+        || !chars_ok
+        || path.contains("..")
+        || path.starts_with('/')
+        || path.ends_with('/')
+        || path.ends_with(".png")
+    {
+        return Err(bad());
+    }
+    reader
+        .read(&format!("assets/{namespace}/textures/{path}.png"))
+        .map(drop)
+        .map_err(|e| format!("{name}: texture {texture:?}: {e}"))
+}
+
 /// A vanilla identifier, `minecraft:path`.
 /// `Identifier.isValidNamespace` and `isValidPath` on an id with both parts
 /// given: `[a-z0-9_.-]`, and `/` in the path too.
@@ -1552,6 +1590,9 @@ impl Content {
                     if !pt.iter().all(|f| f.is_finite()) {
                         return Err(format!("{name}: passenger attachments are finite numbers"));
                     }
+                }
+                if let Some(texture) = &file.texture {
+                    check_entity_texture(&name, texture, &self.namespaces, &mut reader)?;
                 }
                 self.entity_types.push(EntityType { id: kind, ..file });
                 continue;
@@ -3033,6 +3074,16 @@ capabilities = ["registries"]
             let e = hmod(case, MANIFEST_TEXT, files).unwrap_err();
             assert!(e.contains(why), "{case}: {e}");
         }
+    }
+
+    #[test]
+    fn living_entity_types_refuse_a_texture_outside_the_mods_namespaces() {
+        let files: &[(&str, &[u8])] = &[(
+            "data/ruby/horizon/entity_type/leech.json",
+            br#"{"template": "minecraft:zombie", "texture": "minecraft:entity/zombie/zombie"}"#,
+        )];
+        let e = hmod("texture-foreign", MANIFEST_TEXT, files).unwrap_err();
+        assert!(e.contains("namespace the mod does not own"), "{e}");
     }
 
     #[test]

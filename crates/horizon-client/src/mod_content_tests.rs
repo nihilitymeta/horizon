@@ -2155,6 +2155,40 @@ fn content_root_with_only_an_item_checks_its_identity() {
     fs::remove_dir_all(&scratch).unwrap();
 }
 
+/// a living mod type's `texture` is its row's `texture`; its template's row has none.
+#[test]
+#[ignore = "daily"]
+fn content_root_gives_a_mod_living_type_its_texture() {
+    let Some(base) = prepared() else {
+        return;
+    };
+    let scratch = std::env::temp_dir().join(format!("horizon-mod-texture-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&scratch);
+    let m = folder_mod(
+        &scratch.join("example"),
+        &[
+            ("horizon-mod.toml", &manifest("example", "")),
+            (
+                "data/example/horizon/entity_type/leech.json",
+                r#"{"template": "minecraft:zombie", "texture": "example:entity/leech"}"#,
+            ),
+            ("assets/example/textures/entity/leech.png", "png"),
+        ],
+    );
+    let root = resource_root_fixture(
+        &base,
+        Path::new(""),
+        std::slice::from_ref(&m),
+        &scratch.join("cache"),
+    )
+    .unwrap();
+    let types: serde_json::Value =
+        serde_json::from_slice(&fs::read(root.join("entity-types.json")).unwrap()).unwrap();
+    assert_eq!(types["example:leech"]["texture"], "example:entity/leech");
+    assert!(types["minecraft:zombie"].get("texture").is_none());
+    fs::remove_dir_all(&scratch).unwrap();
+}
+
 /// a living mod type's row in `entity-types.json` is its template's with `template`,
 /// attribute bases and passenger attachments; other values keep the template's text.
 /// a mod's thrown entity type gets the network id after vanilla's last, the
