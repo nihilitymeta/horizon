@@ -1119,6 +1119,10 @@ mod tests {
             self.maps.push((map_id, colors.to_vec()));
             true
         }
+        fn player_open_screen(&mut self, _: PlayerRef, _: &str, _: Option<&str>) -> bool {
+            self.writes += 1;
+            true
+        }
         fn player_give_stack(
             &mut self,
             _: PlayerRef,

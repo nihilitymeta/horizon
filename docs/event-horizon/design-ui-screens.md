@@ -120,6 +120,23 @@ checked for syntax only here; whether they exist is checked when they are used. 
   and as XML, draws the same panel, translated text, vanilla buttons and an empty bar; both buttons log their
   press, a click on empty space and a right click do nothing, Escape closes it and it reopens.
 
+## Opening from Lua (built, 2026-12-02, issue #92)
+
+- `PlayerRef:open_screen(screen, theme?)` (vocab `player_open_screen`, behind the `players` power: opening a screen
+  takes over a player's view, as `send_map` and `disconnect` act on a player's client, so it needs the owner's
+  grant; this refines the "a power named `ui`" idea above, which would have added a thirteenth power for one verb).
+  It returns true when the player's client was told.
+- The server checks the screen and theme exist in its own registry, finds the player's connection (the
+  single-player owner's window too) and sends the engine payload `horizon:ui_screen` (clientbound, optional like
+  attachment sync, codec in `crates/horizon-protocol/src/ui_screen.rs`: `Open {screen, theme?}` or `Close`). A
+  vanilla client never offers the channel, so the call returns false. The window opens only screens it has
+  registered itself.
+- The guard (`powers.rs`) refuses before the host sees the call: ids that are not `<namespace>:<path>` strings of
+  at most 128 bytes without control characters, and more than 8 opens in one hook turn.
+- Checked in a real game: the parasite sample's `/parasite_status` command opens the status screen on the player
+  who typed it, with the grant; without the grant the call is refused naming the `players` power; a LAN guest who
+  typed it got the screen on its own window while the host's stayed on the world.
+
 ## Looks: a screen can look like anything
 
 Appearance is data too, never hardcoded in the drawing code. A style says how an element looks: colours,

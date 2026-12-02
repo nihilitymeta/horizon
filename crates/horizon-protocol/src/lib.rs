@@ -24,6 +24,7 @@ pub mod payload_negotiation;
 pub mod quiet;
 pub mod registry;
 mod resolver;
+pub mod ui_screen;
 pub use resolver::server_redirect;
 pub mod rsa;
 pub mod secure_chat;

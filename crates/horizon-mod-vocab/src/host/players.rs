@@ -961,6 +961,15 @@ pub trait PlayersBackendMut {
     #[access(WorldOnly)]
     fn player_send_map(&mut self, player: PlayerRef, map_id: i32, colors: &[u8]) -> bool;
     /// Side: server.
+    /// Opens the mod-declared UI screen `screen` (`<namespace>:<name>`, from a mod package's
+    /// `data/<namespace>/horizon/screen/` file) on that player's window, drawn with `theme` (a theme id) or,
+    /// without one, the screen's own. The player's client draws it (Escape closes it, a button press is
+    /// answered by the screen's button event). False for a player not here, a fake or connectionless one, a
+    /// client that cannot read the message (a vanilla client), a screen or theme this game does not have,
+    /// and a client already showing another screen.
+    #[access(WorldOnly)]
+    fn player_open_screen(&mut self, player: PlayerRef, screen: &str, theme: Option<&str>) -> bool;
+    /// Side: server.
     /// Opens `dialog` on the player's screen: a dialog as a data pack's file
     /// writes it (`type`, `title`, `body`, `inputs`, `buttons`), sent inline,
     /// as `/dialog show` does for one written out

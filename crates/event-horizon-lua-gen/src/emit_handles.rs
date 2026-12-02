@@ -242,6 +242,7 @@ pub const GATED_WRITES: &[(&str, &str)] = &[
     ("PlayerRef::award_recipes", "players"),
     ("PlayerRef::reset_recipes", "players"),
     ("PlayerRef::send_map", "players"),
+    ("PlayerRef::open_screen", "players"),
     ("PlayerRef::disconnect", "players"),
     ("EntityRef::run_command_with_output", "commands"),
     ("PlayerRef::place_block", "world"),
