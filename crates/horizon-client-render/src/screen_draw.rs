@@ -1032,6 +1032,16 @@ fn intersect(a: [i32; 4], b: [i32; 4]) -> [i32; 4] {
     }
 }
 
+/// The GUI atlas key of a sprite id: `minecraft:` and bare ids are `gui/sprites/<path>`, any
+/// other namespace's sprite is `<ns>:gui/sprites/<path>`.
+pub fn sprite_atlas_key(sprite: &str) -> String {
+    match sprite.split_once(':') {
+        None => format!("gui/sprites/{sprite}"),
+        Some(("minecraft", path)) => format!("gui/sprites/{path}"),
+        Some((ns, path)) => format!("{ns}:gui/sprites/{path}"),
+    }
+}
+
 /// Paint the screen's contents and return its deferred tooltip's draw index.
 /// The screen owner paints that tooltip after its foreground render boundary.
 pub fn paint(batch: &mut HudBatch, atlas: &HudAtlas, draws: &[Draw]) -> Option<usize> {
@@ -1053,7 +1063,7 @@ pub fn paint(batch: &mut HudBatch, atlas: &HudAtlas, draws: &[Draw]) -> Option<u
             } => crate::ui::nine_slice(
                 batch,
                 atlas,
-                &format!("gui/sprites/{sprite}"),
+                &sprite_atlas_key(sprite),
                 *x as f32,
                 *y as f32,
                 *w as f32,
@@ -1442,6 +1452,22 @@ mod scissor_tests {
                 [x0, y0, x1, y1]
             })
             .collect()
+    }
+
+    #[test]
+    fn sprite_atlas_key_maps_namespaces() {
+        assert_eq!(
+            sprite_atlas_key("minecraft:widget/button"),
+            "gui/sprites/widget/button"
+        );
+        assert_eq!(
+            sprite_atlas_key("widget/button"),
+            "gui/sprites/widget/button"
+        );
+        assert_eq!(
+            sprite_atlas_key("ruby:panel/flesh"),
+            "ruby:gui/sprites/panel/flesh"
+        );
     }
 
     fn fill(x0: i32, y0: i32, x1: i32, y1: i32) -> Draw {

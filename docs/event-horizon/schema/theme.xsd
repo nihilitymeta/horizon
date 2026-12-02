@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Event Horizon theme (data/<namespace>/horizon/theme/<name>.xml): see docs/event-horizon/design-ui-screens.md, Looks.
+     <theme parent="..."> holds at most one child per element name; each child's attributes are its properties
+     and it has no children. Only the properties each element has are allowed. -->
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema" elementFormDefault="qualified">
+  <xs:simpleType name="ref">
+    <xs:restriction base="xs:string"><xs:pattern value="[a-z0-9_.\-]+:[a-z0-9_./\-]+"/></xs:restriction>
+  </xs:simpleType>
+  <xs:simpleType name="color">
+    <xs:annotation><xs:documentation>#RRGGBB (opaque) or #AARRGGBB.</xs:documentation></xs:annotation>
+    <xs:restriction base="xs:string"><xs:pattern value="#([0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})"/></xs:restriction>
+  </xs:simpleType>
+  <xs:simpleType name="sprite">
+    <xs:annotation><xs:documentation>namespace:path of a GUI sprite.</xs:documentation></xs:annotation>
+    <xs:restriction base="xs:string"><xs:pattern value="[a-z0-9_.\-]+:[a-z0-9_./\-]+"/></xs:restriction>
+  </xs:simpleType>
+  <xs:simpleType name="int">
+    <xs:annotation><xs:documentation>A whole number, 0 to 512.</xs:documentation></xs:annotation>
+    <xs:restriction base="xs:string"><xs:pattern value="0|[1-9][0-9]?|[1-4][0-9]{2}|50[0-9]|51[0-2]"/></xs:restriction>
+  </xs:simpleType>
+  <xs:simpleType name="flag">
+    <xs:restriction base="xs:string"><xs:enumeration value="true"/><xs:enumeration value="false"/></xs:restriction>
+  </xs:simpleType>
+
+  <xs:element name="panel">
+    <xs:complexType>
+      <xs:attribute name="fill" type="color"/>
+      <xs:attribute name="border" type="color"/>
+      <xs:attribute name="sprite" type="sprite"/>
+      <xs:attribute name="padding" type="int"/>
+      <xs:attribute name="gap" type="int"/>
+    </xs:complexType>
+  </xs:element>
+  <xs:element name="row">
+    <xs:complexType>
+      <xs:attribute name="gap" type="int"/>
+    </xs:complexType>
+  </xs:element>
+  <xs:element name="column">
+    <xs:complexType>
+      <xs:attribute name="gap" type="int"/>
+    </xs:complexType>
+  </xs:element>
+  <xs:element name="label">
+    <xs:complexType>
+      <xs:attribute name="color" type="color"/>
+      <xs:attribute name="shadow" type="flag"/>
+    </xs:complexType>
+  </xs:element>
+  <xs:element name="button">
+    <xs:complexType>
+      <xs:attribute name="sprite" type="sprite"/>
+      <xs:attribute name="sprite_hover" type="sprite"/>
+      <xs:attribute name="fill" type="color"/>
+      <xs:attribute name="fill_hover" type="color"/>
+      <xs:attribute name="border" type="color"/>
+      <xs:attribute name="color" type="color"/>
+      <xs:attribute name="min_width" type="int"/>
+      <xs:attribute name="height" type="int"/>
+    </xs:complexType>
+  </xs:element>
+  <xs:element name="bar">
+    <xs:complexType>
+      <xs:attribute name="back" type="color"/>
+      <xs:attribute name="fill" type="color"/>
+      <xs:attribute name="width" type="int"/>
+      <xs:attribute name="height" type="int"/>
+    </xs:complexType>
+  </xs:element>
+
+  <xs:element name="theme">
+    <xs:complexType>
+      <xs:all>
+        <xs:element ref="panel" minOccurs="0"/>
+        <xs:element ref="row" minOccurs="0"/>
+        <xs:element ref="column" minOccurs="0"/>
+        <xs:element ref="label" minOccurs="0"/>
+        <xs:element ref="button" minOccurs="0"/>
+        <xs:element ref="bar" minOccurs="0"/>
+      </xs:all>
+      <xs:attribute name="parent" type="ref"/>
+    </xs:complexType>
+  </xs:element>
+</xs:schema>

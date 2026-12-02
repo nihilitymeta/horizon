@@ -1405,6 +1405,17 @@ fn register_entity_types(mods: &[horizon_client::mod_content::ContentMod]) {
 
 /// the mods' UI screens: set once, from the startup root, as menu types are.
 fn register_declared_screens(mods: &[horizon_client::mod_content::ContentMod]) {
+    let themes = horizon_client::mod_content::themes(mods);
+    let themes_set =
+        horizon_client::declared_screen::register_themes(themes.iter().map(|t| (*t).clone()));
+    if !themes_set
+        && horizon_client::declared_screen::registered_themes()
+            .iter()
+            .map(|t| t.id.as_str())
+            .ne(themes.iter().map(|t| t.id.as_str()))
+    {
+        log::warn!("Horizon: the mods' themes changed; restart the game to use them");
+    }
     let screens = horizon_client::mod_content::screens(mods);
     let set = horizon_client::declared_screen::register_screens(screens.iter().map(|s| (*s).clone()));
     if !set

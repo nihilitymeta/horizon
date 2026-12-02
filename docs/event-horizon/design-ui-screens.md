@@ -131,6 +131,48 @@ Two themes are built in: `minecraft:vanilla` (vanilla's panel, button and slot s
 can be drawn vanilla, Horizon or something no one has seen yet by changing one name. The HUD kit's pieces are
 what the built-in themes draw with; a mod theme draws through the same pieces from its own sprites.
 
+## Themes and styling (built, 2026-12-02, issue #98)
+
+A theme is `data/<namespace>/horizon/theme/<name>.json` or `.xml` (id `<namespace>:<name>`; `a.json` and `a.xml`
+for one id are refused). It sets properties per element, and may build on a `parent` theme (none means vanilla):
+
+```json
+{"parent": "minecraft:vanilla",
+ "panel": {"sprite": "lua_parasite_slice:panel/flesh", "fill": "#FF6B1F2B", "border": "#FF2A0A10", "padding": 8, "gap": 6},
+ "label": {"color": "#FFFFD9D9", "shadow": true},
+ "button": {"fill": "#FF9B2D3F", "fill_hover": "#FFC84458", "border": "#FF2A0A10", "color": "#FFFFFFFF"},
+ "bar": {"back": "#FF2A0A10", "fill": "#FFE0485B"}}
+```
+
+```xml
+<theme parent="minecraft:vanilla">
+  <panel sprite="lua_parasite_slice:panel/flesh" fill="#FF6B1F2B" padding="8"/>
+  <button fill="#FF9B2D3F" fill_hover="#FFC84458" color="#FFFFFFFF"/>
+</theme>
+```
+
+- **Properties** (one table, `crates/horizon-mod-package/src/content/style.rs`): panel `fill`, `border`, `sprite`,
+  `padding`, `gap`; row and column `gap`; label `color`, `shadow`; button `sprite`, `sprite_hover`, `fill`,
+  `fill_hover`, `border`, `color`, `min_width`, `height`; bar `back`, `fill`, `width`, `height`. Colours are
+  `#RRGGBB` or `#AARRGGBB`; sizes are whole numbers from 0 to 512; a sprite is `<namespace>:<path>`. Schemas:
+  [schema/theme.schema.json](schema/theme.schema.json) and [schema/theme.xsd](schema/theme.xsd).
+- **Per-node overrides:** a node's `style` lies over the theme for that node only: a JSON object
+  (`"style": {"padding": 16}`) or an XML attribute (`style="padding:16; gap:10"`). A property the node's element
+  does not have is refused when the package loads.
+- **Built-in themes:** `minecraft:vanilla` (the vanilla look; a button without a sprite or fill is vanilla's own
+  button) and `horizon:default` (the design system's light look). A screen picks one with its `theme` key;
+  `horizon-ctl screen-open <screen> <theme>` overrides it for a test.
+- **Sprites:** a panel or button `sprite` is a GUI sprite the resources hold. A mod ships its own under
+  `assets/<its asset namespace>/textures/gui/sprites/<path>.png`, with a `.png.mcmeta` for nine-slice scaling,
+  and names it `<asset namespace>:<path>` (a Lua mod's asset namespace is `lua_<mod id>`). A missing sprite
+  draws nothing, so give a theme a `fill` as well.
+- **Resolved once:** a theme resolves when its screen opens (a parent chain of at most 8, no cycles); an unknown
+  theme refuses the open with its name. Mod themes are registered at startup, so a change needs a restart.
+- **Checked in a real game** (IntegratedGpu): the parasite sample's `status` screen drawn with `minecraft:vanilla`,
+  `horizon:default` and the sample's own `parasite_slice:flesh` theme (a nine-sliced panel sprite and red buttons);
+  an unknown theme refused by name; the sample's `styled` screen, whose node styles resize and recolour its
+  panel, title, bar and one button.
+
 ## Split into cards (all in the Backlog)
 
 | Card | Size | Done when |

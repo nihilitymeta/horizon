@@ -1,0 +1,5 @@
+{"parent": "minecraft:vanilla",
+ "panel": {"sprite": "lua_parasite_slice:panel/flesh", "fill": "#FF6B1F2B", "border": "#FF2A0A10", "padding": 8, "gap": 6},
+ "label": {"color": "#FFFFD9D9", "shadow": true},
+ "button": {"fill": "#FF9B2D3F", "fill_hover": "#FFC84458", "border": "#FF2A0A10", "color": "#FFFFFFFF"},
+ "bar": {"back": "#FF2A0A10", "fill": "#FFE0485B"}}

@@ -1735,7 +1735,7 @@ struct Game<'a> {
     native_mod_screen: Option<String>,
     /// The declared UI screen shown while `Screen::Mod` is owned by `DECLARED_SCREEN_OWNER`
     /// (game/modding/declared_screens.rs).
-    declared_screen: Option<&'static horizon_mod_package::content::Screen>,
+    declared_screen: Option<declared_screens::DeclaredOpen>,
     /// Meshed sections waiting for an upload budget (Horizon settings).
     pending_uploads: horizon_client::streaming::PendingUploads,
     upload_pace: upload_pace::UploadPace,

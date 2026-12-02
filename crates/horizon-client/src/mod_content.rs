@@ -130,6 +130,13 @@ pub fn screens(mods: &[ContentMod]) -> Vec<&horizon_mod_package::content::Screen
     screens
 }
 
+/// the mods' UI themes in registry order, by id as effects are.
+pub fn themes(mods: &[ContentMod]) -> Vec<&horizon_mod_package::content::ThemeDef> {
+    let mut themes: Vec<_> = mods.iter().flat_map(|m| &m.content.themes).collect();
+    themes.sort_by(|a, b| a.id.cmp(&b.id));
+    themes
+}
+
 static FLUID_LOOKS: std::sync::RwLock<BTreeMap<String, FluidLook>> =
     std::sync::RwLock::new(BTreeMap::new());
 

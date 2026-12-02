@@ -3,9 +3,10 @@
 //! the same raw tree, and one function checks that tree into a [`Screen`], so the two
 //! formats cannot disagree about what a screen says.
 
+use super::style::{self, Props};
 use quick_xml::{Reader, events::Event};
 use serde::Deserialize;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
 /// Nodes in one screen, the root included.
 pub const MAX_SCREEN_NODES: usize = 256;
@@ -22,6 +23,20 @@ pub enum NodeKind {
     Bar,
 }
 
+impl NodeKind {
+    /// The element name this node's style properties belong to (`style::ELEMENTS`).
+    pub fn name(self) -> &'static str {
+        match self {
+            NodeKind::Panel => "panel",
+            NodeKind::Row => "row",
+            NodeKind::Column => "column",
+            NodeKind::Label => "label",
+            NodeKind::Button => "button",
+            NodeKind::Bar => "bar",
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Node {
     pub kind: NodeKind,
@@ -31,6 +46,8 @@ pub struct Node {
     pub text: Option<String>,
     /// `<namespace>:<name>.<field>`: a synced attachment field, read only.
     pub bind: Option<String>,
+    /// Overrides of the theme for this node; keys are property names without the element.
+    pub style: Props,
     pub children: Vec<Node>,
 }
 
@@ -60,8 +77,49 @@ struct RawNode {
     id: Option<String>,
     text: Option<String>,
     bind: Option<String>,
+    #[serde(default, deserialize_with = "deserialize_style")]
+    style: BTreeMap<String, String>,
     #[serde(default)]
     children: Vec<RawNode>,
+}
+
+/// The JSON `style` object as text per property; a value that is not a string, number or
+/// boolean is refused.
+fn deserialize_style<'de, D>(d: D) -> Result<BTreeMap<String, String>, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    let fields = serde_json::Map::<String, serde_json::Value>::deserialize(d)?;
+    fields
+        .into_iter()
+        .map(|(prop, value)| -> Result<(String, String), D::Error> {
+            let text = style::json_text(&value).ok_or_else(|| {
+                <D::Error as serde::de::Error>::custom(format!(
+                    "style {prop:?} is a string, number or boolean"
+                ))
+            })?;
+            Ok((prop, text))
+        })
+        .collect()
+}
+
+/// The XML `style` attribute: `name:value` pairs split on ';', each at its first ':', both
+/// trimmed; empty pairs skipped. A pair without ':' or a repeated name is refused.
+fn style_pairs(name: &str, text: &str) -> Result<BTreeMap<String, String>, String> {
+    let mut out = BTreeMap::new();
+    for pair in text.split(';') {
+        if pair.trim().is_empty() {
+            continue;
+        }
+        let (prop, value) = pair
+            .split_once(':')
+            .ok_or_else(|| format!("{name}: style {pair:?} is name:value"))?;
+        let (prop, value) = (prop.trim(), value.trim());
+        if out.insert(prop.to_owned(), value.to_owned()).is_some() {
+            return Err(format!("{name}: style {prop:?} is set twice"));
+        }
+    }
+    Ok(out)
 }
 
 /// Parses and checks one screen file. The returned screen's `id` is empty; the loader sets it.
@@ -87,7 +145,7 @@ fn nodes_error(name: &str) -> String {
 }
 
 /// Reads the XML form into the raw tree. `<screen>` holds exactly one node; only `theme` and
-/// `menu` on `<screen>`, only `id`, `text` and `bind` on a node; no text, DOCTYPE, CDATA or
+/// `menu` on `<screen>`, only `id`, `text`, `bind` and `style` on a node; no text, DOCTYPE, CDATA or
 /// processing instructions. Depth and count are bounded here too, so a hostile file cannot
 /// build a tree that is too deep to drop.
 fn parse_xml(name: &str, bytes: &[u8]) -> Result<RawScreen, String> {
@@ -158,9 +216,14 @@ fn parse_xml(name: &str, bytes: &[u8]) -> Result<RawScreen, String> {
                     id: None,
                     text: None,
                     bind: None,
+                    style: BTreeMap::new(),
                     children: Vec::new(),
                 };
                 for (key, value) in attrs {
+                    if key == "style" {
+                        node.style = style_pairs(name, &value)?;
+                        continue;
+                    }
                     let slot = match key.as_str() {
                         "id" => &mut node.id,
                         "text" => &mut node.text,
@@ -240,7 +303,7 @@ fn only(s: &str, extra: &[u8]) -> bool {
 }
 
 /// `<namespace>:<path>`, syntax only: a theme or a menu type the game resolves later.
-fn check_ref(name: &str, field: &str, value: &str) -> Result<(), String> {
+pub(super) fn check_ref(name: &str, field: &str, value: &str) -> Result<(), String> {
     let ok = value
         .split_once(':')
         .is_some_and(|(namespace, path)| only(namespace, b"_.-") && only(path, b"_.-/"));
@@ -301,6 +364,13 @@ fn check_node(
             ));
         }
     };
+    let mut props = Props::new();
+    for (prop, text) in &raw.style {
+        props.insert(
+            prop.clone(),
+            style::parse_value(name, kind.name(), prop, text)?,
+        );
+    }
     if let Some(id) = &raw.id {
         if !(1..=32).contains(&id.len()) || !only(id, b"_") {
             return Err(format!(
@@ -352,6 +422,7 @@ fn check_node(
         id: raw.id,
         text: raw.text,
         bind: raw.bind,
+        style: props,
         children,
     })
 }

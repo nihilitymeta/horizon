@@ -18,6 +18,11 @@
     <xs:restriction base="xs:string"><xs:pattern value="[a-z0-9_.\-]+:[a-z0-9_./\-]{1,64}\.[a-z0-9_]{1,32}"/></xs:restriction>
   </xs:simpleType>
 
+  <xs:simpleType name="style">
+    <xs:annotation><xs:documentation>name:value pairs split on ';', each at its first ':'; the names are the properties of the node's element (a label with fill is refused when the package loads). Colours #RRGGBB or #AARRGGBB, ints 0 to 512, flags true or false, sprites namespace:path.</xs:documentation></xs:annotation>
+    <xs:restriction base="xs:string"><xs:pattern value="\s*([a-z_]+\s*:[^;]*)?(\s*;\s*([a-z_]+\s*:[^;]*)?)*\s*"/></xs:restriction>
+  </xs:simpleType>
+
   <xs:group name="node">
     <xs:choice>
       <xs:element ref="panel"/><xs:element ref="row"/><xs:element ref="column"/>
@@ -27,6 +32,7 @@
   <xs:complexType name="container">
     <xs:sequence><xs:group ref="node" minOccurs="0" maxOccurs="unbounded"/></xs:sequence>
     <xs:attribute name="id" type="id"/>
+    <xs:attribute name="style" type="style"/>
   </xs:complexType>
 
   <xs:element name="panel" type="container"/>
@@ -37,18 +43,21 @@
       <xs:attribute name="id" type="id"/>
       <xs:attribute name="text" type="key"/>
       <xs:attribute name="bind" type="bind"/>
+      <xs:attribute name="style" type="style"/>
     </xs:complexType>
   </xs:element>
   <xs:element name="button">
     <xs:complexType>
       <xs:attribute name="id" type="id" use="required"/>
       <xs:attribute name="text" type="key" use="required"/>
+      <xs:attribute name="style" type="style"/>
     </xs:complexType>
   </xs:element>
   <xs:element name="bar">
     <xs:complexType>
       <xs:attribute name="id" type="id"/>
       <xs:attribute name="bind" type="bind" use="required"/>
+      <xs:attribute name="style" type="style"/>
     </xs:complexType>
   </xs:element>
 

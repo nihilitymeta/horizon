@@ -1,7 +1,8 @@
 //! A mod-declared UI screen (`data/<ns>/horizon/screen/*.json|xml`, docs/event-horizon/design-ui-screens.md)
 //! on the window. It rides on the native mod screen's life (`Screen::Mod`: over the world, Escape closes
 //! it, it does not pause), owned by the reserved name [`DECLARED_SCREEN_OWNER`]; the layout, drawing and
-//! hit test are `horizon_client::declared_screen`, which touch nothing of the game.
+//! hit test are `horizon_client::declared_screen`, which touch nothing of the game. Its look is a theme,
+//! resolved once when the screen opens.
 
 use super::Game;
 use crate::game::Screen;
@@ -14,24 +15,40 @@ use horizon_client::{
 /// The name a declared screen opens under as the owner of `Screen::Mod`; no mod has this id.
 pub(in crate::game) const DECLARED_SCREEN_OWNER: &str = "horizon:declared_screen";
 
+/// The theme a screen without one is drawn with.
+const DEFAULT_THEME: &str = "minecraft:vanilla";
+
+/// A declared screen being shown, with the theme it was opened with.
+pub(in crate::game) struct DeclaredOpen {
+    screen: &'static horizon_mod_package::content::Screen,
+    theme: Theme,
+}
+
 impl Game<'_> {
-    /// Opens the registered screen `id` (`<namespace>:<name>`) over the world. False when there is no
-    /// such screen, or one cannot open now (another screen is up, no window, the title screen).
-    pub(in crate::game) fn open_declared_screen(&mut self, id: &str) -> bool {
-        let Some(screen) = declared_screen::registered_screen(id) else {
-            return false;
-        };
+    /// Opens the registered screen `id` (`<namespace>:<name>`) over the world, drawn with `theme` (a
+    /// theme id) or else the screen's own, or else vanilla's. Errors say why it did not open: no such
+    /// screen, no such theme, or another screen is up (or no window, or the title screen).
+    pub(in crate::game) fn open_declared_screen(
+        &mut self,
+        id: &str,
+        theme: Option<&str>,
+    ) -> Result<(), String> {
+        let screen = declared_screen::registered_screen(id)
+            .ok_or_else(|| format!("no screen {id}"))?;
+        let theme_id = theme.or(screen.theme.as_deref()).unwrap_or(DEFAULT_THEME);
+        let theme = declared_screen::resolve_theme(theme_id)?;
         if !self.mod_screen_open(DECLARED_SCREEN_OWNER) {
-            return false;
+            return Err("another screen is open, or the world is not showing".to_owned());
         }
-        self.declared_screen = Some(screen);
-        true
+        self.declared_screen = Some(DeclaredOpen { screen, theme });
+        Ok(())
     }
 
     /// The declared screen being shown, when `Screen::Mod` is open for one.
-    fn open_declared(&self) -> Option<&'static horizon_mod_package::content::Screen> {
-        self.declared_screen
-            .filter(|_| self.screen == Screen::Mod && self.mod_screen() == Some(DECLARED_SCREEN_OWNER))
+    fn open_declared(&self) -> Option<&DeclaredOpen> {
+        self.declared_screen.as_ref().filter(|_| {
+            self.screen == Screen::Mod && self.mod_screen() == Some(DECLARED_SCREEN_OWNER)
+        })
     }
 
     /// Whether a declared screen is the open one (the click and draw arms ask).
@@ -41,24 +58,23 @@ impl Game<'_> {
 
     /// Lays the screen out in the batch's area and draws it.
     pub(in crate::game) fn draw_declared_screen(&self, batch: &mut HudBatch) {
-        let Some(screen) = self.open_declared() else {
+        let Some(open) = self.open_declared() else {
             return;
         };
         let m = Measure(&self.gui.atlas.font);
         let translate = |key: &str| horizon_client::lang::get(key);
         // Bindings arrive with the bindings card: until then no value is known.
         let values = |_: &str| None;
-        let theme = Theme::vanilla();
         let area = (batch.width as i32, batch.height as i32);
-        let laid = declared_screen::layout(screen, &m, &translate, &theme, area);
+        let laid = declared_screen::layout(open.screen, &m, &translate, &open.theme, area);
         let [mx, my] = self.cursor();
         let draws = declared_screen::draw(
-            screen,
+            open.screen,
             &laid,
             &m,
             &translate,
             &values,
-            &theme,
+            &open.theme,
             (mx as i32, my as i32),
             0,
         );
@@ -68,16 +84,15 @@ impl Game<'_> {
     /// A left click on the open declared screen: the id of the button under the mouse, if any.
     /// Nothing answers it yet (a Lua event is the buttons card): it is logged.
     pub(in crate::game) fn declared_screen_click(&mut self) -> Option<String> {
-        let screen = self.open_declared()?;
+        let open = self.open_declared()?;
         let (w, h) = self.gui_size();
         let area = (w as i32, h as i32);
         let m = Measure(&self.gui.atlas.font);
         let translate = |key: &str| horizon_client::lang::get(key);
-        let theme = Theme::vanilla();
-        let laid = declared_screen::layout(screen, &m, &translate, &theme, area);
+        let laid = declared_screen::layout(open.screen, &m, &translate, &open.theme, area);
         let [mx, my] = self.cursor();
-        let id = declared_screen::click(screen, &laid, (mx as i32, my as i32))?;
-        log::info!("Horizon: screen {} button {id} pressed", screen.id);
+        let id = declared_screen::click(open.screen, &laid, (mx as i32, my as i32))?;
+        log::info!("Horizon: screen {} button {id} pressed", open.screen.id);
         Some(id)
     }
 }
