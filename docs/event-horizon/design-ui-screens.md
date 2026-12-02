@@ -276,8 +276,17 @@ for one id are refused). It sets properties per element, and may build on a `par
   a theme or the node's `style` sets `width` and `height`. A `player_inventory` node marks where the 3x9 inventory and
   the hotbar sit (`{"type": "player_inventory"}`); it takes an optional `id` and `style` only. Both need the screen's
   `menu`, a screen has at most one `player_inventory`, and no two item slots share an index. When the menu type is
-  declared in the same package, a slot at or past its `slots` is refused. The client does not draw either node yet
-  (card #100).
+  declared in the same package, a slot at or past its `slots` is refused.
+
+## Item slots drawn (built, #100)
+
+- The client draws an `item_slot` as one frame from the theme's `item_slot` look (`fill`, `border`, `sprite`, `width`,
+  `height`; vanilla's 18x18 grey frame, Horizon's lavender one), and a `player_inventory` as 27 frames plus the 9 hotbar
+  frames 58 px below the first row, 162x76 in all. `menu_layout` turns a laid-out screen into the engine's menu
+  layout: each item's position relative to the root (its frame plus 1 px), the root's size, and the inventory's
+  position (vanilla's 8, 84 without a `player_inventory`). A container slot no `item_slot` names is hidden. The
+  menu sets `own_background` and not `own_labels`: the screen draws its own background (the frames above), and the
+  engine draws the items and leaves out the plain panel and the slot frames.
 
 ## Split into cards (all in the Backlog)
 

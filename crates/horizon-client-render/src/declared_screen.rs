@@ -21,6 +21,16 @@ const MAX_THEME_DEPTH: usize = 8;
 const BUILTIN_VANILLA: &str = "minecraft:vanilla";
 const BUILTIN_HORIZON: &str = "horizon:default";
 const WHITE: i32 = 0xFFFF_FFFFu32 as i32;
+/// The pitch of a slot frame in a player inventory: 18 px, the frame plus the gap.
+const SLOT_PITCH: i32 = 18;
+/// A player inventory is vanilla's block: 9 columns of 3 rows, then the hotbar row 4 px below.
+const INVENTORY_COLS: i32 = 9;
+const INVENTORY_ROWS: i32 = 3;
+const HOTBAR_OFFSET: i32 = INVENTORY_ROWS * SLOT_PITCH + 4;
+const PLAYER_INVENTORY_SIZE: (i32, i32) = (INVENTORY_COLS * SLOT_PITCH, HOTBAR_OFFSET + SLOT_PITCH);
+/// Vanilla's player inventory: its first row's position on a container screen.
+const VANILLA_INVENTORY_X: f32 = 8.0;
+const VANILLA_INVENTORY_Y: f32 = 84.0;
 
 /// The look of a panel.
 #[derive(Clone, Debug, PartialEq)]
@@ -74,6 +84,16 @@ pub struct TextFieldStyle {
     pub height: i32,
 }
 
+/// The look of an item slot's frame. The game draws the item over it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SlotStyle {
+    pub fill: i32,
+    pub border: i32,
+    pub sprite: Option<String>,
+    pub width: i32,
+    pub height: i32,
+}
+
 /// The look of a screen: each element's style, and the gap between the children of a row and of
 /// a column (a panel's gap is in its panel style).
 #[derive(Clone, Debug, PartialEq)]
@@ -85,6 +105,7 @@ pub struct Theme {
     pub button: ButtonStyle,
     pub bar: BarStyle,
     pub text_field: TextFieldStyle,
+    pub item_slot: SlotStyle,
 }
 
 impl Theme {
@@ -128,6 +149,13 @@ impl Theme {
                 color: 0xFFE0_E0E0u32 as i32,
                 width: 120,
                 height: 20,
+            },
+            item_slot: SlotStyle {
+                fill: 0xFF8B_8B8Bu32 as i32,
+                border: 0xFF37_3737u32 as i32,
+                sprite: None,
+                width: 18,
+                height: 18,
             },
         }
     }
@@ -173,6 +201,13 @@ impl Theme {
                 width: 140,
                 height: 20,
             },
+            item_slot: SlotStyle {
+                fill: 0xFFE4_DDF4u32 as i32,
+                border: 0xFF2B_2244u32 as i32,
+                sprite: None,
+                width: 18,
+                height: 18,
+            },
         }
     }
 
@@ -211,6 +246,13 @@ impl Theme {
             ("text_field", "color", StyleValue::Color(c)) => self.text_field.color = *c as i32,
             ("text_field", "width", StyleValue::Int(v)) => self.text_field.width = *v,
             ("text_field", "height", StyleValue::Int(v)) => self.text_field.height = *v,
+            ("item_slot", "fill", StyleValue::Color(c)) => self.item_slot.fill = *c as i32,
+            ("item_slot", "border", StyleValue::Color(c)) => self.item_slot.border = *c as i32,
+            ("item_slot", "sprite", StyleValue::Sprite(s)) => {
+                self.item_slot.sprite = Some(s.clone());
+            }
+            ("item_slot", "width", StyleValue::Int(v)) => self.item_slot.width = *v,
+            ("item_slot", "height", StyleValue::Int(v)) => self.item_slot.height = *v,
             _ => {}
         }
     }
@@ -292,7 +334,8 @@ fn size(node: &Node, m: &Measure, translate: &dyn Fn(&str) -> String, theme: &Th
         NodeKind::Button => (button_width(node, &t.button, m, translate), t.button.height),
         NodeKind::Bar => (t.bar.width, t.bar.height),
         NodeKind::TextField => (t.text_field.width, t.text_field.height),
-        NodeKind::ItemSlot | NodeKind::PlayerInventory => (0, 0), // drawn by #100
+        NodeKind::ItemSlot => (t.item_slot.width, t.item_slot.height),
+        NodeKind::PlayerInventory => PLAYER_INVENTORY_SIZE,
     };
     Sized { w, h, children }
 }
@@ -537,6 +580,50 @@ fn draw_text_field(out: &mut Vec<Draw>, f: &TextFieldStyle, r: &Rect, focused: b
     );
 }
 
+/// One item slot's frame at `(x, y)`: its border, its fill inside the border, then its sprite.
+fn draw_slot(out: &mut Vec<Draw>, s: &SlotStyle, x: i32, y: i32) {
+    let r = Rect {
+        x,
+        y,
+        w: s.width,
+        h: s.height,
+    };
+    d::fill(out, r.x, r.y, right(&r), bottom(&r), s.border);
+    d::fill(
+        out,
+        r.x.saturating_add(1),
+        r.y.saturating_add(1),
+        right(&r).saturating_sub(1),
+        bottom(&r).saturating_sub(1),
+        s.fill,
+    );
+    if let Some(sprite) = &s.sprite {
+        out.push(Draw::Sprite {
+            sprite: sprite.clone(),
+            x: r.x,
+            y: r.y,
+            w: r.w,
+            h: r.h,
+            color: -1,
+        });
+    }
+}
+
+/// A player inventory's 27 frames (3 rows of 9), then its 9 hotbar frames 58 px below the first row.
+fn draw_player_inventory(out: &mut Vec<Draw>, s: &SlotStyle, r: &Rect) {
+    for row in 0..INVENTORY_ROWS {
+        for col in 0..INVENTORY_COLS {
+            let x = r.x.saturating_add(col * SLOT_PITCH);
+            let y = r.y.saturating_add(row * SLOT_PITCH);
+            draw_slot(out, s, x, y);
+        }
+    }
+    for col in 0..INVENTORY_COLS {
+        let x = r.x.saturating_add(col * SLOT_PITCH);
+        draw_slot(out, s, x, r.y.saturating_add(HOTBAR_OFFSET));
+    }
+}
+
 /// The GUI calls that paint `screen` at `laid`. A button is highlighted when the mouse is over
 /// it; a bar shows its bound value as a fraction from 0 to 1 (an unknown value is empty).
 #[allow(clippy::too_many_arguments)]
@@ -586,7 +673,8 @@ pub fn draw(
                 draw_text_field(&mut out, &t.text_field, r, is_focused);
             }
             NodeKind::Row | NodeKind::Column => {}
-            NodeKind::ItemSlot | NodeKind::PlayerInventory => {} // drawn by #100
+            NodeKind::ItemSlot => draw_slot(&mut out, &t.item_slot, r.x, r.y),
+            NodeKind::PlayerInventory => draw_player_inventory(&mut out, &t.item_slot, r),
         }
     }
     out
@@ -622,6 +710,52 @@ pub fn field_at(screen: &Screen, laid: &Laid, mouse: (i32, i32)) -> Option<Strin
         .rev()
         .find(|(node, r)| node.kind == NodeKind::TextField && contains(r, mouse))
         .and_then(|(node, _)| node.id.clone())
+}
+
+/// The engine's menu layout for a laid-out screen: the root's size, each `item_slot`'s item position
+/// (its frame's top left plus 1, relative to the root) at its `slot` index, and the player inventory's
+/// first row. A container slot no `item_slot` names is hidden. Vanilla's inventory position is used
+/// when the screen has no `player_inventory`.
+pub fn menu_layout(screen: &Screen, laid: &Laid, slot_count: usize) -> mod_api::Screen {
+    let root = laid.rects().first().copied().unwrap_or(Rect {
+        x: 0,
+        y: 0,
+        w: 0,
+        h: 0,
+    });
+    let mut slots = vec![None; slot_count];
+    let mut inventory = None;
+    for (node, r) in preorder(&screen.root).into_iter().zip(laid.rects()) {
+        // The item sits 1 px inside its 18x18 frame, as vanilla's slot position is the item's.
+        let at = [
+            (r.x.saturating_sub(root.x).saturating_add(1)) as f32,
+            (r.y.saturating_sub(root.y).saturating_add(1)) as f32,
+        ];
+        match node.kind {
+            NodeKind::ItemSlot => {
+                if let Some(i) = node.slot.map(usize::from).filter(|&i| i < slot_count) {
+                    slots[i] = Some(at);
+                }
+            }
+            NodeKind::PlayerInventory => {
+                inventory.get_or_insert(at);
+            }
+            _ => {}
+        }
+    }
+    let [inventory_x, inventory_y] =
+        inventory.unwrap_or([VANILLA_INVENTORY_X, VANILLA_INVENTORY_Y]);
+    mod_api::Screen {
+        width: root.w as f32,
+        height: root.h as f32,
+        slots,
+        inventory_x,
+        inventory_y,
+        own_background: true,
+        own_labels: false,
+        recipe_book: None,
+        recipe_book_toggle: None,
+    }
 }
 
 /// The mod screens and themes of the loaded mods. A dev reload replaces either list as a whole.
@@ -1565,5 +1699,144 @@ mod tests {
         assert_eq!(field_at(&s, &laid, centre(a)), Some("a".to_owned()));
         assert_eq!(field_at(&s, &laid, centre(b)), Some("b".to_owned()));
         assert_eq!(field_at(&s, &laid, (-1, -1)), None);
+    }
+
+    fn item_slot(slot: u16) -> Node {
+        let mut n = node(NodeKind::ItemSlot, None, None, None, Vec::new());
+        n.slot = Some(slot);
+        n
+    }
+
+    #[test]
+    fn declared_screen_menu_layout_places_slots_and_inventory_relative_to_the_root() {
+        let atlas = atlas();
+        let m = Measure(&atlas.font);
+        // Vanilla's panel: padding 6, gap 4. The row is 18 + 4 + 18 = 40 wide, so it is centred in the
+        // panel's inner 162 px: 6 + (162 - 40) / 2 = 67. Slot 1 is first in the row, slot 0 second.
+        // The inventory is 162 x 76, so it starts at the panel's padding: (6, 6 + 18 + 4).
+        let s = screen(node(
+            NodeKind::Panel,
+            None,
+            None,
+            None,
+            vec![
+                node(
+                    NodeKind::Row,
+                    None,
+                    None,
+                    None,
+                    vec![item_slot(1), item_slot(0)],
+                ),
+                node(NodeKind::PlayerInventory, None, None, None, Vec::new()),
+            ],
+        ));
+        let laid = layout(&s, &m, &key_text, &Theme::vanilla(), (400, 300));
+        let menu = menu_layout(&s, &laid, 3);
+        // The panel is 162 + 12 = 174 wide and 18 + 4 + 76 + 12 = 110 tall.
+        assert_eq!((menu.width, menu.height), (174.0, 110.0));
+        assert_eq!(menu.slots[1], Some([68.0, 7.0]));
+        assert_eq!(menu.slots[0], Some([90.0, 7.0]));
+        assert_eq!(menu.slots[2], None);
+        assert_eq!((menu.inventory_x, menu.inventory_y), (7.0, 29.0));
+        assert!(menu.own_background);
+        assert!(!menu.own_labels);
+    }
+
+    #[test]
+    fn declared_screen_menu_layout_uses_vanilla_inventory_without_one() {
+        let atlas = atlas();
+        let m = Measure(&atlas.font);
+        let s = screen(item_slot(0));
+        let laid = layout(&s, &m, &key_text, &Theme::vanilla(), (320, 240));
+        let menu = menu_layout(&s, &laid, 1);
+        assert_eq!(menu.slots, vec![Some([1.0, 1.0])]);
+        assert_eq!((menu.inventory_x, menu.inventory_y), (8.0, 84.0));
+    }
+
+    #[test]
+    fn declared_screen_item_slot_draws_its_frame_in_the_theme_colour() {
+        let atlas = atlas();
+        let m = Measure(&atlas.font);
+        let s = screen(with_style(
+            item_slot(0),
+            vec![("fill", StyleValue::Color(0xFFFF_0000))],
+        ));
+        let laid = layout(&s, &m, &key_text, &Theme::vanilla(), (320, 240));
+        let r = laid.rects()[0];
+        let out = draw(
+            &s,
+            &laid,
+            &m,
+            &key_text,
+            &no_values,
+            &Theme::vanilla(),
+            (-1, -1),
+            0,
+            None,
+        );
+        // Vanilla's border 0xFF373737, then the node's own fill 0xFFFF0000 inset 1 px.
+        assert_eq!(
+            out,
+            vec![
+                Draw::Fill {
+                    x0: r.x,
+                    y0: r.y,
+                    x1: r.x + 18,
+                    y1: r.y + 18,
+                    color: 0xFF37_3737u32 as i32,
+                },
+                Draw::Fill {
+                    x0: r.x + 1,
+                    y0: r.y + 1,
+                    x1: r.x + 17,
+                    y1: r.y + 17,
+                    color: 0xFFFF_0000u32 as i32,
+                },
+            ]
+        );
+    }
+
+    #[test]
+    fn declared_screen_player_inventory_draws_36_frames_with_the_hotbar_58_px_down() {
+        let atlas = atlas();
+        let m = Measure(&atlas.font);
+        let s = screen(node(
+            NodeKind::PlayerInventory,
+            None,
+            None,
+            None,
+            Vec::new(),
+        ));
+        let laid = layout(&s, &m, &key_text, &Theme::vanilla(), (320, 240));
+        let r = laid.rects()[0];
+        assert_eq!((r.w, r.h), (162, 76));
+        let out = draw(
+            &s,
+            &laid,
+            &m,
+            &key_text,
+            &no_values,
+            &Theme::vanilla(),
+            (-1, -1),
+            0,
+            None,
+        );
+        let border = 0xFF37_3737u32 as i32;
+        let frames: Vec<&Draw> = out
+            .iter()
+            .filter(|d| matches!(d, Draw::Fill { color, .. } if *color == border))
+            .collect();
+        assert_eq!(frames.len(), 36);
+        // The first hotbar frame is the 28th: 3 rows of 18 px plus the 4 px gap = 58 px below the first row.
+        assert_eq!(
+            frames[27],
+            &Draw::Fill {
+                x0: r.x,
+                y0: r.y + 58,
+                x1: r.x + 18,
+                y1: r.y + 76,
+                color: border,
+            }
+        );
     }
 }

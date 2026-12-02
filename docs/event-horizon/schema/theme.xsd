@@ -77,6 +77,15 @@
       <xs:attribute name="height" type="int"/>
     </xs:complexType>
   </xs:element>
+  <xs:element name="item_slot">
+    <xs:complexType>
+      <xs:attribute name="fill" type="color"/>
+      <xs:attribute name="border" type="color"/>
+      <xs:attribute name="sprite" type="sprite"/>
+      <xs:attribute name="width" type="int"/>
+      <xs:attribute name="height" type="int"/>
+    </xs:complexType>
+  </xs:element>
 
   <xs:element name="theme">
     <xs:complexType>
@@ -88,6 +97,7 @@
         <xs:element ref="button" minOccurs="0"/>
         <xs:element ref="bar" minOccurs="0"/>
         <xs:element ref="text_field" minOccurs="0"/>
+        <xs:element ref="item_slot" minOccurs="0"/>
       </xs:all>
       <xs:attribute name="parent" type="ref"/>
     </xs:complexType>

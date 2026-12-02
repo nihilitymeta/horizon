@@ -55,6 +55,8 @@ fn kind_of(element: &str, prop: &str) -> Option<Kind> {
         ("bar", "width" | "height" | "max") => Int,
         ("text_field", "fill" | "border" | "color") => Color,
         ("text_field", "width" | "height") => Int,
+        ("item_slot", "fill" | "border") => Color,
+        ("item_slot", "sprite") => Sprite,
         ("item_slot", "width" | "height") => Int,
         _ => return None,
     })
