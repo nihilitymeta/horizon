@@ -1,0 +1,43 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Event Horizon screen (data/<namespace>/horizon/screen/<name>.json)",
+  "description": "See docs/event-horizon/design-ui-screens.md. The namespace of a bind must be one the mod owns; that is checked when the package loads, not here.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["root"],
+  "properties": {
+    "theme": { "$ref": "#/definitions/ref" },
+    "menu": { "$ref": "#/definitions/ref" },
+    "root": { "$ref": "#/definitions/node" }
+  },
+  "definitions": {
+    "ref": {
+      "type": "string",
+      "pattern": "^[a-z0-9_.-]+:[a-z0-9_./-]+$"
+    },
+    "node": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["type"],
+      "properties": {
+        "type": { "enum": ["panel", "row", "column", "label", "button", "bar"] },
+        "id": { "type": "string", "pattern": "^[a-z0-9_]{1,32}$" },
+        "text": {
+          "description": "A translation key, never a sentence. Only a label or button has text.",
+          "type": "string",
+          "pattern": "^[a-z0-9_.-]{1,128}$"
+        },
+        "bind": {
+          "description": "<namespace>:<name>.<field>: a synced attachment field, read only. Only a label or bar has bind.",
+          "type": "string",
+          "pattern": "^[a-z0-9_.-]+:[a-z0-9_./-]{1,64}\\.[a-z0-9_]{1,32}$"
+        },
+        "children": {
+          "description": "Only a panel, row or column has children. At most 256 nodes in all, 16 deep.",
+          "type": "array",
+          "items": { "$ref": "#/definitions/node" }
+        }
+      }
+    }
+  }
+}
