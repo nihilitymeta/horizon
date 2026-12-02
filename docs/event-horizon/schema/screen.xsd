@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Event Horizon screen (data/<namespace>/horizon/screen/<name>.xml): see docs/event-horizon/design-ui-screens.md.
+     The namespace of a bind must be one the mod owns; that is checked when the package loads, not here.
+     At most 256 nodes in all, 16 deep. -->
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema" elementFormDefault="qualified">
+  <xs:simpleType name="ref">
+    <xs:restriction base="xs:string"><xs:pattern value="[a-z0-9_.\-]+:[a-z0-9_./\-]+"/></xs:restriction>
+  </xs:simpleType>
+  <xs:simpleType name="id">
+    <xs:restriction base="xs:string"><xs:pattern value="[a-z0-9_]{1,32}"/></xs:restriction>
+  </xs:simpleType>
+  <xs:simpleType name="key">
+    <xs:annotation><xs:documentation>A translation key, never a sentence.</xs:documentation></xs:annotation>
+    <xs:restriction base="xs:string"><xs:pattern value="[a-z0-9_.\-]{1,128}"/></xs:restriction>
+  </xs:simpleType>
+  <xs:simpleType name="bind">
+    <xs:annotation><xs:documentation>namespace:name.field, a synced attachment field, read only.</xs:documentation></xs:annotation>
+    <xs:restriction base="xs:string"><xs:pattern value="[a-z0-9_.\-]+:[a-z0-9_./\-]{1,64}\.[a-z0-9_]{1,32}"/></xs:restriction>
+  </xs:simpleType>
+
+  <xs:group name="node">
+    <xs:choice>
+      <xs:element ref="panel"/><xs:element ref="row"/><xs:element ref="column"/>
+      <xs:element ref="label"/><xs:element ref="button"/><xs:element ref="bar"/>
+    </xs:choice>
+  </xs:group>
+  <xs:complexType name="container">
+    <xs:sequence><xs:group ref="node" minOccurs="0" maxOccurs="unbounded"/></xs:sequence>
+    <xs:attribute name="id" type="id"/>
+  </xs:complexType>
+
+  <xs:element name="panel" type="container"/>
+  <xs:element name="row" type="container"/>
+  <xs:element name="column" type="container"/>
+  <xs:element name="label">
+    <xs:complexType>
+      <xs:attribute name="id" type="id"/>
+      <xs:attribute name="text" type="key"/>
+      <xs:attribute name="bind" type="bind"/>
+    </xs:complexType>
+  </xs:element>
+  <xs:element name="button">
+    <xs:complexType>
+      <xs:attribute name="id" type="id" use="required"/>
+      <xs:attribute name="text" type="key" use="required"/>
+    </xs:complexType>
+  </xs:element>
+  <xs:element name="bar">
+    <xs:complexType>
+      <xs:attribute name="id" type="id"/>
+      <xs:attribute name="bind" type="bind" use="required"/>
+    </xs:complexType>
+  </xs:element>
+
+  <xs:element name="screen">
+    <xs:complexType>
+      <xs:sequence><xs:group ref="node"/></xs:sequence>
+      <xs:attribute name="theme" type="ref"/>
+      <xs:attribute name="menu" type="ref"/>
+    </xs:complexType>
+  </xs:element>
+</xs:schema>

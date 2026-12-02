@@ -983,6 +983,8 @@ pub const LIVING_TEMPLATES: [&str; 6] = [
 pub mod entity_sounds;
 mod entity_type;
 pub use entity_type::{EntityType, PartScale};
+mod screen;
+pub use screen::{Node, NodeKind, Screen};
 
 /// A block entity type declared in code, with the blocks it supports.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -1093,6 +1095,8 @@ pub struct Content {
     /// Block entity types declared by native code, not content files.
     pub block_entity_types: Vec<BlockEntityType>,
     pub menu_types: Vec<MenuType>,
+    /// UI screens the mod declares (`data/<ns>/horizon/screen/<name>.json` or `.xml`).
+    pub screens: Vec<Screen>,
     /// Entity-context shapes it gives vanilla blocks, from its files and its code.
     pub vanilla_shapes: Vec<VanillaBlockShapes>,
     /// The namespaces it owns: the mod id, then the manifest's `namespaces`.
@@ -1225,6 +1229,7 @@ impl Content {
             entity_types: Vec::new(),
             block_entity_types: Vec::new(),
             menu_types: Vec::new(),
+            screens: Vec::new(),
             vanilla_shapes: Vec::new(),
             namespaces: manifest.owned_namespaces().map(str::to_owned).collect(),
         };
@@ -1246,6 +1251,7 @@ impl Content {
             entity_types: Vec::new(),
             block_entity_types: Vec::new(),
             menu_types: Vec::new(),
+            screens: Vec::new(),
             vanilla_shapes: Vec::new(),
             namespaces: vec![namespace.to_owned()],
         }
@@ -1397,6 +1403,8 @@ impl Content {
         let mut fluids = Vec::new();
         let mut types = Vec::new();
         let mut menus = Vec::new();
+        let mut screens = Vec::new();
+        let mut screen_files: BTreeMap<String, String> = BTreeMap::new();
         let mut vanilla_shapes = Vec::new();
         for name in &self.files {
             let mut parts = name.splitn(3, '/');
@@ -1440,11 +1448,20 @@ impl Content {
                 types.push((kind, name.clone()));
             } else if let Some(menu) = parse("menu") {
                 menus.push((menu, name.clone()));
+            } else if let Some(screen_path) = decl
+                .strip_prefix("screen/")
+                .and_then(|p| p.strip_suffix(".json").or_else(|| p.strip_suffix(".xml")))
+            {
+                let id = format!("{namespace}:{screen_path}");
+                if let Some(other) = screen_files.insert(id.clone(), name.clone()) {
+                    return Err(format!("{name} and {other} both declare screen {id}"));
+                }
+                screens.push((id, name.clone()));
             } else if parse("vanilla_block_shapes").is_some() {
                 vanilla_shapes.push(name.clone());
             } else {
                 return Err(format!(
-                    "{name}: data/{id}/horizon/ holds block/, item/, mob_effect/, creative_tab/, fluid/, entity_type/, menu/ and vanilla_block_shapes/*.json only"
+                    "{name}: data/{id}/horizon/ holds block/, item/, mob_effect/, creative_tab/, fluid/, entity_type/, menu/, screen/ and vanilla_block_shapes/*.json only"
                 ));
             }
         }
@@ -1758,6 +1775,10 @@ impl Content {
                 }
             }
             self.menu_types.push(MenuType { id: menu, ..file });
+        }
+        for (id, name) in screens {
+            let file = screen::parse_screen(&name, &reader.read(&name)?, &self.namespaces)?;
+            self.screens.push(Screen { id, ..file });
         }
         Ok(())
     }
@@ -3138,6 +3159,191 @@ capabilities = ["registries"]
             let e = hmod(case, MANIFEST_TEXT, files).unwrap_err();
             assert!(e.contains(why), "{case}: {e}");
         }
+    }
+
+    fn screen_json(theme: &str) -> String {
+        format!(
+            r#"{{"theme": "{theme}", "menu": "ruby:press", "root": {{"type": "panel", "id": "x", "children": [{{"type": "label", "text": "ruby.ui.title"}}, {{"type": "button", "id": "go", "text": "ruby.ui.go"}}, {{"type": "bar", "bind": "ruby:attachment.field"}}]}}}}"#
+        )
+    }
+
+    fn nested_panels(levels: usize) -> String {
+        let mut node = r#"{"type": "label", "text": "ruby.ui.title"}"#.to_owned();
+        for _ in 1..levels {
+            node = format!(r#"{{"type": "panel", "children": [{node}]}}"#);
+        }
+        format!(r#"{{"root": {node}}}"#)
+    }
+
+    fn screen_refusal(file: &str, text: &str) -> String {
+        hmod("screen_refusal", MANIFEST_TEXT, &[(file, text.as_bytes())]).unwrap_err()
+    }
+
+    #[test]
+    fn screen_loads_from_json_with_its_tree() {
+        let text = screen_json("ruby:dark");
+        let files: &[(&str, &[u8])] = &[("data/ruby/horizon/screen/card.json", text.as_bytes())];
+        let content = hmod("screen_json", MANIFEST_TEXT, files).unwrap();
+        let screen = &content.screens[0];
+        assert_eq!(screen.id, "ruby:card");
+        assert_eq!(screen.theme.as_deref(), Some("ruby:dark"));
+        assert_eq!(screen.menu.as_deref(), Some("ruby:press"));
+        assert_eq!(screen.root.kind, super::NodeKind::Panel);
+        assert_eq!(screen.root.id.as_deref(), Some("x"));
+        let kinds: Vec<_> = screen.root.children.iter().map(|n| n.kind).collect();
+        assert_eq!(
+            kinds,
+            [
+                super::NodeKind::Label,
+                super::NodeKind::Button,
+                super::NodeKind::Bar
+            ]
+        );
+        assert_eq!(
+            screen.root.children[2].bind.as_deref(),
+            Some("ruby:attachment.field")
+        );
+    }
+
+    #[test]
+    fn screen_json_and_xml_parse_to_the_same_tree() {
+        let xml = r#"<screen theme="ruby:dark" menu="ruby:press"><panel id="x"><label text="ruby.ui.title"/><button id="go" text="ruby.ui.go"/><bar bind="ruby:attachment.field"/></panel></screen>"#;
+        let text = screen_json("ruby:dark");
+        let json = hmod(
+            "screen_same_json",
+            MANIFEST_TEXT,
+            &[("data/ruby/horizon/screen/card.json", text.as_bytes())],
+        )
+        .unwrap();
+        let from_xml = hmod(
+            "screen_same_xml",
+            MANIFEST_TEXT,
+            &[("data/ruby/horizon/screen/card.xml", xml.as_bytes())],
+        )
+        .unwrap();
+        assert_eq!(json.screens, from_xml.screens);
+        assert_eq!(from_xml.screens[0].id, "ruby:card");
+    }
+
+    #[test]
+    fn screen_refuses_bad_json_trees() {
+        let cases: [(&str, String, &str); 10] = [
+            (
+                "unknown node type",
+                r#"{"root": {"type": "gadget"}}"#.to_owned(),
+                "unknown node type",
+            ),
+            (
+                "unknown field",
+                r#"{"root": {"type": "panel", "colour": "red"}}"#.to_owned(),
+                "unknown field",
+            ),
+            (
+                "button without id",
+                r#"{"root": {"type": "button", "text": "ruby.ui.go"}}"#.to_owned(),
+                "a button needs an id and text",
+            ),
+            (
+                "duplicate id",
+                r#"{"root": {"type": "panel", "children": [{"type": "label", "id": "x", "text": "ruby.a"}, {"type": "label", "id": "x", "text": "ruby.b"}]}}"#.to_owned(),
+                "used twice",
+            ),
+            (
+                "bind outside the mod's namespaces",
+                r#"{"root": {"type": "bar", "bind": "kaisyn:tank.fill"}}"#.to_owned(),
+                "does not own",
+            ),
+            (
+                "literal sentence as text",
+                r#"{"root": {"type": "label", "text": "Press the button"}}"#.to_owned(),
+                "translation key",
+            ),
+            (
+                "depth over the limit",
+                nested_panels(super::screen::MAX_SCREEN_DEPTH + 1),
+                "nest at most 16 deep",
+            ),
+            (
+                "more nodes than the limit",
+                format!(
+                    r#"{{"root": {{"type": "panel", "children": [{}]}}}}"#,
+                    vec![r#"{"type": "label", "text": "ruby.ui.title"}"#; 256].join(",")
+                ),
+                "at most 256 nodes",
+            ),
+            (
+                "theme without a namespace",
+                r#"{"theme": "dark", "root": {"type": "panel"}}"#.to_owned(),
+                "theme",
+            ),
+            (
+                "bar without bind",
+                r#"{"root": {"type": "bar"}}"#.to_owned(),
+                "a bar needs bind",
+            ),
+        ];
+        for (case, text, why) in cases {
+            let e = screen_refusal("data/ruby/horizon/screen/bad.json", &text);
+            assert!(e.contains(why), "{case}: {e}");
+            assert!(e.contains("bad.json"), "{case}: {e}");
+        }
+    }
+
+    #[test]
+    fn screen_refuses_bad_xml() {
+        let cases: [(&str, &str, &str); 6] = [
+            (
+                "DOCTYPE",
+                "<!DOCTYPE screen><screen><panel/></screen>",
+                "DOCTYPE is not allowed",
+            ),
+            (
+                "text content",
+                "<screen>hello<panel/></screen>",
+                "text content is not allowed",
+            ),
+            (
+                "unknown attribute",
+                r#"<screen><panel colour="red"/></screen>"#,
+                "has no attribute",
+            ),
+            (
+                "processing instruction",
+                r#"<?xml-stylesheet href="x"?><screen><panel/></screen>"#,
+                "processing instructions are not allowed",
+            ),
+            (
+                "CDATA",
+                "<screen><label text=\"ruby.ui.title\"><![CDATA[x]]></label></screen>",
+                "CDATA is not allowed",
+            ),
+            (
+                "unknown node type",
+                "<screen><gadget/></screen>",
+                "unknown node type",
+            ),
+        ];
+        for (case, text, why) in cases {
+            let e = screen_refusal("data/ruby/horizon/screen/bad.xml", text);
+            assert!(e.contains(why), "{case}: {e}");
+            assert!(e.contains("bad.xml"), "{case}: {e}");
+        }
+    }
+
+    #[test]
+    fn screen_refuses_a_json_and_an_xml_with_one_id() {
+        let files: &[(&str, &[u8])] = &[
+            (
+                "data/ruby/horizon/screen/a.json",
+                br#"{"root": {"type": "panel"}}"#,
+            ),
+            (
+                "data/ruby/horizon/screen/a.xml",
+                b"<screen><panel/></screen>",
+            ),
+        ];
+        let e = hmod("screen_pair", MANIFEST_TEXT, files).unwrap_err();
+        assert!(e.contains("both declare screen ruby:a"), "{e}");
     }
 
     #[test]

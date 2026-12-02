@@ -2910,6 +2910,7 @@ dependencies = [
  "minisign-verify",
  "os_pipe",
  "png",
+ "quick-xml",
  "rustix 1.1.6",
  "semver",
  "serde",

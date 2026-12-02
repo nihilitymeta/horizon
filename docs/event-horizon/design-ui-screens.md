@@ -7,10 +7,13 @@ nothing in it is built yet.
 
 ## What exists today (checked in the code, 2026-12-01)
 
-- `horizon.menu_part(menu_type, handlers)` binds one handler to Lua: `menu_still_valid`. The other three
-  (`menu_screen`, `menu_slot_rules`, `menu_transfer`) are listed but not bound
-  (`crates/event-horizon-lua/src/generated/menu_parts.rs`). A part attaches to an existing menu type; Lua
-  cannot declare a menu type.
+- A mod package already declares menu *types* as data: `data/<ns>/horizon/menu/<name>.json` gives a slot count,
+  data slots, take-only result slots, and optionally a crafting grid or linked slots
+  (`MenuType`, `crates/horizon-mod-package/src/content.rs`). What it does not give is a layout: the slots are
+  placed by a native mod's `menu_screen` hook.
+- `horizon.menu_part(menu_type, handlers)` attaches Lua to a menu type. One handler is bound to Lua:
+  `menu_still_valid`. The other three (`menu_screen`, `menu_slot_rules`, `menu_transfer`) are listed but not
+  bound (`crates/event-horizon-lua/src/generated/menu_parts.rs`).
 - `menu_screen` (the hook that would lay a content menu out) answers a `Screen`
   (`crates/horizon-mod-vocab/src/client/types.rs`): a size, one position per container slot, where the player
   inventory sits, and flags for drawing its own title and background. It is a slot layout, not a widget tree,
@@ -62,10 +65,43 @@ Lua is throttled per turn, so a widget tree built from Lua every frame is the wr
 4. **Labels and bars read synced attachments** (`bind: "<namespace>:<name>.<field>"`, read-only,
    server-to-client), the way `part_scales` already does. This is the cheap, multiplayer-correct first
    version of data binding.
-5. **Slots and menus come later.** A screen with item slots is a server-backed menu (a content menu, the
-   `menu_screen` side); that is the biggest piece and depends on the unbound menu hooks, so it is its own
-   card after the rest works.
+5. **Slots and menus come later, and the layout is the missing half.** A screen file can name a declared menu
+   type (`menu: "<ns>:<name>"`) and place its slots with `item_slot` elements (slot index, position), which is
+   exactly what `menu_screen` answers for native mods today. The menu type itself already exists as data, so
+   this reuses it: the screen file supplies the layout, the server stays authoritative as vanilla's menus are.
+   It is still its own card, after the rest works.
 6. **No UI library to depend on.** It is part of the engine, like the Lua host.
+
+## File format (built in the package, 2026-12-01)
+
+`data/<namespace>/horizon/screen/<name>.json` or `<name>.xml`; the id is `<namespace>:<name>`. Two files for
+one id (`a.json` and `a.xml`) are refused. Both give one `Screen` (`crates/horizon-mod-package/src/content/screen.rs`).
+
+```json
+{"theme": "ruby:dark", "menu": "ruby:press",
+ "root": {"type": "panel", "id": "x", "children": [
+   {"type": "label", "text": "ruby.ui.title"},
+   {"type": "button", "id": "go", "text": "ruby.ui.go"},
+   {"type": "bar", "bind": "ruby:seat.level"}]}}
+```
+
+```xml
+<screen theme="ruby:dark" menu="ruby:press">
+  <panel id="x">
+    <label text="ruby.ui.title"/>
+    <button id="go" text="ruby.ui.go"/>
+    <bar bind="ruby:seat.level"/>
+  </panel>
+</screen>
+```
+
+Rules (one checker for both): at most 256 nodes and 16 levels; an `id` is `[a-z0-9_]` up to 32 and unique in the
+screen; only a panel, row or column has children; only a label or button has `text`, and it is a translation key,
+never a sentence; only a label or bar has `bind` (`<namespace>:<name>.<field>`, the namespace one the mod owns);
+a label needs `text` or `bind`, a button needs `id` and `text`, a bar needs `bind`. In XML, `<screen>` holds exactly
+one node, and a DOCTYPE, CDATA, processing instructions and text content are refused. `theme` and `menu` are
+checked for syntax only here; whether they exist is checked when they are used. Editors validate with
+[schema/screen.schema.json](schema/screen.schema.json) and [schema/screen.xsd](schema/screen.xsd).
 
 ## Looks: a screen can look like anything
 
