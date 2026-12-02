@@ -222,4 +222,33 @@ pub trait MenusBackendMut {
     /// inventory menu, which is never closed. A client closes its own screen with `close`.
     #[access(WorldOnly)]
     fn menu_close_container(&mut self, menu: MenuRef) -> bool;
+    /// Side: server.
+    /// Set slot `slot` of a guest's open menu to exactly `stack` (`None` empties it), in one
+    /// transaction: the slot's current stack is taken out and `stack` put in, through the slot's
+    /// own rules (`Slot.mayPlace`, the stack size, and `Slot.mayPickup` for what comes out). A slot
+    /// that does not give up what it holds, such as bound armour or a crafting result, refuses,
+    /// and a refusal leaves the slot as it was. Refuses stale menus, clients, the player's state
+    /// swapped in for a turn, and a slot index outside the menu. True means the slot now holds
+    /// `stack`; the guest's client is told at the next sync.
+    #[access(WorldOnly)]
+    fn menu_set_slot(&mut self, menu: MenuRef, slot: usize, stack: Option<ItemStack>) -> bool;
+    /// Side: server.
+    /// Set the stack on the cursor of a guest's open menu (`ItemPlace::PlayerCursor`) to exactly
+    /// `stack` (`None` empties it), in one transaction, under the same rules as
+    /// [`menu_set_slot`](Self::menu_set_slot). Refuses stale menus, clients and a player swapped
+    /// in for a turn. True means the cursor now holds `stack`.
+    #[access(WorldOnly)]
+    fn menu_set_carried(&mut self, menu: MenuRef, stack: Option<ItemStack>) -> bool;
+    /// Side: server.
+    /// The stack in slot `slot` of a guest's open menu, `None` when it is empty, the slot is
+    /// outside the menu, or the menu is stale. The same as `slot`, but declared as a server write
+    /// so a Lua mod needs the `inventory` power to see the player's items through a menu:
+    /// reading them is as much a decision as writing them.
+    #[access(WorldOnly)]
+    fn menu_peek_slot(&mut self, menu: MenuRef, slot: usize) -> Option<ItemStack>;
+    /// Side: server.
+    /// The stack on the cursor of a guest's open menu, `None` when empty or the menu is stale; the
+    /// `inventory`-gated twin of `carried` (see [`menu_peek_slot`](Self::menu_peek_slot)).
+    #[access(WorldOnly)]
+    fn menu_peek_carried(&mut self, menu: MenuRef) -> Option<ItemStack>;
 }

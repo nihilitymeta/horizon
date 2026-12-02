@@ -516,7 +516,7 @@ mod tests {
     ];
 
     /// The gated writes, written out by hand (not read from the generator): each op and its power.
-    const GATED: [(&str, Power); 53] = [
+    const GATED: [(&str, Power); 57] = [
         ("BossBarRef::remove", Power::World),
         ("BossBarRef::remove_player", Power::World),
         ("ChunkRef::set_forced", Power::World),
@@ -566,6 +566,10 @@ mod tests {
         ("PlayerRef::send_map", Power::Players),
         ("PlayerRef::open_screen", Power::Players),
         ("PlayerRef::open_mod_menu", Power::Players),
+        ("MenuRef::set_slot", Power::Inventory),
+        ("MenuRef::set_carried", Power::Inventory),
+        ("MenuRef::peek_slot", Power::Inventory),
+        ("MenuRef::peek_carried", Power::Inventory),
         ("PlayerRef::close_screen", Power::Players),
         ("PlayerRef::disconnect", Power::Players),
         ("PlayerRef::place_block", Power::World),

@@ -324,3 +324,16 @@ for one id are refused). It sets properties per element, and may build on a `par
 ## Open questions
 
 - Item slots: do they come before or after a mod asks for one? (They are the largest piece; see the card.)
+
+## Slot contents and clicks from Lua (built #103)
+
+A mod's menu moves nothing on a click: the server fires `menu_clicked` (`uuid`, `window`, `slot`, `button`, `mode`) and the
+mod's handler is the whole rule set. It gets the menu with `player:container_menu()` and works through four `MenuRef`
+calls, all behind the `inventory` power: `peek_slot(i)`, `peek_carried()`, `set_slot(i, stack?)` and
+`set_carried(stack?)`. A slot index is the menu's own slots first, then the player's inventory (27 main, 9 hotbar).
+The decision: reading a player's items through a menu is gated like writing them, so the reads are declared as server
+writes (`menu_peek_*`) and the existing power check covers them. A set goes through `ItemPlace` in one transaction, so a
+slot that does not give up what it holds (armour, a crafting result) or will not hold the stack refuses and changes nothing.
+`set_carried` also sends the client its cursor at once (`sync_containers` sends slots, not the cursor). Checked in a real
+game with an organ-box mod: pick up from the hotbar, drop into a box slot, shift-click both ways. The LAN guest is not
+checked separately: single player runs the same server path as a guest.
