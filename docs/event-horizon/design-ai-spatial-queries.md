@@ -530,14 +530,17 @@ for resident section snapshots, path classification, block-change notices, and t
   `PathType` malus as normalized `f32::to_bits`, and declared action abilities;
 - a section revision incremented for a real block-state change that can affect passability;
 - a compact section-local occupancy/clearance representation;
-- profile-specific boundary portals and connectivity for hierarchical search;
+- profile-specific connected standable volumes plus boundary portals carrying clearance, direction, and traversal
+  type (walk/jump/drop/swim/climb/action) for hierarchical search;
 - immutable `Arc` snapshots for any off-thread preprocessing;
 - a bounded LRU keyed by `(level epoch, section, profile, revision)`.
 
 A 16³ section contains 4,096 cells. A one-bit occupancy plane costs 512 bytes; one byte of clearance or path class
 per cell costs 4 KiB. These dense arrays have predictable lookup and update costs in Minecraft's already sectioned
 world. Build them lazily only for profiles with requests, and derive them from the existing `PathType` logic so
-local and abstract planners cannot disagree about walls.
+local and abstract planners cannot disagree about walls. A section is an invalidation/storage unit, not one graph
+node: caves, bridges, shafts, and overhangs may create several disconnected or one-way components. Cache
+portal-to-portal distances lazily because a section with `k` portals otherwise has `O(k²)` intra-section pairs.
 
 A block edit normally invalidates its section plus neighbors whose body clearance or boundary portals overlap it.
 Rebuild those sections in coordinate order. Chunk unload drops their nodes; load does not happen on demand.
@@ -571,10 +574,12 @@ Minecraft also makes the tradeoff unusually close:
 - different body sizes and movement abilities need different erosion/clearance even over one occupancy tree.
 
 Therefore build an A/B fixture, not an article of faith: compare a linear 16³ bitmap plus section portal graph
-against a linear Morton-ordered SVO on open Nether, ocean, cave, forest, and edited-structure workloads. Measure
-resident bytes, nodes expanded, rebuild bytes and time per block edit, clearance correctness, and path quality.
-Use the SVO for large-volume flying/swimming profiles if it wins there; keep section grids for ground and mixed
-volumes. “SVO” is a representation choice below the public API.
+and a fixed-depth `16³ -> 8³ -> 4³ -> 2³` empty-space mip hierarchy against a sparse Morton-ordered SVO on open
+Nether, ocean, cave, forest, and edited-structure workloads. The mip hierarchy can skip homogeneous cubes while
+retaining fixed section-local storage and one short update chain per block edit. Measure resident bytes, nodes
+expanded, rebuild bytes and time per edit, mixed-resolution neighbor work, clearance correctness, and path quality.
+Use the SVO for large-volume flying/swimming profiles if it wins there; otherwise keep section grids/mips for
+predictable updates and deterministic traversal. “SVO” is a representation choice below the public API.
 
 #### 2. Planner layer
 
@@ -607,7 +612,8 @@ or destination region. A Minecraft synthetic benchmark demonstrates the expected
 few agents, one shared field for a large same-target cohort—while FIW Bosses provides a shipped shared-path-search
 precedent without documenting a field. Continuum-crowd work shows how a shared dynamic potential can also
 incorporate density and average velocity, but rebuilding a congestion-sensitive potential every server tick is a
-later specialization.
+later specialization. Do not use one-vector-per-node fields for destructive or inventory-dependent action edges:
+digging, bridging, pillaring, and asymmetric jumps retain action-space plans and explicit preconditions/effects.
 
 The first field stores a quantized weighted integration cost and predecessor direction:
 
@@ -885,7 +891,7 @@ integration fields plus local steering remain.
 | 3C. Destructive/building action edges | M | 3B | Door/dig/bridge/pillar actions require capability, permission, resources, and revalidation. |
 | 3D. LPA*/D* Lite retained-route repair | M | 1D, 0B | Sparse edits repair a retained corridor within memory/expansion caps. |
 | 4A. Weighted ground flow field | M | 1C, 2A | Same-profile cohorts share an immutable revision-checked field. |
-| 4B. 3D bitmap/portal versus SVO A/B | S | 0B, 1C | Open/mixed flight fixtures select representations from measured bytes, edits, and expansions. |
+| 4B. 3D bitmap/mip/portal versus SVO A/B | S | 0B, 1C | Open/mixed flight fixtures select representations from measured bytes, edits, and expansions. |
 | 4C. Chosen 3D volume representation | M | 4B | Flying/swimming long-range planning uses the winning representation. |
 | 4D. 3D shared field | M | 4C, 4A | Compatible flying/swimming cohorts share bounded weighted fields. |
 | 5A. Tactical candidate service | M | #58/#59, 3A | Native flank, ambush, cutoff, and intercept candidates are bounded and path-scored. |
@@ -922,8 +928,9 @@ while smart-mod planners develop in parallel. The Horizon realism entity part sh
 > Existing vanilla A* remains the local executor and fallback.
 >
 > **Navigation data:** add movement profiles, loaded-section revisions, compact occupancy/clearance data, local
-> invalidation, and section/chunk portal graphs. Benchmark a linear 16³ bitmap plus portal graph against a sparse
-> voxel octree for large open 3D flying/swimming spaces; SVO is an internal representation, not a promised API.
+> invalidation, and section/chunk portal graphs. Benchmark a linear 16³ bitmap plus fixed-depth empty-space mips and
+> portal graph against a sparse voxel octree for large open 3D flying/swimming spaces; SVO is an internal
+> representation, not a promised API.
 >
 > **Planners:** add HPA* for long routes, weighted shared flow fields for compatible same-goal cohorts, selective
 > LPA*/D* Lite repair for long-lived routes under sparse edits, and opt-in action-space edges for jump/climb/dig/
@@ -953,8 +960,8 @@ while smart-mod planners develop in parallel. The Horizon realism entity part sh
    A*. This delivers the realism goal without waiting for every planner.
 5. In parallel, build the section portal graph, HPA*, and non-destructive action-space edges for the first smart mod
    mob.
-6. Add weighted ground fields at the measured cohort crossover; select bitmap/portal versus SVO for 3D from the
-   dedicated A/B fixture, then add the chosen flying/swimming representation.
+6. Add weighted ground fields at the measured cohort crossover; select bitmap/mip/portal versus SVO for 3D from
+   the dedicated A/B fixture, then add the chosen flying/swimming representation.
 7. Add tactical candidates using #58 LOS and #59 height/support facts, followed by utility roles and bounded
    GOAP/HTN only where a concrete mob needs action sequences.
 8. Expose the proven native profile/intent shapes declaratively to Lua. Keep all hot loops native.
@@ -1008,10 +1015,14 @@ Game-AI and collective-movement literature:
   reciprocal avoidance; the standard obstacle-aware library is 2D.
 - Treuille, Cooper, and Popović,
   [“Continuum Crowds”](https://grail.cs.washington.edu/projects/continuum-crowds/continuum-crowds.pdf)
-  (SIGGRAPH 2006): group potential fields coupled to density and average velocity.
+  (SIGGRAPH 2006): group potential fields coupled to density and average velocity; Emerson,
+  [Supreme Commander 2's tiled flow fields](http://www.gameaipro.com/GameAIPro/GameAIPro_Chapter23_Crowd_Pathfinding_and_Steering_Using_Flow_Field_Tiles.pdf):
+  portal-linked cost, integration, and direction tiles for shared-goal game units.
 - Botea, Müller, and Schaeffer,
   [“Near Optimal Hierarchical Path-Finding”](https://www.cs.usask.ca/ftp/pub/horsch/hpa.pdf)
-  (2004): cluster portals, cached crossing costs, and abstract-path refinement.
+  (2004): cluster portals, cached crossing costs, and abstract-path refinement; the
+  [HPA* enhancements](https://skatgame.net/mburo/ps/hpaenh.pdf) include lazy recalculation of stale intra-cluster
+  distances.
 - Koenig, Likhachev, and Furcy,
   [“Lifelong Planning A*”](https://www.cs.cmu.edu/~maxim/files/aij04.pdf), and Koenig and Likhachev,
   [“D* Lite”](https://cdn.aaai.org/AAAI/2002/AAAI02-072.pdf): retaining search state across graph-cost changes.
