@@ -33,6 +33,10 @@ impl Game<'_> {
             C::CustomPayload(p) if p.channel == horizon_protocol::attachment_sync::CHANNEL => {
                 self.remote_attachment_sync(&p.data);
             }
+            // A mod screen the server opens on the window (or closes).
+            C::CustomPayload(p) if p.channel == horizon_protocol::ui_screen::CHANNEL => {
+                self.remote_ui_screen(&p.data);
+            }
             // A mod menu type's block and its mod's bytes, just before the
             // menu's `OpenScreen`.
             C::CustomPayload(p) if p.channel == horizon_protocol::menu_extra::CHANNEL => {

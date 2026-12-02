@@ -152,6 +152,7 @@ pub(crate) struct TurnCounts {
     pub spawns: u32,
     pub maps: u32,
     pub kicks: u32,
+    pub screens: u32,
 }
 
 /// The default cap on an explosion's power (the `power` argument of the explosion writes, a Lua number): a
@@ -238,6 +239,17 @@ pub(crate) fn guard(
         counts.maps += 1;
         return Ok(());
     }
+    if op == OPEN_SCREEN_OP {
+        check_screen_ids(method, args)?;
+        if counts.screens >= MAX_SCREEN_OPENS_PER_TURN {
+            return Err(refusal(
+                method,
+                &format!("at most {MAX_SCREEN_OPENS_PER_TURN} screens per turn"),
+            ));
+        }
+        counts.screens += 1;
+        return Ok(());
+    }
     if SPAWN_OPS.contains(&op) {
         if counts.spawns >= limits.spawns_per_turn {
             return Err(Error::runtime(format!(
@@ -280,6 +292,45 @@ const RECIPE_OPS: &[&str] = &["PlayerRef::award_recipes", "PlayerRef::reset_reci
 
 /// The map write: its first argument is the map id, its second the picture's bytes.
 const SEND_MAP_OP: &str = "PlayerRef::send_map";
+
+/// The screen write: its first argument is the screen id, its optional second a theme id.
+const OPEN_SCREEN_OP: &str = "PlayerRef::open_screen";
+
+/// The most screens one hook turn may open (on any players): a turn that opens more is refused at the
+/// next call, and a refused call is not counted.
+pub const MAX_SCREEN_OPENS_PER_TURN: u32 = 8;
+
+/// The longest screen or theme id `open_screen` takes, as the wire form allows.
+const SCREEN_ID_BYTES: usize = 128;
+
+/// `open_screen`'s arguments: a screen id, and optionally a theme id, each a Lua string of the form
+/// `<namespace>:<path>` (one colon, both sides non-empty) of at most [`SCREEN_ID_BYTES`] bytes with no
+/// control character. Anything else is refused before the host sees the call.
+fn check_screen_ids(method: &str, args: &MultiValue) -> Result<(), Error> {
+    let check = |what: &str, value: Option<&Value>| -> Result<(), Error> {
+        let Some(Value::String(text)) = value else {
+            return Err(refusal(method, &format!("{what} is a string")));
+        };
+        let bytes = text.as_bytes();
+        let well_formed = std::str::from_utf8(&bytes).ok().is_some_and(|id| {
+            !id.chars().any(char::is_control)
+                && id.matches(':').count() == 1
+                && id.split(':').all(|side| !side.is_empty())
+        });
+        if bytes.len() > SCREEN_ID_BYTES || !well_formed {
+            return Err(refusal(
+                method,
+                &format!("{what} is <namespace>:<path>, at most {SCREEN_ID_BYTES} bytes"),
+            ));
+        }
+        Ok(())
+    };
+    check("the screen", args.front())?;
+    match args.get(1) {
+        None | Some(Value::Nil) => Ok(()),
+        theme => check("the theme", theme),
+    }
+}
 
 /// A refusal of a gated call, naming the method and the problem, never the arguments.
 fn refusal(method: &str, reason: &str) -> Error {
@@ -428,7 +479,7 @@ mod tests {
     ];
 
     /// The gated writes, written out by hand (not read from the generator): each op and its power.
-    const GATED: [(&str, Power); 50] = [
+    const GATED: [(&str, Power); 51] = [
         ("BossBarRef::remove", Power::World),
         ("BossBarRef::remove_player", Power::World),
         ("ChunkRef::set_forced", Power::World),
@@ -476,6 +527,7 @@ mod tests {
         ("PlayerRef::reset_recipes", Power::Players),
         ("PlayerRef::trigger_block_use", Power::Players),
         ("PlayerRef::send_map", Power::Players),
+        ("PlayerRef::open_screen", Power::Players),
         ("PlayerRef::disconnect", Power::Players),
         ("PlayerRef::place_block", Power::World),
         ("EntityRef::run_command_with_output", Power::Commands),
@@ -891,6 +943,55 @@ mod tests {
                 "{op}"
             );
         }
+        Ok(())
+    }
+
+    /// `open_screen` takes a screen id and optionally a theme id, each `<namespace>:<path>` of at most 128
+    /// bytes; anything else is refused by name, a refused call is not counted, and a turn opens at most 8.
+    #[test]
+    fn a_screen_open_takes_namespaced_ids_and_is_capped_per_turn() -> mlua::Result<()> {
+        let lua = mlua::Lua::new();
+        let text = |s: &str| -> mlua::Result<Value> { Ok(Value::String(lua.create_string(s)?)) };
+        let mut counts = TurnCounts::default();
+        let mut open = |args: Vec<Value>| {
+            guard(
+                "PlayerRef::open_screen",
+                &MultiValue::from_vec(args),
+                &mut counts,
+                &Limits::default(),
+                &CommandPolicy::default(),
+            )
+        };
+        assert!(open(vec![text("ruby:card")?]).is_ok());
+        assert!(open(vec![text("ruby:card")?, text("horizon:default")?]).is_ok());
+        assert!(open(vec![text("ruby:card")?, Value::Nil]).is_ok());
+        for bad in [
+            "card",
+            ":card",
+            "ruby:",
+            "a:b:c",
+            "ruby:ca\nrd",
+            &format!("ruby:{}", "x".repeat(128)),
+        ] {
+            assert!(open(vec![text(bad)?]).is_err(), "{bad:?}");
+        }
+        assert!(open(vec![Value::Integer(5)]).is_err());
+        assert!(open(vec![]).is_err());
+        assert!(open(vec![text("ruby:card")?, text("nocolon")?]).is_err());
+        let refusal = open(vec![text("a")?]).expect_err("no colon");
+        assert!(
+            refusal.to_string().contains("open_screen refused"),
+            "{refusal}"
+        );
+        // Three calls passed above; five more fill the turn's eight, the ninth is refused.
+        for _ in 0..5 {
+            assert!(open(vec![text("ruby:card")?]).is_ok());
+        }
+        let over = open(vec![text("ruby:card")?]).expect_err("ninth open");
+        assert!(
+            over.to_string().contains("at most 8 screens per turn"),
+            "{over}"
+        );
         Ok(())
     }
 

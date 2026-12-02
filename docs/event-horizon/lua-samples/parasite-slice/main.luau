@@ -171,3 +171,19 @@ horizon.on("loot_drops", function(event)
 	})
 	event.drops = drops
 end)
+
+-- The status screen: `/parasite_status` opens it on the player who typed the command. It is a screen file of
+-- this package (data/parasite_slice/horizon/screen/status.json); opening one needs the `players` power.
+horizon.command({ usage = "parasite_status" })
+
+horizon.on("run_mod_command", function(event)
+	if event.command.literals[1] ~= "parasite_status" then
+		return
+	end
+	local player = event.source.player
+	if player ~= nil then
+		local opened = player:open_screen("parasite_slice:status")
+		event.feedback(opened and "status screen opened" or "the status screen could not open")
+	end
+	event.ran = true
+end)

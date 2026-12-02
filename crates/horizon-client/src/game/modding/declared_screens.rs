@@ -44,6 +44,21 @@ impl Game<'_> {
         Ok(())
     }
 
+    /// A `horizon:ui_screen` payload the server sent the window: open a registered screen, or close the
+    /// declared one being shown. The window opens only screens it has registered itself.
+    pub(in crate::game) fn remote_ui_screen(&mut self, data: &[u8]) {
+        use horizon_protocol::ui_screen::{self, Message};
+        match ui_screen::decode(data) {
+            Ok(Message::Open { screen, theme }) => {
+                if let Err(why) = self.open_declared_screen(&screen, theme.as_deref()) {
+                    log::debug!("Horizon: the server's screen {screen} did not open: {why}");
+                }
+            }
+            Ok(Message::Close) => self.mod_screen_close(DECLARED_SCREEN_OWNER),
+            Err(e) => log::debug!("Horizon: a bad ui screen message: {e}"),
+        }
+    }
+
     /// The declared screen being shown, when `Screen::Mod` is open for one.
     fn open_declared(&self) -> Option<&DeclaredOpen> {
         self.declared_screen.as_ref().filter(|_| {
