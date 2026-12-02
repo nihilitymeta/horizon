@@ -92,7 +92,8 @@
         "back": { "$ref": "#/definitions/color" },
         "fill": { "$ref": "#/definitions/color" },
         "width": { "$ref": "#/definitions/int" },
-        "height": { "$ref": "#/definitions/int" }
+        "height": { "$ref": "#/definitions/int" },
+        "max": { "$ref": "#/definitions/int" }
       }
     }
   }

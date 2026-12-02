@@ -47,6 +47,7 @@
         "sprite": { "$ref": "#/definitions/sprite" },
         "sprite_hover": { "$ref": "#/definitions/sprite" },
         "fill_hover": { "$ref": "#/definitions/color" },
+        "max": { "$ref": "#/definitions/int" },
         "padding": { "$ref": "#/definitions/int" },
         "gap": { "$ref": "#/definitions/int" },
         "min_width": { "$ref": "#/definitions/int" },

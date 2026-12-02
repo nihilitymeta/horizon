@@ -21,7 +21,7 @@ fn tag_number(tag: &Tag) -> Option<f64> {
 }
 
 /// The number in `field` of the attachment `<namespace>:<name>` the server synced; none when it is absent.
-fn synced_number(attachments: &Attachments, attachment: &str, field: &str) -> Option<f64> {
+pub(super) fn synced_number(attachments: &Attachments, attachment: &str, field: &str) -> Option<f64> {
     let (namespace, name) = attachment.split_once(':')?;
     attachments
         .encoded_value(namespace, name)?

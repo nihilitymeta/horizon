@@ -196,3 +196,20 @@ horizon.on("ui_screen_action", function(event)
 		event.player:close_screen()
 	end
 end)
+
+-- `/parasite_infect <n>` sets the infection level on the player who typed it, as a synced attachment of the player:
+-- the status screen's label and bar read that value (`bind`), and follow it live while the screen is open.
+horizon.command({ usage = "parasite_infect <n:integer>" })
+
+horizon.on("run_mod_command", function(event)
+	if event.command.literals[1] ~= "parasite_infect" then
+		return
+	end
+	local player = event.source.player
+	if player ~= nil then
+		local level = math.clamp(event.command.args.n or 0, 0, MAX_LEVEL)
+		horizon.attachment_set(player, KEY, { level = level }, { sync = true })
+		event.feedback("infection level " .. tostring(level))
+	end
+	event.ran = true
+end)

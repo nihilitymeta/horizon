@@ -43,7 +43,7 @@ fn kind_of(element: &str, prop: &str) -> Option<Kind> {
         ("button", "color" | "fill" | "fill_hover" | "border") => Color,
         ("button", "min_width" | "height") => Int,
         ("bar", "back" | "fill") => Color,
-        ("bar", "width" | "height") => Int,
+        ("bar", "width" | "height" | "max") => Int,
         _ => return None,
     })
 }
@@ -162,6 +162,7 @@ mod tests {
     #[test]
     fn style_properties_belong_to_their_elements() {
         assert!(has_property("button", "fill_hover"));
+        assert!(has_property("bar", "max"));
         assert!(has_property("bar", "fill"));
         assert!(!has_property("label", "fill"));
         assert!(!has_property("row", "padding"));

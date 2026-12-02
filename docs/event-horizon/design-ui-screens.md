@@ -160,6 +160,21 @@ checked for syntax only here; whether they exist is checked when they are used. 
   nothing; the same with a LAN guest, whose presses crossed the real connection and whose screen the host's
   handler closed while the host's window stayed on the world.
 
+## Bindings (built, 2026-12-02, issue #94)
+
+- A `bind` (`<namespace>:<name>.<field>`) on a label or bar reads that field of the **viewing player's own** synced
+  attachment `<namespace>:<name>`: the one holder every screen has, which the server already syncs to its owner
+  wherever they are. A mod sets it with `horizon.attachment_set(player, key, {field = n}, {sync = true})`; the
+  screen follows it live, with no reopening. It reads the same way as `part_scales` (`Attachments::encoded_value`).
+- A label shows the number as it is (`60`), or `?` while the attachment or field is absent or not a number. A bar
+  shows `value / max` clamped to 0..1, where `max` is the bar's style property (a whole number, default 1; a `max` of 0
+  is read as 1): `"style": {"max": 100}` makes a 0 to 100 value fill the bar.
+- Other holders (a mob the player looks at, the level) are not bindable yet; that needs a way for a screen to name
+  them and is not on a card.
+- Checked in a real game: the sample's status screen opens with `?` and an empty bar, then `/parasite_infect 60` and
+  `100` move the label and bar live; a LAN guest's own typed value shows on its own screen, and the host changing
+  its own level did not change the guest's.
+
 ## Looks: a screen can look like anything
 
 Appearance is data too, never hardcoded in the drawing code. A style says how an element looks: colours,
@@ -193,7 +208,7 @@ for one id are refused). It sets properties per element, and may build on a `par
 
 - **Properties** (one table, `crates/horizon-mod-package/src/content/style.rs`): panel `fill`, `border`, `sprite`,
   `padding`, `gap`; row and column `gap`; label `color`, `shadow`; button `sprite`, `sprite_hover`, `fill`,
-  `fill_hover`, `border`, `color`, `min_width`, `height`; bar `back`, `fill`, `width`, `height`. Colours are
+  `fill_hover`, `border`, `color`, `min_width`, `height`; bar `back`, `fill`, `width`, `height`, `max`. Colours are
   `#RRGGBB` or `#AARRGGBB`; sizes are whole numbers from 0 to 512; a sprite is `<namespace>:<path>`. Schemas:
   [schema/theme.schema.json](schema/theme.schema.json) and [schema/theme.xsd](schema/theme.xsd).
 - **Per-node overrides:** a node's `style` lies over the theme for that node only: a JSON object
