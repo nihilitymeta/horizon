@@ -58,8 +58,8 @@ horizon.entity_part("minecraft:cow", {{ goals = {{
         can_use = function(e)
             local id = e.mob:entity():id()
             if removed[id] == nil then
-                removed[id] = e.mob:remove_goal("RandomStroll")
-                horizon.log("lua_goal_behavior remove RandomStroll=" .. tostring(removed[id])
+                removed[id] = e.mob:remove_goal("stroll")
+                horizon.log("lua_goal_behavior remove stroll=" .. tostring(removed[id])
                     .. " entity=" .. tostring(id))
             end
             return true
