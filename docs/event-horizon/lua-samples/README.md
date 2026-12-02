@@ -1,6 +1,6 @@
 # Lua sample mods
 
-Five small Event Horizon Lua mods, each a folder with its `lua-mod.toml` and `main.luau`.
+Six small Event Horizon Lua mods, each a folder with its `lua-mod.toml` and `main.luau`.
 They are checked with `event-horizon-lua-check check <folder>`.
 
 To install one, copy its folder to `lua-mods/<id>/` in the game folder, where `<id>` is the
@@ -41,3 +41,8 @@ Known and accepted in the sample (checked in a real game on 2026-12-01):
 - `fire_immune: true` stops a zombie clone burning, but a zombie clone that wears a helmet still gets the
   zombie's sun-protection behaviour (`SunProtectionWear`) in daylight. Not changed: no helmeted leech is in
   the slice.
+
+- `organ-box/`: a menu with two slots whose items the server moves (card #103). `data/` declares the menu type
+  (`organ_box:box`, 2 slots) and a screen for it; `main.luau` opens it with `/organ_box` and does everything a click
+  does in a `menu_clicked` handler: take and drop a stack with the cursor, and shift-click between the box and the
+  inventory. It needs the `players` and `inventory` powers (the owner grants them in `lua-mods/enabled.toml`).

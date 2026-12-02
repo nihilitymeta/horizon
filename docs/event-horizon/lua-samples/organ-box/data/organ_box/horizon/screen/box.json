@@ -1,0 +1,4 @@
+{"menu": "organ_box:box", "root": {"type": "panel", "children": [
+  {"type": "label", "text": "organ_box.title"},
+  {"type": "row", "children": [{"type": "item_slot", "slot": 0}, {"type": "item_slot", "slot": 1}]},
+  {"type": "player_inventory"}]}}

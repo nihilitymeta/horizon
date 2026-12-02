@@ -1,0 +1,7 @@
+id = "organ_box"
+name = "Organ Box"
+version = "0.1.0"
+side = "both"
+entries = ["main.luau"]
+description = "A two-slot box whose items the server moves: take, drop and shift-click, written as a menu_clicked handler. The command organ_box opens it."
+powers = ["players", "inventory"]
