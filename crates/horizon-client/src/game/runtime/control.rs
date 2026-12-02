@@ -1232,6 +1232,17 @@ impl Game<'_> {
                 }
                 Ok(Some(self.control_hurt_log()))
             }
+            "screen-reload" => {
+                let only = words.get(1).map(|m| (*m).to_owned());
+                match self.reload_declared_screens(only.as_deref()) {
+                    Ok(note) => Ok(Some(json!({ "ok": true, "reloaded": note }))),
+                    Err(why) => Err(why.into()),
+                }
+            }
+            "screen-inspect" => match self.declared_screen_inspect() {
+                Some(view) => Ok(Some(view)),
+                None => Err("no declared screen is open".into()),
+            },
             "screen-open" => {
                 self.require_world()?;
                 let id = arg(1)?.to_owned();

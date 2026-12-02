@@ -102,6 +102,8 @@ Every command `horizon-ctl` takes, its MCP tool in `horizon-ctl mcp` (the launch
 | `pause` | `pause` | Open the pause menu | none |
 | `resume` | `resume` | Leave the pause menu | none |
 | `screen-open ID [THEME]` | CLI only | Open a mod-declared UI screen (namespace:name) over the world | `id` (string, required): the screen's id, namespace:name<br>`theme` (string): a theme id, to draw it with |
+| `screen-reload [MOD]` | CLI only | Read the screens and themes of the mods read from a folder again | `mod` (string): a mod id, to reload only its screens |
+| `screen-inspect` | CLI only | The open declared screen as the game lays it out: nodes, rects, text fields | none |
 | `options [PAGE]` | `options` | Open the options screen, or one of its pages (Horizon's too) | `page` (main, video, sound, controls, keybinds, controller, controller-binds, mouse, chat, accessibility, language, font, packs, mods, shader-packs, graphics, graphics-advanced, graphics-hdr, extras, horizon, agent, video-vanilla): the page (default: the main options) |
 | `book [next\|back\|take\|done]` | `book` | The open book or lectern: its page text, or press one of its buttons | `action` (next, back, take, done): a button to press |
 | `signedit X Y Z [front\|back]` | `signedit` | Open the sign editor of the sign at X Y Z (then type and close) | `x` (integer, required): block X<br>`y` (integer, required): block Y<br>`z` (integer, required): block Z<br>`side` (front, back): which side |

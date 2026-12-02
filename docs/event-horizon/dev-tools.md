@@ -119,6 +119,19 @@ of them is refused with the names of what changed, and the old code keeps runnin
 Timers set with `horizon.after` do not survive a reload. Installed `.hlua` archives
 are not reloaded (`crates/event-horizon-lua/src/reload.rs`).
 
+### Reloading screens and themes
+
+`horizon-ctl screen-reload [MOD]` reads the UI screens and themes (`data/<ns>/horizon/screen/`, `theme/`) of the
+mods again and swaps them in, so an edited screen file shows without a restart. It covers the mods started from a
+dev path (`--lua-mod PATH` or `EH_LUA_MODS`, whose content is published again from the folder first) and any mod whose
+package is a folder. A screen that is open is refreshed to the new file and keeps what was typed in its text
+fields; if the screen was removed it closes. It re-reads only screens and themes: their sprites and lang, scripts
+(use `/luareload`) and every other kind of content wait for a restart. The reload is all or nothing: a file that
+fails to read is reported by name (`data/<ns>/horizon/screen/status.json: unknown node type "nonsense"`) and
+nothing changes. `horizon-ctl screen-inspect` prints the open screen as the game lays it out (its id and theme,
+every node with its kind, id, translated text and rect in GUI pixels, and the text fields' values), which is what
+`click-at` needs. See [design-ui-screens.md](design-ui-screens.md).
+
 ## Known limits
 
 - A dedicated server has no owner, so it has no Lua console and no tool command runs

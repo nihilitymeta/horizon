@@ -31,6 +31,21 @@ fn main() {
         dedicated,
     );
     // The developer tools join the game only when asked for (`HORIZON_DEV_TOOLS=1` or
+    // `horizon-ctl screen-reload` reads the screens and themes of the dev Lua mods again: the game
+    // below this crate cannot name the script host, so this installs what republishes their content.
+    horizon_client::declared_screen::install_content_republisher(Box::new(|only| {
+        event_horizon_lua::reload::reloadable()
+            .iter()
+            .filter(|id| only.is_none_or(|want| want == id.as_str()))
+            .filter_map(
+                |id| match event_horizon_lua::reload::republish_content(id) {
+                    Ok(None) => None,
+                    Ok(Some(dir)) => Some(Ok(dir)),
+                    Err(why) => Some(Err(format!("{id}: {why}"))),
+                },
+            )
+            .collect()
+    }));
     // `--dev-tools`): then their mod and its package are listed, and otherwise neither is.
     let mut mods = vec![lua.entry];
     let built = if event_horizon_dev_tools::requested(
