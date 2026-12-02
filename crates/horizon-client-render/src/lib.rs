@@ -70,6 +70,7 @@ pub mod keypad;
 pub mod terrain_model;
 pub use horizon_polytone::creative_tabs as polytone_creative_tabs;
 pub use horizon_world::json_folder;
+pub mod declared_screen;
 pub mod dimension_transition;
 pub mod fluid_models;
 #[cfg(test)]

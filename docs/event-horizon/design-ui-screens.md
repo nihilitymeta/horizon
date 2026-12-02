@@ -103,6 +103,23 @@ one node, and a DOCTYPE, CDATA, processing instructions and text content are ref
 checked for syntax only here; whether they exist is checked when they are used. Editors validate with
 [schema/screen.schema.json](schema/screen.schema.json) and [schema/screen.xsd](schema/screen.xsd).
 
+## Drawing (built, 2026-12-02, issue #91)
+
+- `horizon_client::declared_screen` (`crates/horizon-client-render/src/declared_screen.rs`) is pure: `layout`
+  places every node, `draw` gives a `screen_draw::Draw` list, `click` finds the button under the mouse. Row and
+  column stack children with a gap and centre them across; a panel adds padding and a background; the root is
+  centred in the GUI area. A bar shows its bound value as a fraction from 0 to 1 (an unknown value is empty).
+  Every colour, the gap and the padding come from a `Theme`; only `Theme::vanilla()` exists until the themes card.
+- The screens of the loaded mods are registered once at startup (`register_screens`; a change needs a restart,
+  as menu types do).
+- The game hosts a screen on the native mod screen's life (`Screen::Mod`, owner `horizon:declared_screen`): over
+  the world only, Escape closes it, it does not pause. `game/modding/declared_screens.rs` opens, draws and
+  clicks it. A click on a button is logged (`screen <id> button <id> pressed`); the Lua event is the buttons card.
+- `horizon-ctl screen-open <namespace>:<name>` opens one without Lua (the Lua verb is its own card).
+- Checked in a real game (IntegratedGpu, GUI scale 3): the parasite sample's `status` screen, written as JSON
+  and as XML, draws the same panel, translated text, vanilla buttons and an empty bar; both buttons log their
+  press, a click on empty space and a right click do nothing, Escape closes it and it reopens.
+
 ## Looks: a screen can look like anything
 
 Appearance is data too, never hardcoded in the drawing code. A style says how an element looks: colours,

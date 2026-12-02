@@ -1231,6 +1231,15 @@ impl Game<'_> {
                 }
                 Ok(Some(self.control_hurt_log()))
             }
+            "screen-open" => {
+                self.require_world()?;
+                let id = arg(1)?.to_owned();
+                if self.open_declared_screen(&id) {
+                    ok()
+                } else {
+                    Err(format!("no screen {id}, or another screen is open").into())
+                }
+            }
             "resume" => {
                 if self.screen == Screen::Paused {
                     self.set_screen(Screen::Playing);

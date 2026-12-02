@@ -2325,6 +2325,7 @@ impl Game<'_> {
             self.capture(true);
         }
         self.native_mod_screen = None;
+        self.declared_screen = None;
     }
     /// A data file of the game's resources, content mods' included
     /// (`data/mymod/machines.json`), when there is one: what a mod's content

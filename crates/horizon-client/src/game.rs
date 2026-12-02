@@ -1733,6 +1733,9 @@ struct Game<'a> {
     native_net: native_net::NativeNet,
     /// The mod whose own screen is open (`Screen::Mod`).
     native_mod_screen: Option<String>,
+    /// The declared UI screen shown while `Screen::Mod` is owned by `DECLARED_SCREEN_OWNER`
+    /// (game/modding/declared_screens.rs).
+    declared_screen: Option<&'static horizon_mod_package::content::Screen>,
     /// Meshed sections waiting for an upload budget (Horizon settings).
     pending_uploads: horizon_client::streaming::PendingUploads,
     upload_pace: upload_pace::UploadPace,
@@ -5332,6 +5335,7 @@ impl Game<'_> {
             Screen::Advancements => self.draw_advancements(batch),
             Screen::Mod => {
                 self.draw_screen_phase(batch, horizon_client::screen_draw::RenderPhase::Background);
+                self.draw_declared_screen(batch);
                 self.draw_screen_phase(batch, horizon_client::screen_draw::RenderPhase::Foreground);
             }
             Screen::WorldOptions => self.draw_world_options(batch),
@@ -10385,6 +10389,13 @@ impl Game<'_> {
                         Screen::CommandBlock if pressed && button == MouseButton::Left => {
                             self.command_block_click()
                         }
+                        Screen::Mod
+                            if pressed
+                                && button == MouseButton::Left
+                                && self.declared_screen_open() =>
+                        {
+                            self.declared_screen_click();
+                        }
                         Screen::BlockEditor if pressed && button == MouseButton::Left => {
                             self.block_editor_click()
                         }
@@ -11607,6 +11618,7 @@ impl<'a> Game<'a> {
             mod_phase,
             native_net: Default::default(),
             native_mod_screen: None,
+            declared_screen: None,
             sky_darken_memo: Default::default(),
             water_plane_memo: Default::default(),
             water_plane_scan: Default::default(),
