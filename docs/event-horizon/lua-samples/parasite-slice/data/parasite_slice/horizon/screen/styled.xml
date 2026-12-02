@@ -1,0 +1,10 @@
+<screen theme="horizon:default">
+  <panel style="padding:16; gap:10">
+    <label text="parasite_slice.screen.title" style="color:#FFB3261E; shadow:false"/>
+    <bar id="infection" bind="parasite_slice:infection.level" style="width:160; height:12; back:#FF222222; fill:#FFE0485B"/>
+    <row>
+      <button id="close" text="parasite_slice.screen.close" style="fill:#FF2E7D32; fill_hover:#FF43A047; border:#FF1B5E20; min_width:90"/>
+      <button id="other" text="parasite_slice.screen.close"/>
+    </row>
+  </panel>
+</screen>

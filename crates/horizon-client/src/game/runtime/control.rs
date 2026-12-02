@@ -1234,10 +1234,10 @@ impl Game<'_> {
             "screen-open" => {
                 self.require_world()?;
                 let id = arg(1)?.to_owned();
-                if self.open_declared_screen(&id) {
-                    ok()
-                } else {
-                    Err(format!("no screen {id}, or another screen is open").into())
+                let theme = words.get(2).map(|t| (*t).to_owned());
+                match self.open_declared_screen(&id, theme.as_deref()) {
+                    Ok(()) => ok(),
+                    Err(why) => Err(why.into()),
                 }
             }
             "resume" => {
