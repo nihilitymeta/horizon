@@ -12,7 +12,8 @@
     "label": { "$ref": "#/definitions/label" },
     "button": { "$ref": "#/definitions/button" },
     "bar": { "$ref": "#/definitions/bar" },
-    "text_field": { "$ref": "#/definitions/text_field" }
+    "text_field": { "$ref": "#/definitions/text_field" },
+    "item_slot": { "$ref": "#/definitions/item_slot" }
   },
   "definitions": {
     "ref": {
@@ -104,6 +105,17 @@
         "fill": { "$ref": "#/definitions/color" },
         "border": { "$ref": "#/definitions/color" },
         "color": { "$ref": "#/definitions/color" },
+        "width": { "$ref": "#/definitions/int" },
+        "height": { "$ref": "#/definitions/int" }
+      }
+    },
+    "item_slot": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "fill": { "$ref": "#/definitions/color" },
+        "border": { "$ref": "#/definitions/color" },
+        "sprite": { "$ref": "#/definitions/sprite" },
         "width": { "$ref": "#/definitions/int" },
         "height": { "$ref": "#/definitions/int" }
       }

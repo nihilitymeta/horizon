@@ -175,7 +175,7 @@ fn check(name: &str, raw: RawTheme) -> Result<ThemeDef, String> {
     for (element, fields) in &raw.elements {
         if !style::ELEMENTS.contains(&element.as_str()) {
             return Err(format!(
-                "{name}: unknown element {element:?} (panel, row, column, label, button, bar or text_field)"
+                "{name}: unknown element {element:?} (panel, row, column, label, button, bar, text_field or item_slot)"
             ));
         }
         for (prop, text) in fields {
