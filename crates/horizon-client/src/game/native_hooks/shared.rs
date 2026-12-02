@@ -547,6 +547,12 @@ pub(super) struct OpenNativeScreen {
     window: i32,
     block: Option<String>,
     screen: mod_api::Screen,
+    /// The declared screen (and its theme) the menu's layout and background come from, when a
+    /// declared screen names the content menu.
+    declared: Option<(
+        std::sync::Arc<horizon_mod_package::content::Screen>,
+        horizon_client::declared_screen::Theme,
+    )>,
     data: Vec<i32>,
     extra: Option<horizon_protocol::menu_extra::Message>,
 }
@@ -3245,6 +3251,12 @@ impl Game<'_> {
                 );
             }
         }
+        // A declared screen naming this menu is its background; the slots are drawn over it.
+        if let Some((declared, theme)) = &s.declared {
+            let (w, h) = (s.screen.width.round() as i32, s.screen.height.round() as i32);
+            let origin = (ox.round() as i32, oy.round() as i32);
+            self.draw_declared_menu(batch, declared, theme, origin, (w, h));
+        }
         if let Some(block) = &s.block {
             self.native_screen_draw(block, &s.data, batch, [ox, oy]);
         }
@@ -4930,6 +4942,7 @@ mod tests {
             window: 4,
             block: Some("gtmod:machine".into()),
             screen: mod_api::Screen::default(),
+            declared: None,
             data: Vec::new(),
             extra: None,
         };
