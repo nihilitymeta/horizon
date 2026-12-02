@@ -61,15 +61,25 @@
       "additionalProperties": false,
       "required": ["type"],
       "properties": {
-        "type": { "enum": ["panel", "row", "column", "label", "button", "bar"] },
-        "id": { "type": "string", "pattern": "^[a-z0-9_]{1,32}$" },
+        "type": { "enum": ["panel", "row", "column", "label", "button", "bar", "text_field"] },
+        "id": {
+          "description": "Required on a button and a text_field.",
+          "type": "string",
+          "pattern": "^[a-z0-9_]{1,32}$"
+        },
+        "max_length": {
+          "description": "The most characters a text_field takes, 1 to 256. Only a text_field has max_length.",
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 256
+        },
         "text": {
-          "description": "A translation key, never a sentence. Only a label or button has text.",
+          "description": "A translation key, never a sentence. Only a label, button or text_field has text; a text_field's text is the hint shown while it is empty.",
           "type": "string",
           "pattern": "^[a-z0-9_.-]{1,128}$"
         },
         "bind": {
-          "description": "<namespace>:<name>.<field>: a synced attachment field, read only. Only a label or bar has bind.",
+          "description": "<namespace>:<name>.<field>: a synced attachment field, read only. Only a label or bar has bind; a text_field has neither bind nor children.",
           "type": "string",
           "pattern": "^[a-z0-9_.-]+:[a-z0-9_./-]{1,64}\\.[a-z0-9_]{1,32}$"
         },

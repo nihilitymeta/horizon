@@ -8,7 +8,7 @@ use super::Game;
 use horizon_client::{declared_screen, lan::conn::PlayerSender, raw_payloads::Endpoint};
 use horizon_mod_package::content::{Node, NodeKind};
 use horizon_protocol::{
-    ui_action,
+    ui_action::{self, Message as Action},
     ui_screen::{self, Message},
 };
 use mod_api::{PayloadBytes, PayloadId, PlayerRef};
@@ -45,6 +45,28 @@ impl UiScreenOpen {
 fn has_button(node: &Node, id: &str) -> bool {
     (node.kind == NodeKind::Button && node.id.as_deref() == Some(id))
         || node.children.iter().any(|child| has_button(child, id))
+}
+
+/// The text field `id` of the screen under `node`, if there is one.
+fn find_field<'a>(node: &'a Node, id: &str) -> Option<&'a Node> {
+    if node.kind == NodeKind::TextField && node.id.as_deref() == Some(id) {
+        return Some(node);
+    }
+    node.children.iter().find_map(|child| find_field(child, id))
+}
+
+/// The most characters a text field takes when its screen file sets no `max_length`.
+const DEFAULT_TEXT_FIELD_CHARS: usize = 32;
+
+/// The most characters the field `node` takes.
+fn field_limit(node: &Node) -> usize {
+    node.max_length
+        .map_or(DEFAULT_TEXT_FIELD_CHARS, usize::from)
+}
+
+/// Whether `value` is at most `limit` characters (characters, not bytes).
+fn text_fits(value: &str, limit: usize) -> bool {
+    value.chars().count() <= limit
 }
 
 impl Game<'_> {
@@ -128,12 +150,16 @@ impl Game<'_> {
             .then(|| (guest.conn, guest.sender.clone()))
     }
 
-    /// A `horizon:ui_action` payload from guest `conn`: a button press. It reaches the mods as
-    /// `ui_screen_action` only for the screen the server opened for that guest, a button that screen has, and a
-    /// guest within [`MAX_PRESSES_PER_WINDOW`] presses a second; anything else is dropped.
+    /// A `horizon:ui_action` payload from guest `conn`: a button press or a text field's text. It reaches the
+    /// mods (`ui_screen_action`, `ui_screen_text`) only for the screen the server opened for that guest, a
+    /// button or text field that screen has, a text within the field's length, and a guest within
+    /// [`MAX_PRESSES_PER_WINDOW`] messages a second; anything else is dropped.
     pub(in crate::game) fn guest_ui_action(&mut self, conn: u32, data: &[u8]) {
-        let Ok(action) = ui_action::decode(data) else {
+        let Ok(message) = ui_action::decode(data) else {
             return;
+        };
+        let screen_id = match &message {
+            Action::Press { screen, .. } | Action::Text { screen, .. } => screen.clone(),
         };
         let Some(uuid) = self.lan.as_ref().and_then(|lan| {
             lan.hub
@@ -148,20 +174,30 @@ impl Game<'_> {
         let Some(open) = self.ui_screens_open.get_mut(&conn) else {
             return;
         };
-        if open.screen != action.screen {
+        if open.screen != screen_id {
             return;
         }
-        let Some(screen) = declared_screen::registered_screen(&action.screen) else {
+        let Some(screen) = declared_screen::registered_screen(&screen_id) else {
             return;
         };
-        if !has_button(&screen.root, &action.button) {
+        let valid = match &message {
+            Action::Press { button, .. } => has_button(&screen.root, button),
+            Action::Text { field, value, .. } => find_field(&screen.root, field)
+                .is_some_and(|node| text_fits(value, field_limit(node))),
+        };
+        if !valid || !open.press_allowed(ticks) {
             return;
         }
-        if !open.press_allowed(ticks) {
+        let Some(player) = self.player(uuid) else {
             return;
-        }
-        if let Some(player) = self.player(uuid) {
-            self.native_ui_screen_action(player, &action.screen, &action.button);
+        };
+        match message {
+            Action::Press { screen, button } => self.native_ui_screen_action(player, &screen, &button),
+            Action::Text {
+                screen,
+                field,
+                value,
+            } => self.native_ui_screen_text(player, &screen, &field, &value),
         }
     }
 }
@@ -177,6 +213,7 @@ mod tests {
             text: None,
             bind: None,
             children,
+            max_length: None,
             style: Default::default(),
         }
     }
@@ -221,5 +258,31 @@ mod tests {
             vec![node(NodeKind::Label, Some("go"), vec![])],
         );
         assert!(!has_button(&labels_only, "go"), "a label with that id is not a button");
+    }
+
+    #[test]
+    fn a_text_field_is_found_by_id_and_has_its_own_or_the_default_limit() {
+        let mut field = node(NodeKind::TextField, Some("name"), vec![]);
+        let tree = node(
+            NodeKind::Panel,
+            None,
+            vec![
+                node(NodeKind::Button, Some("name"), vec![]),
+                node(NodeKind::Column, None, vec![field.clone()]),
+            ],
+        );
+        let found = find_field(&tree, "name").expect("the nested text field");
+        assert_eq!(found.kind, NodeKind::TextField, "not the button with that id");
+        assert_eq!(field_limit(found), 32, "the default limit");
+        field.max_length = Some(5);
+        assert_eq!(field_limit(&field), 5);
+        assert!(find_field(&tree, "other").is_none());
+    }
+
+    #[test]
+    fn text_is_limited_by_characters_not_bytes() {
+        assert!(text_fits("héllo", 5), "five characters in six bytes");
+        assert!(!text_fits("héllos", 5));
+        assert!(text_fits("", 1));
     }
 }

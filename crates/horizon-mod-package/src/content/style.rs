@@ -28,7 +28,15 @@ enum Kind {
 }
 
 /// The elements a style can name, and each one's properties.
-pub const ELEMENTS: [&str; 6] = ["panel", "row", "column", "label", "button", "bar"];
+pub const ELEMENTS: [&str; 7] = [
+    "panel",
+    "row",
+    "column",
+    "label",
+    "button",
+    "bar",
+    "text_field",
+];
 
 fn kind_of(element: &str, prop: &str) -> Option<Kind> {
     use Kind::*;
@@ -44,6 +52,8 @@ fn kind_of(element: &str, prop: &str) -> Option<Kind> {
         ("button", "min_width" | "height") => Int,
         ("bar", "back" | "fill") => Color,
         ("bar", "width" | "height" | "max") => Int,
+        ("text_field", "fill" | "border" | "color") => Color,
+        ("text_field", "width" | "height") => Int,
         _ => return None,
     })
 }
@@ -166,6 +176,8 @@ mod tests {
         assert!(has_property("bar", "fill"));
         assert!(!has_property("label", "fill"));
         assert!(!has_property("row", "padding"));
+        assert!(has_property("text_field", "fill"));
+        assert!(!has_property("text_field", "padding"));
         assert!(
             parse_value("f", "label", "fill", "#FFFFFF")
                 .unwrap_err()

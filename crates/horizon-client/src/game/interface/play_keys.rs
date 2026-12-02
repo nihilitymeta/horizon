@@ -35,6 +35,11 @@ impl Game<'_> {
         {
             return Ok(());
         }
+        // A declared UI screen's focused text field takes the key (a scripted or window-less press).
+        if self.declared_screen_text_focus() {
+            self.declared_screen_key(key, None);
+            return Ok(());
+        }
         if key == KeyCode::Escape && self.mod_browser_back() {
             return Ok(());
         }

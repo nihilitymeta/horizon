@@ -2,16 +2,21 @@
 //! on the window. It rides on the native mod screen's life (`Screen::Mod`: over the world, Escape closes
 //! it, it does not pause), owned by the reserved name [`DECLARED_SCREEN_OWNER`]; the layout, drawing and
 //! hit test are `horizon_client::declared_screen`, which touch nothing of the game. Its look is a theme,
-//! resolved once when the screen opens.
+//! resolved once when the screen opens. A text field's editing state (the value, the caret) is a
+//! `screen_draw::TextField` kept here; the themed box is drawn by the module, the text and caret by the widget.
 
 use super::{Game, part_scales::synced_number};
-use horizon_mod_runtime::attachments::Holder;
 use crate::game::Screen;
 use horizon_client::{
-    declared_screen::{self, Theme},
+    declared_screen::{self, Rect, Theme},
     hud::HudBatch,
-    screen_draw::Measure,
+    screen_draw::{Measure, TextField},
+    text::Text,
 };
+use horizon_mod_package::content::{Node, NodeKind, style::StyleValue};
+use horizon_mod_runtime::attachments::Holder;
+use std::{collections::HashMap, time::Instant};
+use winit::keyboard::KeyCode;
 
 /// The name a declared screen opens under as the owner of `Screen::Mod`; no mod has this id.
 pub(in crate::game) const DECLARED_SCREEN_OWNER: &str = "horizon:declared_screen";
@@ -19,10 +24,36 @@ pub(in crate::game) const DECLARED_SCREEN_OWNER: &str = "horizon:declared_screen
 /// The theme a screen without one is drawn with.
 const DEFAULT_THEME: &str = "minecraft:vanilla";
 
-/// A declared screen being shown, with the theme it was opened with.
+/// The most characters a text field takes when its screen file sets no `max_length`.
+const DEFAULT_FIELD_CHARS: usize = 32;
+
+/// A declared screen being shown, with the theme it was opened with and its text fields.
 pub(in crate::game) struct DeclaredOpen {
     screen: &'static horizon_mod_package::content::Screen,
     theme: Theme,
+    /// Each text field's editing state, by the field's id.
+    fields: HashMap<String, TextField>,
+    /// The text field that takes typing, by id.
+    focus: Option<String>,
+    focus_since: Instant,
+}
+
+/// The text fields under `node`, in preorder.
+fn collect_fields<'a>(node: &'a Node, out: &mut Vec<&'a Node>) {
+    if node.kind == NodeKind::TextField {
+        out.push(node);
+    }
+    for child in &node.children {
+        collect_fields(child, out);
+    }
+}
+
+/// Where a field's text sits inside its box rect: text height 9, 4 pixels in from the sides.
+fn place(field: &mut TextField, rect: &Rect) {
+    field.x = rect.x + 4;
+    field.y = rect.y + (rect.h - 9) / 2;
+    field.width = rect.w - 8;
+    field.height = 9;
 }
 
 impl Game<'_> {
@@ -34,14 +65,40 @@ impl Game<'_> {
         id: &str,
         theme: Option<&str>,
     ) -> Result<(), String> {
-        let screen = declared_screen::registered_screen(id)
-            .ok_or_else(|| format!("no screen {id}"))?;
+        let screen =
+            declared_screen::registered_screen(id).ok_or_else(|| format!("no screen {id}"))?;
         let theme_id = theme.or(screen.theme.as_deref()).unwrap_or(DEFAULT_THEME);
         let theme = declared_screen::resolve_theme(theme_id)?;
         if !self.mod_screen_open(DECLARED_SCREEN_OWNER) {
             return Err("another screen is open, or the world is not showing".to_owned());
         }
-        self.declared_screen = Some(DeclaredOpen { screen, theme });
+        let mut nodes = Vec::new();
+        collect_fields(&screen.root, &mut nodes);
+        let fields = nodes
+            .into_iter()
+            .filter_map(|node| {
+                let mut field = TextField::new(0, 0, 10, 9);
+                field.bordered = false;
+                field.text_shadow = false;
+                field.max_length = node.max_length.map_or(DEFAULT_FIELD_CHARS, usize::from);
+                field.text_color = match node.style.get("color") {
+                    Some(StyleValue::Color(c)) => *c as i32,
+                    _ => theme.text_field.color,
+                };
+                field.hint = node
+                    .text
+                    .as_deref()
+                    .map(|key| Text::literal(horizon_client::lang::get(key)));
+                Some((node.id.clone()?, field))
+            })
+            .collect();
+        self.declared_screen = Some(DeclaredOpen {
+            screen,
+            theme,
+            fields,
+            focus: None,
+            focus_since: Instant::now(),
+        });
         Ok(())
     }
 
@@ -72,6 +129,23 @@ impl Game<'_> {
         self.open_declared().is_some()
     }
 
+    /// Whether a declared screen's text field has the focus, so typing and editing keys are its.
+    pub(in crate::game) fn declared_screen_text_focus(&self) -> bool {
+        self.open_declared()
+            .is_some_and(|open| open.focus.is_some())
+    }
+
+    /// The rects of the open screen's text fields at the current GUI size.
+    fn declared_field_rects(&self, area: (i32, i32)) -> Vec<(String, Rect)> {
+        let Some(open) = self.open_declared() else {
+            return Vec::new();
+        };
+        let m = Measure(&self.gui.atlas.font);
+        let translate = |key: &str| horizon_client::lang::get(key);
+        let laid = declared_screen::layout(open.screen, &m, &translate, &open.theme, area);
+        declared_screen::field_rects(open.screen, &laid)
+    }
+
     /// Lays the screen out in the batch's area and draws it.
     pub(in crate::game) fn draw_declared_screen(&self, batch: &mut HudBatch) {
         let Some(open) = self.open_declared() else {
@@ -91,7 +165,7 @@ impl Game<'_> {
         let area = (batch.width as i32, batch.height as i32);
         let laid = declared_screen::layout(open.screen, &m, &translate, &open.theme, area);
         let [mx, my] = self.cursor();
-        let draws = declared_screen::draw(
+        let mut draws = declared_screen::draw(
             open.screen,
             &laid,
             &m,
@@ -100,37 +174,183 @@ impl Game<'_> {
             &open.theme,
             (mx as i32, my as i32),
             0,
+            open.focus.as_deref(),
         );
+        // The text and caret of each field, over its themed box.
+        let blink = open.focus_since.elapsed().as_millis() as u64;
+        for (id, rect) in declared_screen::field_rects(open.screen, &laid) {
+            let Some(field) = open.fields.get(&id) else {
+                continue;
+            };
+            let mut field = field.clone();
+            place(&mut field, &rect);
+            field.focused = open.focus.as_deref() == Some(id.as_str());
+            field.draw(&mut draws, &m, blink, None);
+        }
         horizon_client::screen_draw::paint(batch, &self.gui.atlas, &draws);
     }
 
-    /// A left click on the open declared screen: the id of the button under the mouse, if any. The press is
-    /// told to the server (`horizon:ui_action`), which answers only for a screen it opened on this window.
+    /// A left click on the open declared screen. A click in a text field focuses it and places its caret;
+    /// a click elsewhere unfocuses; a button under the mouse is pressed: its id is returned, and told to the
+    /// server (`horizon:ui_action`), which answers only for a screen it opened on this window.
     pub(in crate::game) fn declared_screen_click(&mut self) -> Option<String> {
-        let open = self.open_declared()?;
+        self.open_declared()?;
         let (w, h) = self.gui_size();
         let area = (w as i32, h as i32);
+        let rects = self.declared_field_rects(area);
+        let [mx, my] = self.cursor();
+        let mouse = (mx as i32, my as i32);
+        let hit = rects
+            .iter()
+            .rev()
+            .find(|(_, r)| {
+                mouse.0 >= r.x && mouse.1 >= r.y && mouse.0 < r.x + r.w && mouse.1 < r.y + r.h
+            })
+            .map(|(id, _)| id.clone());
+        if let Some(id) = hit {
+            let m = Measure(&self.gui.atlas.font);
+            if let Some(open) = self.declared_screen.as_mut() {
+                for (field_id, rect) in &rects {
+                    if let Some(field) = open.fields.get_mut(field_id) {
+                        place(field, rect);
+                    }
+                }
+                if open.focus.as_deref() != Some(id.as_str()) {
+                    open.focus = Some(id.clone());
+                    open.focus_since = Instant::now();
+                }
+                for (field_id, field) in &mut open.fields {
+                    field.focused = *field_id == id;
+                }
+                if let Some(field) = open.fields.get_mut(&id) {
+                    field.click(&m, f64::from(mx), false, false);
+                }
+            }
+            return None;
+        }
+        if let Some(open) = self.declared_screen.as_mut() {
+            open.focus = None;
+            for field in open.fields.values_mut() {
+                field.focused = false;
+            }
+        }
+        let open = self.open_declared()?;
         let m = Measure(&self.gui.atlas.font);
         let translate = |key: &str| horizon_client::lang::get(key);
         let laid = declared_screen::layout(open.screen, &m, &translate, &open.theme, area);
-        let [mx, my] = self.cursor();
-        let id = declared_screen::click(open.screen, &laid, (mx as i32, my as i32))?;
+        let id = declared_screen::click(open.screen, &laid, mouse)?;
         let screen_id = open.screen.id.clone();
         log::info!("Horizon: screen {screen_id} button {id} pressed");
-        self.send_ui_action(&screen_id, &id);
+        self.send_ui_message(horizon_protocol::ui_action::Message::Press {
+            screen: screen_id,
+            button: id.clone(),
+        });
         Some(id)
     }
 
-    /// Tells the server a button of `screen` was pressed, when the connection reads the channel.
-    fn send_ui_action(&mut self, screen: &str, button: &str) {
-        use horizon_protocol::ui_action::{self, Action};
+    /// A key press while a text field has the focus (`text` is what the key types, when the window gives it): Enter submits its text, Tab moves the focus, Escape
+    /// closes the screen, and the editing keys (Backspace, Delete, arrows, Home, End, Ctrl+A) edit; any other
+    /// key types the text it carries.
+    pub(in crate::game) fn declared_screen_key(&mut self, key: KeyCode, text: Option<&str>) {
+        match key {
+            KeyCode::Escape => return self.mod_screen_close(DECLARED_SCREEN_OWNER),
+            KeyCode::Enter | KeyCode::NumpadEnter => return self.declared_screen_submit(),
+            KeyCode::Tab => return self.declared_screen_next_field(),
+            _ => {}
+        }
+        let (ctrl, shift) = (self.has_control_down(), self.has_shift_down());
+        let m = Measure(&self.gui.atlas.font);
+        let Some(open) = self.declared_screen.as_mut() else {
+            return;
+        };
+        let Some(field) = open.focus.as_ref().and_then(|id| open.fields.get_mut(id)) else {
+            return;
+        };
+        if field.key(&m, key, shift, ctrl).is_none()
+            && !ctrl
+            && let Some(text) = text
+        {
+            let clean: String = text.chars().filter(|c| !c.is_control()).collect();
+            if !clean.is_empty() {
+                field.insert_text(&m, &clean);
+            }
+        }
+    }
+
+    /// Text typed into the focused text field (a committed character, or `horizon-ctl type`).
+    pub(in crate::game) fn declared_screen_type(&mut self, text: &str) {
+        let clean: String = text.chars().filter(|c| !c.is_control()).collect();
+        if clean.is_empty() {
+            return;
+        }
+        let m = Measure(&self.gui.atlas.font);
+        let Some(open) = self.declared_screen.as_mut() else {
+            return;
+        };
+        if let Some(field) = open.focus.as_ref().and_then(|id| open.fields.get_mut(id)) {
+            field.insert_text(&m, &clean);
+        }
+    }
+
+    /// Enter in a text field: its text goes to the server (`horizon:ui_action`).
+    fn declared_screen_submit(&mut self) {
+        let Some(open) = self.open_declared() else {
+            return;
+        };
+        let Some(id) = open.focus.clone() else {
+            return;
+        };
+        let Some(field) = open.fields.get(&id) else {
+            return;
+        };
+        let message = horizon_protocol::ui_action::Message::Text {
+            screen: open.screen.id.clone(),
+            field: id.clone(),
+            value: field.value.clone(),
+        };
+        log::info!(
+            "Horizon: screen {} text field {id} submitted",
+            open.screen.id
+        );
+        self.send_ui_message(message);
+    }
+
+    /// Tab: the focus moves to the next text field in the screen's order, wrapping round.
+    fn declared_screen_next_field(&mut self) {
+        let (w, h) = self.gui_size();
+        let order: Vec<String> = self
+            .declared_field_rects((w as i32, h as i32))
+            .into_iter()
+            .map(|(id, _)| id)
+            .collect();
+        let Some(open) = self.declared_screen.as_mut() else {
+            return;
+        };
+        if order.is_empty() {
+            return;
+        }
+        let next = match open
+            .focus
+            .as_ref()
+            .and_then(|id| order.iter().position(|o| o == id))
+        {
+            Some(at) => order[(at + 1) % order.len()].clone(),
+            None => order[0].clone(),
+        };
+        open.focus = Some(next.clone());
+        open.focus_since = Instant::now();
+        for (id, field) in &mut open.fields {
+            field.focused = *id == next;
+        }
+    }
+
+    /// Tells the server about a press or a text, when the connection reads the channel.
+    fn send_ui_message(&mut self, message: horizon_protocol::ui_action::Message) {
+        use horizon_protocol::ui_action;
         let Some(remote) = self.remote.as_ref() else {
             return;
         };
-        let Ok(body) = ui_action::encode(&Action {
-            screen: screen.to_owned(),
-            button: button.to_owned(),
-        }) else {
+        let Ok(body) = ui_action::encode(&message) else {
             return;
         };
         let endpoint = remote.session.payload_endpoint();

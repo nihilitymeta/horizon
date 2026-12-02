@@ -13,6 +13,10 @@
     <xs:annotation><xs:documentation>A translation key, never a sentence.</xs:documentation></xs:annotation>
     <xs:restriction base="xs:string"><xs:pattern value="[a-z0-9_.\-]{1,128}"/></xs:restriction>
   </xs:simpleType>
+  <xs:simpleType name="maxLength">
+    <xs:annotation><xs:documentation>The most characters a text_field takes, 1 to 256; only a text_field has it.</xs:documentation></xs:annotation>
+    <xs:restriction base="xs:integer"><xs:minInclusive value="1"/><xs:maxInclusive value="256"/></xs:restriction>
+  </xs:simpleType>
   <xs:simpleType name="bind">
     <xs:annotation><xs:documentation>namespace:name.field, a synced attachment field, read only.</xs:documentation></xs:annotation>
     <xs:restriction base="xs:string"><xs:pattern value="[a-z0-9_.\-]+:[a-z0-9_./\-]{1,64}\.[a-z0-9_]{1,32}"/></xs:restriction>
@@ -27,6 +31,7 @@
     <xs:choice>
       <xs:element ref="panel"/><xs:element ref="row"/><xs:element ref="column"/>
       <xs:element ref="label"/><xs:element ref="button"/><xs:element ref="bar"/>
+      <xs:element ref="text_field"/>
     </xs:choice>
   </xs:group>
   <xs:complexType name="container">
@@ -57,6 +62,14 @@
     <xs:complexType>
       <xs:attribute name="id" type="id"/>
       <xs:attribute name="bind" type="bind" use="required"/>
+      <xs:attribute name="style" type="style"/>
+    </xs:complexType>
+  </xs:element>
+  <xs:element name="text_field">
+    <xs:complexType>
+      <xs:attribute name="id" type="id" use="required"/>
+      <xs:attribute name="text" type="key"/>
+      <xs:attribute name="max_length" type="maxLength"/>
       <xs:attribute name="style" type="style"/>
     </xs:complexType>
   </xs:element>

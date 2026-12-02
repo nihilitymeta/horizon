@@ -213,3 +213,27 @@ horizon.on("run_mod_command", function(event)
 	end
 	event.ran = true
 end)
+
+-- The rename screen: `/parasite_name` opens a text field. Enter sends what was typed back as ui_screen_text, which
+-- the server has already checked against the field (this screen, this field, at most 12 characters, no control
+-- characters); the text is still the player's own input, so a real mod validates it as it needs.
+horizon.command({ usage = "parasite_name" })
+
+horizon.on("run_mod_command", function(event)
+	if event.command.literals[1] ~= "parasite_name" then
+		return
+	end
+	local player = event.source.player
+	if player ~= nil then
+		player:open_screen("parasite_slice:rename")
+	end
+	event.ran = true
+end)
+
+horizon.on("ui_screen_text", function(event)
+	horizon.log("parasite_slice: " .. tostring(event.screen) .. " field " .. tostring(event.field) .. " text [" .. tostring(event.text) .. "]")
+	if event.screen == "parasite_slice:rename" and event.field == "name" and #event.text > 0 then
+		horizon.attachment_set(event.player, "parasite_slice:name", { value = event.text }, { sync = true })
+		event.player:close_screen()
+	end
+end)
