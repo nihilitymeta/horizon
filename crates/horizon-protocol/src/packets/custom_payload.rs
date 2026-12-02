@@ -80,11 +80,13 @@ fn uses_registered_payload_codec(channel: &str, play: bool, clientbound: bool) -
         | crate::anvil_cost::CHANNEL
         | crate::passage_sync::CHANNEL
         | "horizon:recipe_content"
-        | "horizon:selector_tokens" => play && clientbound,
+        | "horizon:selector_tokens"
+        | crate::ui_screen::CHANNEL => play && clientbound,
         // Configuration both ways (the capability), play clientbound only.
         crate::menu_extra::CHANNEL => !play || clientbound,
         "horizon:recipe_transfer" => play,
         crate::passage_sync::CROSS_CHANNEL => play && !clientbound,
+        crate::ui_action::CHANNEL => play && !clientbound,
         crate::custom_book::CHANNEL => play || clientbound,
         // Configuration both ways (the capability), play clientbound only.
         crate::viewed_levels::CHANNEL => !play || clientbound,
@@ -265,6 +267,25 @@ mod tests {
             );
             assert!(ServerboundPayload::check(channel, 32_768, None).is_err());
             assert!(ClientboundPayload::check(channel, 1_048_577, None).is_err());
+        }
+    }
+
+    #[test]
+    fn ui_channels_are_reserved_in_their_one_direction() {
+        assert!(is_reserved_channel(crate::ui_screen::CHANNEL));
+        assert!(is_reserved_channel(crate::ui_action::CHANNEL));
+        // ui_screen is clientbound play only; ui_action is serverbound play only.
+        for (play, clientbound) in [(false, false), (false, true), (true, false), (true, true)] {
+            assert_eq!(
+                uses_registered_payload_codec(crate::ui_screen::CHANNEL, play, clientbound),
+                play && clientbound,
+                "ui_screen play={play} clientbound={clientbound}"
+            );
+            assert_eq!(
+                uses_registered_payload_codec(crate::ui_action::CHANNEL, play, clientbound),
+                play && !clientbound,
+                "ui_action play={play} clientbound={clientbound}"
+            );
         }
     }
 

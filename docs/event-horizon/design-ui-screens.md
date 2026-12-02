@@ -137,6 +137,29 @@ checked for syntax only here; whether they exist is checked when they are used. 
   who typed it, with the grant; without the grant the call is refused naming the `players` power; a LAN guest who
   typed it got the screen on its own window while the host's stayed on the world.
 
+## Button events (built, 2026-12-02, issue #93)
+
+- A press of a declared screen's button is told to the server on the serverbound engine payload `horizon:ui_action`
+  (codec `crates/horizon-protocol/src/ui_action.rs`: the screen id and the button id, the button `[a-z0-9_]` up to
+  32 bytes). The window sends it whenever a button is pressed; only a connection that negotiated the channel
+  has it read.
+- The server (`game/modding/native_player_open_screen.rs`) remembers the one screen it opened for each guest
+  (`ui_screens_open`, by connection, kept only for guests still here) and drops a press unless: the screen is the one
+  it opened for that guest, the screen has a button with that id, and the guest is within 10 presses in a
+  20-tick window. What passes fires the server hook `ui_screen_action(player, screen, button)` (listen), so a Lua mod
+  hears `event.player` (a handle it can answer through), `event.screen` and `event.button`.
+- `PlayerRef:close_screen()` (the `players` power, like `open_screen`) closes the screen from the server.
+- Not tracked: the server does not learn when the player closes a screen with Escape, so after that a modded client
+  could still send a press for the last screen the server opened. It can only cause the event its own player could
+  cause by opening the screen again, and the rate window bounds it.
+- This card also reserved both engine channels in `horizon-protocol`'s channel table
+  (`packets/custom_payload.rs`), which #92 had left out: with them reserved, a mod cannot declare `horizon:ui_screen`
+  or `horizon:ui_action` itself.
+- Checked in a real game: pressing the sample's `other` button logs the event on the server and leaves the screen;
+  pressing `close` runs the Lua handler, which closes the screen from the server; a click on empty space does
+  nothing; the same with a LAN guest, whose presses crossed the real connection and whose screen the host's
+  handler closed while the host's window stayed on the world.
+
 ## Looks: a screen can look like anything
 
 Appearance is data too, never hardcoded in the drawing code. A style says how an element looks: colours,

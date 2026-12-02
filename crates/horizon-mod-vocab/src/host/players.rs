@@ -970,6 +970,13 @@ pub trait PlayersBackendMut {
     #[access(WorldOnly)]
     fn player_open_screen(&mut self, player: PlayerRef, screen: &str, theme: Option<&str>) -> bool;
     /// Side: server.
+    /// Closes the mod-declared UI screen being shown on that player's window, if one is (a screen a mod opened
+    /// with `player_open_screen`, or any declared screen the window shows). True when the player's client was
+    /// told; false for a player not here, a fake or connectionless one, or a client that cannot read the
+    /// message (a vanilla client).
+    #[access(WorldOnly)]
+    fn player_close_screen(&mut self, player: PlayerRef) -> bool;
+    /// Side: server.
     /// Opens `dialog` on the player's screen: a dialog as a data pack's file
     /// writes it (`type`, `title`, `body`, `inputs`, `buttons`), sent inline,
     /// as `/dialog show` does for one written out

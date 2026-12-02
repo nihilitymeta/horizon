@@ -130,6 +130,12 @@ impl Game<'_> {
 
     /// A packet from a guest that the hub does not handle itself.
     pub(in crate::game) fn lan_guest_packet(&mut self, conn: u32, packet: S) {
+        // A button press of a declared UI screen the server opened on the guest's window.
+        if let S::CustomPayload(p) = &packet
+            && p.channel == horizon_protocol::ui_action::CHANNEL
+        {
+            return self.guest_ui_action(conn, &p.data);
+        }
         // A crossing the hub's move check passed; a dead player's is refused, not dropped.
         if let S::CustomPayload(p) = &packet
             && p.channel == horizon_protocol::passage_sync::CROSS_CHANNEL

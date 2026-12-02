@@ -13,7 +13,7 @@
 use horizon_protocol::{
     attachment_sync,
     payload_negotiation::{Error, Flow, ManifestBuilder, Phase, RegistrationPhase},
-    ui_screen,
+    ui_action, ui_screen,
 };
 
 /// One engine declaration: phase, channel, flow and exact version.
@@ -24,7 +24,8 @@ pub(super) struct Declaration {
     pub version: &'static str,
 }
 
-/// Every engine declaration. Attachment sync and the UI screen opener: play, clientbound only.
+/// Every engine declaration. Attachment sync and the UI screen opener: play, clientbound; the UI screen's
+/// button press: play, serverbound.
 pub(super) const DECLARATIONS: &[Declaration] = &[
     Declaration {
         phase: Phase::Play,
@@ -37,6 +38,12 @@ pub(super) const DECLARATIONS: &[Declaration] = &[
         id: ui_screen::CHANNEL,
         flow: Flow::ToClient,
         version: ui_screen::VERSION,
+    },
+    Declaration {
+        phase: Phase::Play,
+        id: ui_action::CHANNEL,
+        flow: Flow::ToServer,
+        version: ui_action::VERSION,
     },
 ];
 

@@ -96,8 +96,8 @@ impl Game<'_> {
         horizon_client::screen_draw::paint(batch, &self.gui.atlas, &draws);
     }
 
-    /// A left click on the open declared screen: the id of the button under the mouse, if any.
-    /// Nothing answers it yet (a Lua event is the buttons card): it is logged.
+    /// A left click on the open declared screen: the id of the button under the mouse, if any. The press is
+    /// told to the server (`horizon:ui_action`), which answers only for a screen it opened on this window.
     pub(in crate::game) fn declared_screen_click(&mut self) -> Option<String> {
         let open = self.open_declared()?;
         let (w, h) = self.gui_size();
@@ -107,7 +107,29 @@ impl Game<'_> {
         let laid = declared_screen::layout(open.screen, &m, &translate, &open.theme, area);
         let [mx, my] = self.cursor();
         let id = declared_screen::click(open.screen, &laid, (mx as i32, my as i32))?;
-        log::info!("Horizon: screen {} button {id} pressed", open.screen.id);
+        let screen_id = open.screen.id.clone();
+        log::info!("Horizon: screen {screen_id} button {id} pressed");
+        self.send_ui_action(&screen_id, &id);
         Some(id)
+    }
+
+    /// Tells the server a button of `screen` was pressed, when the connection reads the channel.
+    fn send_ui_action(&mut self, screen: &str, button: &str) {
+        use horizon_protocol::ui_action::{self, Action};
+        let Some(remote) = self.remote.as_ref() else {
+            return;
+        };
+        let Ok(body) = ui_action::encode(&Action {
+            screen: screen.to_owned(),
+            button: button.to_owned(),
+        }) else {
+            return;
+        };
+        let endpoint = remote.session.payload_endpoint();
+        let _ = self.queue_current_payload(
+            endpoint,
+            &mod_api::PayloadId(ui_action::CHANNEL.into()),
+            mod_api::PayloadBytes(body),
+        );
     }
 }

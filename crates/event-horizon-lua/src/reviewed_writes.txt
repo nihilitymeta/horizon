@@ -240,5 +240,6 @@ PlayerRef::place_block world
 PlayerRef::trigger_block_use players
 PlayerRef::disconnect players
 PlayerRef::open_screen players
+PlayerRef::close_screen players
 PlayerRef::reset_recipes players
 PlayerRef::send_map players

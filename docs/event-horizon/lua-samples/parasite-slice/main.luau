@@ -187,3 +187,12 @@ horizon.on("run_mod_command", function(event)
 	end
 	event.ran = true
 end)
+
+-- A press of the status screen's buttons comes back as ui_screen_action. The server has already checked that
+-- this is the screen it opened for the player and that the screen has that button.
+horizon.on("ui_screen_action", function(event)
+	horizon.log("parasite_slice: " .. tostring(event.screen) .. " button " .. tostring(event.button) .. " pressed")
+	if event.screen == "parasite_slice:status" and event.button == "close" then
+		event.player:close_screen()
+	end
+end)
