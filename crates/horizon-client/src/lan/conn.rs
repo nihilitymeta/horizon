@@ -1697,24 +1697,12 @@ fn login_and_configure(
             }),
         )?;
     }
-    let difference = horizon_protocol::mod_list::compare(&server_mods, &client_mods);
-    if !difference.is_empty() {
-        let text = mod_mismatch(&difference);
-        let reason = super::data::component_nbt(&text.component());
-        let _ = send(c, cfg::Clientbound::Disconnect(cfg::Disconnect { reason }));
-        lost(
-            shared,
-            &format!("{name} ({})", uuid_string(uuid)),
-            &text.plain(),
-        );
-        return Ok(None);
-    }
     // Custom component and statistic IDs need Horizon's registry check.
     // Operators may require Horizon clients without either extension.
-    if brand != "horizon"
-        && (shared.config.horizon_clients_only || crate::content_identity::requires_horizon())
-    {
-        let text = if shared.config.horizon_clients_only {
+    let horizon_only =
+        shared.config.horizon_clients_only || crate::content_identity::horizon_clients_required();
+    if brand != "horizon" && (horizon_only || crate::content_identity::requires_horizon()) {
+        let text = if horizon_only {
             super::HORIZON_CLIENTS_ONLY_REASON
         } else {
             crate::content_identity::MISMATCH
@@ -1727,6 +1715,18 @@ fn login_and_configure(
             (log.write)("Server thread", "INFO", &line);
         }
         lost(shared, &format!("{name} ({})", uuid_string(uuid)), text);
+        return Ok(None);
+    }
+    let difference = horizon_protocol::mod_list::compare(&server_mods, &client_mods);
+    if !difference.is_empty() {
+        let text = mod_mismatch(&difference);
+        let reason = super::data::component_nbt(&text.component());
+        let _ = send(c, cfg::Clientbound::Disconnect(cfg::Disconnect { reason }));
+        lost(
+            shared,
+            &format!("{name} ({})", uuid_string(uuid)),
+            &text.plain(),
+        );
         return Ok(None);
     }
     if brand == "horizon"

@@ -16,6 +16,9 @@ fn main() {
     std::hint::black_box(&GAME_IDENTITY);
     horizon_mod_host::exit_if_compile_child();
     let startup = horizon_client::entry::prepare();
+    // An Event Horizon server never lets a vanilla Java client join: its mods use menus, screens and
+    // attachments a vanilla client cannot read.
+    horizon_client::content_identity::require_horizon_clients();
     std::hint::black_box(&horizon_mod_package::holder::CAPABILITY);
     // Dev mods: `--lua-mod PATH` (repeatable) on the command line, then `EH_LUA_MODS`.
     let dev_paths = event_horizon_lua::builtin::dev_paths(

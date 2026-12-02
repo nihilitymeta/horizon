@@ -337,3 +337,10 @@ slot that does not give up what it holds (armour, a crafting result) or will not
 `set_carried` also sends the client its cursor at once (`sync_containers` sends slots, not the cursor). Checked in a real
 game with an organ-box mod: pick up from the hotbar, drop into a box slot, shift-click both ways. The LAN guest is not
 checked separately: single player runs the same server path as a guest.
+
+## Event Horizon servers refuse vanilla Java clients
+The `event-horizon` executable calls `content_identity::require_horizon_clients()` at start, so any server it runs (single
+player's LAN, a LAN host, a dedicated server) disconnects a client whose brand is not `horizon` during configuration, with
+"This server is for the Horizon client" (the same reason as `horizon_clients_only`). The check runs before the mod list
+comparison, so a vanilla client is not told to install mods it cannot install. Checked with `horizon-bots` (no brand)
+against a host with the organ-box mod, and a Horizon guest still joins and uses the box.

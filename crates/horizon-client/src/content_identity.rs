@@ -8,7 +8,10 @@ use std::{
     collections::{BTreeMap, HashMap},
     fmt, io,
     path::{Path, PathBuf},
-    sync::{Mutex, OnceLock},
+    sync::{
+        Mutex, OnceLock,
+        atomic::{AtomicBool, Ordering},
+    },
 };
 
 pub const CHANNEL: &str = "horizon:block_registry";
@@ -27,6 +30,20 @@ pub fn decode_payload(data: &[u8]) -> horizon_protocol::Result<Option<[u8; 32]>>
 pub const MARKER: &str = "horizon-content-blocks";
 pub const MISMATCH: &str =
     "Content registry mismatch: install the same content mods as the server.";
+
+static HORIZON_CLIENTS_REQUIRED: AtomicBool = AtomicBool::new(false);
+
+/// This process is a server only a Horizon client may join, whatever it has registered: Event
+/// Horizon's executable says so at start-up, because its mods may use anything a vanilla client
+/// cannot read (menus, screens, attachments).
+pub fn require_horizon_clients() {
+    HORIZON_CLIENTS_REQUIRED.store(true, Ordering::Relaxed);
+}
+
+/// Whether [`require_horizon_clients`] was called.
+pub fn horizon_clients_required() -> bool {
+    HORIZON_CLIENTS_REQUIRED.load(Ordering::Relaxed)
+}
 
 /// Registries that a vanilla client cannot validate before reading their IDs.
 pub(crate) fn requires_horizon() -> bool {
