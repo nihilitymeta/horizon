@@ -14,7 +14,7 @@ The three reports no longer describe three missing engine systems.
 |---|---|---|
 | #58, line of sight | **Drop as an implementation issue.** Keep at most an XS Lua-goal integration test/documentation card. | The current API already exposes both vanilla entity LOS and point-to-point block clipping to Lua and native mods. The traversal already caches the current chunk section. |
 | #59, vertical awareness | **Rewrite.** Add only a bounded heightmap read to `LevelRef`; leave distance, pitch, “pillared”, and tactical scoring to the mod. Add a native-only vanilla random-position primitive later only when a native goal needs it. | `dy`, horizontal distance, and pitch are arithmetic; “pillared” and a preferred viewing angle are game-specific policy, not Minecraft primitives. Horizon already owns cached heightmaps and vanilla random-position implementations. |
-| #60, 3D pathfinding and flow fields | **Rewrite and split.** Drop `find_path`: normal movement already invokes the mob's ground, wall-climber, water, flying, or amphibious pathfinder. Treat a shared flow field as a separately measured, opt-in swarm feature, not as the replacement pathfinder. | Horizon already ports vanilla A* and all relevant node evaluators. A flow field has different semantics, invalidation, memory, and movement-profile requirements; it is useful only when many mobs share a destination. |
+| #60, modern pathing and group movement | **Rewrite and expand. This feature is wanted.** Keep vanilla movement as the parity default, add opt-in realistic herd movement for vanilla mob kinds, and give new native mod mobs hierarchical, action-capable, tactical, and shared planners. | Horizon already has the vanilla local pathfinder. The missing system is a layered native navigation service above it: section data and invalidation, planners, group steering, and bounded mod intents. Benchmarks choose representations and budgets; they do not decide whether modern pathing exists. |
 
 The label's premise that all three need a new shared chunk-access layer is also stale. Current code has three
 purpose-built mechanisms:
@@ -25,9 +25,39 @@ purpose-built mechanisms:
 - `horizon-client-render/src/chunk.rs` has lazily built, per-column `WORLD_SURFACE` and `MOTION_BLOCKING`
   heightmaps whose stale columns are rescanned after writes.
 
-Do not put a generic “AI chunk snapshot” in front of these synchronous queries. It would duplicate storage, weaken
-their query-specific fast paths, and create a new consistency contract. A bounded immutable navigation snapshot is
-justified only if the optional asynchronous flow-field experiment reaches its benchmark gate.
+Do not put a generic “AI chunk snapshot” in front of the synchronous #58/#59 queries. It would duplicate storage
+and weaken their query-specific fast paths. #60 does need a navigation data layer of its own: movement-profile
+passability, section revisions, abstract portals, and immutable worker snapshots. That layer is deliberately not the
+LOS cache or heightmap cache, even though all three ultimately read the same resident chunks.
+
+## What the original records did and did not say
+
+The issue records have not been edited. GitHub's `userContentEdits` is empty and `lastEditedAt` is null for the
+bodies and every comment on #58, #59, #60, and #107. The timelines also contain label, cross-reference,
+parent/sub-issue, close, and reopen metadata, but no `edited` event. The only comments are the 2026-11-16 deferrals
+and 2026-12-02 reopen notes. There is no hidden earlier wording.
+
+| Record | Flow fields | SVO / sparse voxel octree | Herds, flocking, or realism |
+|---|---|---|---|
+| #58 body and two comments | Not mentioned. | Not mentioned. | Not mentioned. It is only the parasite mod's FOV and LOS cost. |
+| #59 body and two comments | Not mentioned. | Not mentioned. | Not mentioned. It is vertical context, standoff, and ground lookup. |
+| #60 body and two comments | **Explicitly present.** “Crowds & Swarms” proposes one dynamic flow field for hundreds of mobs, `horizon.create_flow_field`, attract/repel sampling, a compact byte buffer, and BFS. | Not mentioned. | “Parasite broods or mob crowds” and “swarm steering” are present; animal herds, flocking, boids, formations, panic propagation, and improving vanilla animals are not. |
+| #107 body | Says #60 is independent but touches the same chunk-access code. | Not mentioned. | Not mentioned. |
+
+Repository history contains one additional pre-rewrite proposal:
+commit [`2b254355dafd5bde9f3ad89dc57275b7dbfc48e0`](https://github.com/nihilitymeta/horizon/commit/2b254355dafd5bde9f3ad89dc57275b7dbfc48e0)
+(2026-11-12),
+`event-horizon-docs/spatial-queries-and-3d-navigation.md`. It repeats background 3D A*, a compact byte-buffer BFS
+flow field, attract/repel, and O(1) sampling. It does not mention SVOs, octrees, herds, flocking, boids, formations,
+or realistic vanilla-animal movement. Targeted current-tree and history searches found no other design for those
+terms. The SVO and herd/realism goals therefore are owner clarification, not lost issue text; flow fields really
+were in both #60 and its historical companion proposal.
+
+The current engine does use nearby words in vanilla-parity code, but not as this proposal: commit `35345be102`
+ported `FollowFlockLeaderGoal` for vanilla fish schools, and `mobs.rs` retains their leader/follower counts. Commit
+`0c66d4678d` added equine parity scenarios whose test description says “herd”; mob-island and spatial-index tests
+also use “herd” as a fixture name for dense groups. None implements boids, herd cohesion, formations, or the
+optional realism layer described below.
 
 ## Current API and implementation
 
@@ -95,7 +125,9 @@ infrastructure”.
 - Native server mods already have `surface_heights(dimension, columns, Heightmap)` and `read_columns`, both bounded
   and restricted to loaded columns.
 - `Chunk::world_surface` and `Chunk::motion_blocking` are lazy shared heightmaps. A block write at or near a
-  column's top marks only that column stale; the next reader rescans it.
+  column's top marks only that column stale; the next reader rescans it. `MotionBlockingNoLeaves` and `OceanFloor`
+  are not separately cached: the bulk helper scans downward from cached motion-blocking height until their
+  predicate matches.
 - The public `Heightmap` type already names `WorldSurface`, `MotionBlocking`, `MotionBlockingNoLeaves`, and
   `OceanFloor`.
 
@@ -145,13 +177,12 @@ another pathfinder. Its sensors use explicit cadences and predicates instead of 
 query. Baritone uses A* over a deliberately simplified chunk cache, segments work at loaded-chunk boundaries, and
 rechecks real terrain before acting. It is a long-distance player bot, not a drop-in mob navigator.
 
-Flow fields are much less established. The public SwarmFlyers project is a relevant 26.x server mod, but its
-published history says it removed flow-field pathfinding in favor of waypoints and boid steering. That is evidence
-to benchmark the workload before adding a permanent engine API, not evidence that flow fields are the default
-Minecraft solution. Carpet PvP is a concrete counterexample: its fake-player combat bots switch from budgeted
-per-bot A* to a shared field when several bots pursue one target. It demonstrates that cohort detection plus a
-fallback can work, but remains a specialized combat system rather than a general mob-navigation standard.
-Baritone's chunk cache, Carpet PvP's crossover, and SwarmFlyers' boids are useful comparisons, not code to copy.
+Flow fields are less established than per-agent Minecraft navigation, so their representation and crossover need
+measurement. The public SwarmFlyers project replaced flow-field pathfinding with waypoints and boid steering,
+while FIW Bosses ships squad-shared path searches rather than claiming per-minion independent planning. A separate
+Minecraft synthetic benchmark demonstrates a same-target flow-field crossover but is not a shipped mod. Together
+these support the layered design: cohort-specific shared planning and local steering are wanted tools, not a
+universal replacement pathfinder. Baritone's chunk cache and the group projects are comparisons, not code to copy.
 
 ## Shared rules for any new query
 
@@ -305,12 +336,17 @@ pub enum HeightQueryError {
     TooManyColumns { max: u32 },
 }
 
+pub enum ColumnHeight {
+    Available(i32),
+    Unavailable,
+}
+
 fn level_heights(
     &self,
     level: LevelRef,
     columns: &[[i32; 2]],
     heightmap: Heightmap,
-) -> Result<Vec<Option<i32>>, HeightQueryError>;
+) -> Result<Vec<ColumnHeight>, HeightQueryError>;
 ```
 
 Ergonomic Rust handle:
@@ -323,7 +359,7 @@ Generated Lua:
 
 ```lua
 local ys = level:heights({{x = x, y = z}}, "motion_blocking_no_leaves")
-local ground_y = ys and ys[1]
+local ground_y = ys and ys[1].available and ys[1].y or nil
 ```
 
 The generated vector convention uses `{x, y}` for a two-component value; the documentation must call out that its
@@ -334,9 +370,12 @@ Rules:
 
 - at most 256 columns from Lua and 65,536 through the existing native bulk backend;
 - preserves input order and repeats;
-- `None` per unloaded column; never loads a chunk;
+- `Unavailable` per unloaded column; never loads a chunk;
+- Lua maps every result to `{available = false}` or `{available = true, y = n}` rather than `nil`, preserving
+  array cardinality and reliable `#`/`ipairs` behavior;
 - one heavy Lua read (100 units), irrespective of one or 256 columns;
-- uses `Chunk`'s cached heightmaps and their existing per-column write invalidation.
+- uses cached world-surface/motion-blocking heights and their write invalidation; no-leaves/ocean-floor refine
+  downward natively from motion-blocking rather than crossing Lua per block.
 
 Implementation belongs in the platform host surface (`horizon-mod-vocab/src/host/levels.rs`), generated bindings,
 and `game/modding/native_world_columns.rs`, delegating to `loaded_column_heights`. Do not add a second height cache.
@@ -400,7 +439,7 @@ a standoff ring normally needs tens of columns. The call's native time counts to
 | Card | Size | Depends on | Done when |
 |---|---:|---|---|
 | `LevelRef::heights` vocabulary and generated Lua binding | S | none | Loaded, unloaded, repeated, over-limit, and all four heightmap modes have host/binding tests. |
-| Delegate level heights to cached chunk maps | XS | previous | The new handle call uses `loaded_column_heights`; no new cache or column scan is introduced. |
+| Delegate level heights to native column reads | XS | previous | The new handle uses `loaded_column_heights`; it adds no cache and preserves the existing bounded downward refinement for no-leaves/ocean-floor. |
 | Parasite vertical-policy sample | XS | height binding | Lua computes `dy`, horizontal distance, and pitch, batches a small candidate ring, and calls existing LOS/navigation without per-block descent. |
 | Native `GoalContext::random_position` | M | a native goal caller | Land/default/air-water modes match the existing vanilla implementations and mob RNG order in the `mob_ai` parity harness. |
 | Native standoff goal in the consuming mod | M | random-position API, concrete behavior | One mob-specific goal scores pitch/LOS and navigability; no engine-level `is_pillared` boolean is introduced. |
@@ -429,212 +468,500 @@ Recommended order: the first three. The native cards wait for a native goal with
 > pitch are arithmetic, and those classifications are mod policy. A separate native-goal card may expose the
 > existing vanilla random-position sampler when a concrete native goal needs it.
 
-## #60: volumetric navigation and shared flow fields
+## #60: modern pathing and herd/group movement
 
-### What is covered
+### Goal and boundary
 
-The “3D pathfinding” half is already covered for the movement types vanilla models. Flying, swimming, and
-amphibious evaluators expand in three dimensions; walking evaluates steps, drops, collision clearance, doors,
-fluids, hazards, and maluses; wall climbers retain their direct-climb fallback. `move_to` selects the mob's own
-navigation. It is incorrect to replace this with one option bag containing `can_climb` and `can_swim`: those are
-properties of the entity's navigation and node evaluator, not per-call toggles.
+This is a wanted feature with two consumers:
 
-The existing pathfinder already bounds visited nodes from follow range, can return its best partial result, reuses
-allocation buffers, caches static path types, and responds to relevant block updates.
+1. an optional realism layer for selected vanilla mob kinds: herds, schools, flocks, packs, grazing drift,
+   coordinated panic, and less crowding; and
+2. a native planning stack for new mod mobs that can route through difficult 3D terrain, share plans, alter terrain
+   when their declared abilities permit it, and make tactical choices.
 
-### Real gap
+The benchmark is an engineering checkpoint for choosing data structures, planner crossover points, and budgets. It
+is not a gate on whether Horizon provides modern pathing.
 
-There is no shared reverse-cost field for a large group with the same target. That can be valuable, but only under
-all of these conditions:
+Vanilla behavior remains the default. None of this changes `NavKind`, vanilla goals, RNG order, or parity paths
+unless a native entity part opts a mob kind into a new movement profile. An official “realistic animals” consumer,
+if shipped, belongs in the Horizon layer behind `horizon-extras`; the engine and platform only provide reusable
+mechanisms. A server may select exact parity mode and register none of them.
 
-- enough mobs share a target to amortize one field build;
-- they share a movement profile and clearance;
-- the region is bounded and loaded;
-- approximate shared steering is acceptable;
-- block churn does not invalidate the field faster than it is reused.
+### What is already covered
 
-The issue supplies no rewritten-tree profile proving those conditions. Its “under 0.2 ms” claim is not an
-acceptance criterion: radius, dimensionality, neighbor count, clearance, and hardware are unspecified.
+Horizon already has the correct local executor:
 
-### Proposed API and location
+- ground, wall-climber, water, flying, and amphibious navigation;
+- walking, swimming, flying, and amphibious node evaluators;
+- bounded A* with path maluses, collision clearance, partial results, stuck detection, and block-update
+  recomputation;
+- `GoalContext::move_to` and `MobRef::move_to` for native and Lua goals;
+- `move_to_path` for a native mod that has already computed waypoints.
 
-Do not add `horizon.find_path`. Keep:
+Flying and swimming are genuinely 3D. Ground navigation is deliberately terrain-following, with steps, jumps,
+drops, doors, fences, fluids, and hazards. Wall-climber navigation is ground navigation plus target/fallback
+steering, not a general “climb any voxel face” evaluator. Keep this machinery as the short-range refinement and
+execution layer; modern planning supplies better destinations, corridors, shared costs, and preferred velocities.
 
-```rust
-cx.move_to(target, speed);
-mob.move_to(host, target, speed);
+### Layered architecture
+
+The dependency direction is:
+
+```text
+resident chunks + entity snapshots
+    -> navigation data and revisions
+        -> local, hierarchical, incremental, action-space, and shared planners
+            -> group steering and tactical planning
+                -> native Goal/Behavior intents
+                    -> bounded declarative Lua actions and memories
 ```
 
-```lua
-e.ctx:move_to(target.x, target.y, target.z, speed)
-```
+Each layer has a separate contract. LOS and heightmaps feed tactical scoring but do not become the navigation
+representation. Group steering consumes a safe preferred direction from a planner but cannot declare a blocked
+voxel traversable.
 
-For the first flow-field experiment, add no public Lua API. Build an engine benchmark and a native prototype behind
-an opt-in registration used by one native `EntityPart`. If it passes the gate, expose an action rather than a
-persistent script-owned field:
+#### 1. Navigation data layer
+
+Add a profile-keyed, server-only `NavigationWorld` in a platform navigation crate. It consumes narrow engine seams
+for resident section snapshots, path classification, block-change notices, and the existing local executor:
+
+- a canonical effective request profile containing `NavigationProfileId`, evaluator kind, body dimensions,
+  step/drop limits, every evaluator/passability flag (including fence walking and standing on lava), every
+  `PathType` malus as normalized `f32::to_bits`, and declared action abilities;
+- a section revision incremented for a real block-state change that can affect passability;
+- a compact section-local occupancy/clearance representation;
+- profile-specific boundary portals and connectivity for hierarchical search;
+- immutable `Arc` snapshots for any off-thread preprocessing;
+- a bounded LRU keyed by `(level epoch, section, profile, revision)`.
+
+A 16³ section contains 4,096 cells. A one-bit occupancy plane costs 512 bytes; one byte of clearance or path class
+per cell costs 4 KiB. These dense arrays have predictable lookup and update costs in Minecraft's already sectioned
+world. Build them lazily only for profiles with requests, and derive them from the existing `PathType` logic so
+local and abstract planners cannot disagree about walls.
+
+A block edit normally invalidates its section plus neighbors whose body clearance or boundary portals overlap it.
+Rebuild those sections in coordinate order. Chunk unload drops their nodes; load does not happen on demand.
+Resource reload invalidates every affected profile. #58's ray cache and #59's heightmap invalidation remain
+independent.
+
+The existing positional `block_path_type` and `adjacent_block_path_type` hooks can read the owning level, so an
+unrelated block change may alter either answer. Local section invalidation is sound only for vanilla/static path
+types or a future hook declaration that guarantees section-local dependencies. While any unrestricted positional
+hook is active, either classify that profile synchronously without reusable section artifacts or conservatively
+bump a level-wide path-rules generation on every block write and resource reload. The existing `PathTypeCache` must
+also be bypassed or keyed by that generation; invalidating only the new navigation artifacts would leave its
+position entry stale. Never run either hook on a worker.
+
+#### Sparse voxel octrees
+
+An SVO is a credible option, not the architecture's assumed foundation. Warframe's published flight navigator
+searches a graph of mixed-size empty octree cells; Baritone's native Nether/Elytra pathfinder similarly stores
+chunks in a linear octree and lets A* cross large all-air cubes. This can greatly reduce nodes in huge homogeneous
+air or water volumes.
+
+Minecraft also makes the tradeoff unusually close:
+
+- chunks already partition space into 16³ sections;
+- block collision and mob clearance must ultimately resolve at block precision;
+- ordinary Overworld terrain creates many mixed leaves where an SVO cannot collapse;
+- one block edit may split/merge ancestors and repair cross-level neighbor links, while a bitmap changes one cell
+  and a few portals;
+- an SVO node needs bounds/level, child state, and cross-level neighbors. In a mixed region its metadata can exceed
+  a 512-byte occupancy bitmap plus a sparse portal graph;
+- different body sizes and movement abilities need different erosion/clearance even over one occupancy tree.
+
+Therefore build an A/B fixture, not an article of faith: compare a linear 16³ bitmap plus section portal graph
+against a linear Morton-ordered SVO on open Nether, ocean, cave, forest, and edited-structure workloads. Measure
+resident bytes, nodes expanded, rebuild bytes and time per block edit, clearance correctness, and path quality.
+Use the SVO for large-volume flying/swimming profiles if it wins there; keep section grids for ground and mixed
+volumes. “SVO” is a representation choice below the public API.
+
+#### 2. Planner layer
+
+| Planner | Horizon fit | State and invalidation |
+|---|---|---|
+| Existing vanilla A* | Canonical short-range planner and fallback for every profile. | Existing node budget, `PathTypeCache`, and block-write recomputation. |
+| HPA* over section portals | Primary long-range planner. Search chunk/section connectivity, then refine only the next corridor sections with the existing evaluator. | Cache portal-to-portal costs per profile/revision. A block edit rebuilds one section and overlapping neighbor portals, not the whole level. |
+| Reverse weighted flow field | Primary shared-goal planner for compatible cohorts. Use Dijkstra, not BFS, when maluses differ. | Key by level, profile, quantized goal/goal set, bounded region, and section revisions. Invalidate intersecting fields. |
+| LPA* / D* Lite | Selective repair for a long-lived route or shared target under sparse edge changes. Not a replacement for every short mob path. | Keeps `g`/`rhs` and queue state proportional to visited graph nodes; feed changed section edges in deterministic order and discard when goal/profile changes broadly. |
+| Action-space A* | Opt-in planner for scary mod mobs and bots that may jump, climb, dig, open, pillar, or bridge. | Nodes include locomotion state and relevant inventory/action state. Edges carry time, danger, damage, hardness, scarcity, and griefing costs. World-altering actions require explicit server/mod permission and revalidation before execution. |
+| Tactical planner | Chooses goals and candidate positions; it does not replace geometric pathfinding. | Consumes LOS, heights/support, path cost, target velocity, memory, and team facts under a candidate/expansion budget. |
+
+HPA* is a natural match for chunks and sections. Portals are maximal traversable boundary runs/volumes for one
+profile; abstract A* finds a section corridor; local A* validates and refines as the mob approaches it. Cache only
+loaded terrain. A partial corridor ending at the loaded boundary is a normal partial result.
+
+LPA* and D* Lite reuse prior search state when edge costs change. They pay memory for two costs and queue state per
+remembered node, so use them for expensive long-lived routes, not a cow's short stroll. If block churn touches much
+of the retained graph or the target continually changes section, discard and run hierarchical A* again.
+
+Action-space planning follows Baritone's useful lesson: “can climb/dig/bridge” is not a boolean on a normal path
+request. Each capability introduces actions with preconditions, effects, duration, resource cost, and failure
+checks. Start with non-destructive jump/climb/fall/swim edges; add doors, digging, and block placement as separate M
+cards. The executor reserves no inventory speculatively and checks the world again immediately before an action.
+
+#### Flow fields and continuum crowds
+
+Flow fields are part of the target design. They solve one specific case: many compatible agents share a destination
+or destination region. A Minecraft synthetic benchmark demonstrates the expected crossover—individual A* for a
+few agents, one shared field for a large same-target cohort—while FIW Bosses provides a shipped shared-path-search
+precedent without documenting a field. Continuum-crowd work shows how a shared dynamic potential can also
+incorporate density and average velocity, but rebuilding a congestion-sensitive potential every server tick is a
+later specialization.
+
+The first field stores a quantized weighted integration cost and predecessor direction:
+
+- use a fixed scale of 256 units per path-cost unit: axial movement is 256, 2-axis diagonal 362, and 3-axis
+  diagonal 443; multiply each nonnegative malus/danger/action component by 256 and round half upward, then clamp a
+  traversable edge to at least one unit;
+- a negative/non-finite malus is forbidden, not a number to quantize; the maximum rounding error is half a unit
+  per converted component. Ordering is guaranteed only when alternatives differ by more than their summed error
+  bounds; closer alternatives use deterministic field tie order and may differ from the `f32` A* choice;
+- start with `u32` cost and `u8` direction per navigation node, reserve `u32::MAX` for unreachable, use checked
+  addition, and reject the whole field build on overflow rather than silently changing reachability;
+- a 49×49 **single-valued surface** specialization at radius 24 uses about 12 KiB at five bytes/cell, before
+  profile/key metadata; it rejects a region with caves, bridges, or other multiple walkable Y levels;
+- a generic ground field is indexed by `(x,y,z)` evaluator nodes and costs roughly `5 × node_count` bytes; a 49³
+  flying field is about 574 KiB before metadata;
+- hierarchical fields may store section/portal directions globally and dense cells only around agents and goals;
+- use a per-level byte cap and deterministic LRU, not a count cap.
+
+Build fields by reverse Dijkstra with fixed neighbor and tie order. A field is immutable once published. Quantize a
+moving target with hysteresis and rebuild at most once per key per configured interval. Block changes invalidate
+fields that cite the changed section revision. “Repel” is not simply negating an attract vector: escape needs a
+bounded safe-region objective or multi-source threat costs, otherwise it steers into dead ends.
+
+#### 3. Group and steering layer
+
+Global planning answers “which corridor or preferred direction reaches the goal?” Group steering answers “how do
+nearby bodies move believably this tick?” It layers on top:
+
+1. sample the next local path segment, portal, leader route, or flow field as preferred velocity;
+2. combine bounded social/local-avoidance terms;
+3. project the result back through the mob's collision and movement controller;
+4. replan individually when blocked, detached, or outside the shared field.
+
+Supported styles should be composable:
+
+- **Separation, alignment, cohesion:** Reynolds' local boid rules. Separation has highest priority; alignment and
+  cohesion run against a capped neighbor set. Good for fish and flying mobs; for ground herds, project onto the
+  walkable surface and let navigation reject cliffs.
+- **Leader or informed-neighbor following:** one or a few members carry a route; followers seek an offset behind
+  the leader, avoid the leader's forward corridor, and separate from one another. A straggler runs ordinary A*
+  back to the herd. Couzin et al. show a small informed minority can guide a group through local interactions, so a
+  hard permanent leader is optional.
+- **Herd cohesion and grazing drift:** calm members choose phase-offset local forage points, spread while grazing,
+  and regroup when isolation exceeds a threshold. Do not synchronize starts; cadence is derived from entity ID and
+  group key.
+- **Panic propagation and stampede:** damage or a visible threat creates a bounded alarm event with source,
+  direction, intensity, TTL, and decay. Nearby members integrate doses and may become alarmed; their escape heading
+  and speed can propagate locally. Process each edge once in sorted entity-ID order with a per-group event cap.
+- **Formation keeping:** an anchor owns a path and stable slot IDs; members steer to predicted slot positions and
+  fall back to individual A* when obstructed. This suits patrols or mod squads, not ordinary grazing animals.
+- **Local collision avoidance:** start with predictive separation. ORCA/RVO is an optional stronger solver for
+  dense, similarly constrained ground cohorts. ORCA's common implementation models 2D discs; run it in XZ within a
+  compatible vertical layer, feed static obstacles from the local corridor, cap neighbors, and keep the normal
+  collision solver authoritative. RVO2-3D does not model static obstacles and is not a drop-in flying navigator.
+
+Neighbor discovery needs an authoritative section/cell bucket, because `LevelRef::entities_in` is linear and
+AI's `SeenGrid` is a pass-local snapshot implementation detail. The group service owns deterministic membership and
+bounded neighbor queries: same level/profile/species policy, radius cap, at most (for example) 12 nearest neighbors,
+distance then entity-ID order. Updating cohesion/alignment every 2–5 ticks with deterministic phase offsets is
+enough; collision avoidance and final movement stay per tick.
+
+#### 4. Tactical and behavior layer
+
+Smart movement is not only a better shortest path. Native tactical behaviors may:
+
+- score flank points that are reachable but outside the target's current view;
+- choose ambush points with cover and LOS to a predicted intercept;
+- cut off escape by scoring section portals ahead of a target rather than chasing its current block;
+- extrapolate a target over a small bounded horizon from server-known velocity;
+- coordinate roles so several mobs do not select the same flank or doorway;
+- use #58 LOS/clip and #59 heights/support reads as facts and candidate filters.
+
+Utility scoring is the first fit for continuous choices such as distance, pitch, cover, risk, and path cost. GOAP
+or HTN belongs one level above for sequences such as “reach flank -> wait out of sight -> attack” or “obtain block
+-> bridge gap -> pursue”. They search symbolic actions and then ask navigation for geometric costs; they do not put
+every voxel into the GOAP state. Plans have fact/action/expansion limits, deterministic tie order, and a TTL.
+
+Lua may declare goals, weights, cadence, and consume compact memories/results. It must not enumerate candidate
+voxels, run A*/D* Lite, update boids per neighbor, own SVO nodes, or retain a flow-field handle inside the shared
+4 ms/50 ms budget. Hot planning and steering are native Rust.
+
+### Proposed native and Lua API shape
+
+Register immutable profiles once rather than passing capability flags on every call:
 
 ```rust
-pub struct SharedMove {
-    pub key: Identifier,
-    pub radius: u8,
-    pub speed: f64,
-    pub mode: SharedMoveMode,
+pub struct NavigationProfile {
+    pub id: Identifier,
+    pub movement: MovementKind,
+    pub body: [f32; 2],
+    pub abilities: TraversalAbilities,
+    pub limits: NavigationLimits,
+    pub base_maluses: PathMaluses,
 }
 
-pub enum SharedMoveMode {
-    Toward,
-    Away,
+pub struct GroupMovementProfile {
+    pub id: Identifier,
+    pub style: GroupStyle,
+    pub neighbor_radius: f32,
+    pub max_neighbors: u8,
+    pub planner: PlannerPolicy,
+}
+
+pub trait NavigationRegistrationExt {
+    fn navigation_profile(&mut self, profile: NavigationProfile) -> Result<(), RegistrationError>;
+    fn group_movement_profile(
+        &mut self,
+        profile: GroupMovementProfile,
+    ) -> Result<(), RegistrationError>;
+}
+```
+
+The platform implements this extension for the existing `RegistrationContext`, so profiles register once during mod
+registration. `EntityPart::register_goals` and `register_behaviors` still run per mob/brain and merely construct
+consumers that reference profile IDs.
+
+Goals and brain behaviors submit intents, not raw planner ownership:
+
+```rust
+pub struct NavigationIntent {
+    pub target: NavigationTarget,
+    pub profile: Identifier,
+    pub policy: PlannerPolicy, // Auto, Vanilla, Hierarchical, SharedField
+    pub group: Option<GroupKey>,
+    pub tactical: Option<TacticalIntent>,
+    pub speed: f64,
 }
 
 impl GoalContext<'_> {
-    pub fn move_shared(
-        &mut self,
-        target: [f64; 3],
-        options: SharedMove,
-    ) -> SharedMoveStatus;
+    pub fn navigate(&mut self, intent: NavigationIntent) -> NavigationStatus;
+    pub fn alarm_group(&mut self, alarm: GroupAlarm) -> bool;
+}
+
+impl BehaviorCx<'_> {
+    pub fn navigate(&mut self, intent: NavigationIntent) -> NavigationStatus;
+    pub fn alarm_group(&mut self, alarm: GroupAlarm) -> bool;
 }
 ```
 
-Possible later Lua action:
+At request time the platform service snapshots the mob's effective maluses and passability flags through the engine
+seam and combines them with the registered defaults. This must use the same values as `Mob::malus`, including
+amphibious evaluator overrides. Reject non-finite costs. Serialize the complete canonical effective profile into
+the cache key; a fingerprint may accelerate lookup, but a full equality check prevents hash collisions. `Auto`
+deterministically chooses vanilla A*, HPA*, incremental repair, or a cached field from request distance, cohort
+size, effective profile, and artifacts whose deterministic eligibility tick has arrived. Mere worker/prefetch
+availability cannot change the choice. Selector thresholds are data/config and recorded in diagnostics. An
+advanced native mod can register action edges and tactical scorers; it does not replace the world's cache or
+scheduler.
+
+After native use proves the shape, Lua gets bounded declarations and queued actions:
 
 ```lua
-e.ctx:move_shared(target.x, target.y, target.z, {
-  key = "parasite:brood",
-  radius = 24,
-  speed = 1.0,
-  mode = "toward",
+horizon.entity_part("example:stalker", {
+  navigation_profiles = {
+    hunter = { movement = "ground", jump = true, climb = true },
+  },
+  group_styles = {
+    pack = { style = "leader_cohesion", max_neighbors = 12 },
+  },
+  goals = { ... },
+})
+
+e.ctx:navigate_to(x, y, z, {
+  profile = "example:hunter",
+  policy = "auto",
+  group = "example:pack",
 })
 ```
 
-`key` is a sharing namespace, not a handle. The engine combines it with level, quantized target cell, movement
-profile, clearance, and radius. Lua cannot create, retain, or leak a field object. The action counts as a goal write
-(10 units), while field construction runs outside Lua and outside the Lua wall-clock charge.
+Registration enforces hard maxima. `navigate_to` is one 10-unit queued action. Lua reads status and tactical results
+from a compact next-turn memory/event; it receives no waypoint array, graph, field, or planner future.
 
-The first supported movement profile should be chosen by the benchmark. Do not call a 2D ground cost map
-“volumetric”. A flying field uses a 3D grid and entity clearance; a ground field uses walk evaluator transitions
-and is not the same data structure.
+Likely placement:
 
-Likely code placement after the gate:
+- engine seams and unchanged vanilla execution: path classification/local refinement in `mobs/path.rs` and
+  `mobs/nav.rs`, plus hooks that lend loaded immutable section data and report invalidation;
+- engine-vocabulary DTOs named by `GoalContext`/`BehaviorCx`: `NavigationIntent`, `NavigationStatus`,
+  `NavigationTarget`, `PlannerPolicy`, `GroupKey`, and `GroupAlarm`; these plain bounded types live at the existing
+  engine seam because engine APIs mention them;
+- reusable profiles, section artifacts, HPA*/incremental/flow planners, steering, tactical scheduling, and
+  registration: a new platform-layer crate (working name `horizon-navigation`) reached through
+  `horizon-platform`, re-exporting the seam DTOs;
+- vocabulary/re-export glue may follow the current `horizon-mod-vocab`/`horizon-mod-api` layout, but the opt-in
+  planner implementation does not live in or get called downward from the engine;
+- queued Lua actions/declarations: `event-horizon-lua/src/goal_actions.rs` and entity-part generation, delegating to
+  the platform service;
+- optional vanilla-animal realism consumer: a Horizon-layer entity part behind `horizon-extras`.
 
-- engine data and deterministic reverse search: `horizon-client/src/mobs/shared_navigation.rs`;
-- immutable terrain capture beside `mobs/path.rs`, reusing its resolved `PathType` classification;
-- authoritative scheduling and cache ownership: the server mob loop in
-  `game/creatures.rs` and `game/mobs/creatures/`;
-- platform API types/methods: `horizon-mod-vocab/src/entity/goals.rs`;
-- Lua action only after the native experiment: `event-horizon-lua/src/goal_actions.rs` and generated type docs.
+Because `GoalContext`/`BehaviorCx` and their game backends are engine-owned today, they cannot name or call a
+platform crate directly. Add an engine-owned plain-data hook/backend extension point (at the existing layer seam);
+the platform registers its implementation before worlds start. The engine may invoke that callback without
+depending on platform types. The callback receives bounded intents and engine snapshot handles, and returns compact
+status—not planner objects or platform-owned graph references.
 
-### Data structures and invalidation
+### Threading, determinism, budgets, and caches
 
-Prototype a bounded field:
+The authoritative scheduler runs at a fixed server-tick phase over a stable mob/entity snapshot:
 
-- dense local cell index within a cube/column window;
-- `u16` integration cost (saturating infinity) plus one `u8` predecessor/steering code per reachable cell;
-- reverse Dijkstra for weighted path maluses, not BFS unless every accepted edge is proven equal-cost;
-- fixed neighbor order and coordinate order for deterministic ties;
-- a compact movement-profile key containing evaluator kind, body dimensions bucket, door/float flags, and relevant
-  malus fingerprint.
+- assign every request a `(tick, sequence)` key in entity-ID order;
+- advance gameplay-affecting searches by fixed node/edge expansion counts, not wall-clock duration;
+- process changed sections, groups, alarms, candidates, and ties in stable coordinate/entity order;
+- consume no mob RNG except where a declared behavior explicitly uses `GoalContext::random`;
+- publish immutable paths/fields only at tick boundaries and only if all captured section revisions still match;
+- keep the previous plan or use vanilla A* when an authoritative server-scheduled cache is absent, stale, over
+  budget, or outside loaded terrain.
 
-Only the asynchronous experiment needs a terrain snapshot. Capture resident `Arc<Chunk>` section data after the
-tick's writes are settled; copy-on-write block edits then leave the worker's view immutable. Record the world
-revision and the touched section keys. A completed field is installed only if:
+Workers may build immutable section artifacts from captured `Arc<Chunk>` data, but worker completion order must not
+select a plan, planner kind, or activation tick. The first implementation uses deterministic incremental work on
+the server scheduler. An off-thread artifact may affect gameplay only behind a barrier that waits for the same
+bounded job set and publishes at a predetermined tick; otherwise it is diagnostics/prefetch only and `Auto` ignores
+whether it happens to be ready. Code must not inspect such readiness when choosing a fallback, planner, publication,
+or eviction. No worker calls Lua, mod hooks, or mutates a mob.
 
-1. the world epoch and level still match;
-2. the target/share key still has waiters;
-3. none of its source sections changed since capture.
+Initial configurable ceilings, to be tuned by benchmarks:
 
-The simplest first prototype may reject on any world-revision change. If that discards too much useful work, add
-per-section generation counters as an M infrastructure card. Do not add them preemptively for #58/#59.
+- 12 social neighbors and 32 broad-phase candidates per mob;
+- cohesion/alignment update every 2–5 ticks, avoidance every tick;
+- one group alarm edge per neighbor per alarm generation;
+- planner quotas in node/edge expansions per tick and per level;
+- radius 24 for a dense first field;
+- 8 MiB navigation-cache budget per level, accounted by bytes;
+- one field rebuild per key per configured cadence;
+- bounded tactical candidates (for example 32) and symbolic plan expansions.
 
-Cache fields by the complete key above. Use a deterministic LRU, an 8 MiB per-level default cap, and a 20-tick idle
-expiry for the experiment. A block write marks fields touching that section stale; a target cell or movement-profile
-change selects a different key. Never patch a field in place while mobs sample it: publish an immutable `Arc<Field>`.
+These are safety defaults, not performance claims. Diagnostics report requests, expansions, cache bytes,
+rebuilds, stale discards, fallbacks, detached herd members, and p50/p95 scheduler cost.
 
-### Threading and determinism
+### Testing and benchmark checkpoints
 
-Capture requests at a fixed server-tick phase after block writes and before the next mob decisions. Workers may
-compute reverse Dijkstra, but completion timing must not decide gameplay:
+Vanilla parity remains untouched because no vanilla kind opts in. Keep the existing parity harness on the vanilla
+path. Add Horizon-only behavior fixtures for:
 
-- assign a monotonically increasing request sequence;
-- publish results only at a fixed tick boundary;
-- consume ready results in request-sequence order;
-- define a fixed activation delay (for example, earliest next tick) and keep using the previous valid field until
-  then;
-- on stale, missing, over-budget, or partial fields, fall back to the mob's ordinary navigation.
+- boid separation/alignment/cohesion, leader loss, straggler recovery, grazing spread/regroup, panic TTL/decay,
+  formation obstruction, and local-avoidance deadlock;
+- portal connectivity and local refinement across steps, doors, fluids, and unloaded boundaries;
+- action preconditions and revalidation for jump/climb/dig/bridge;
+- HPA* path reachability, LPA*/D* repair after edits, field shortest weighted costs, stale-result rejection, and
+  deterministic publication under varied worker completion order;
+- fixed-point field quantization preserves route ordering for representative malus/action costs and rejects
+  overflow instead of turning it into a reachable low cost;
+- tactical flank/intercept candidate scoring with independent expected values;
+- memory caps and deterministic eviction.
 
-No worker calls mod hooks or mutates a mob. Positional path-type hooks are resolved while capturing on the server
-thread, or make the profile ineligible for asynchronous fields. A field never consumes a mob or level RNG stream.
-These rules keep a given tick/input history deterministic even when worker scheduling differs.
+Benchmarks are mandatory checkpoints:
 
-Vanilla parity harnesses remain unchanged because no vanilla mob opts in. Add Rust behavior tests for field
-construction/invalidation and a performance benchmark; a parity harness is inappropriate for the Horizon-only
-sharing algorithm. Existing `mob_ai` parity still covers the fallback navigation.
+1. existing A* versus HPA* over short/long paths and block churn;
+2. individual A*, leader paths, and weighted fields for 1/10/50/100/250 same-target mobs;
+3. bitmap+portal versus SVO on open and mixed 3D fixtures;
+4. predictive separation versus ORCA for dense ground cohorts;
+5. action-space and tactical planner expansion budgets.
 
-### Cost gate
+A losing technique is narrowed or replaced, not grounds to remove the feature. For example, if SVO loses in mixed
+Overworld terrain, flying still gets the section graph; if a continuum field is too expensive per tick, cached
+integration fields plus local steering remain.
 
-Before an API:
+### Phased cards
 
-1. Record rewritten-tree p50/p95 pathfinding time for 1, 10, 50, 100, and 250 same-profile mobs chasing one target
-   in a loaded, obstructed region.
-2. Compare ordinary A*, shared-field build plus sampling, and a waypoint/boid baseline.
-3. Include block churn and moving targets; report field reuse, stale-discard, fallback, memory, and worst-tick
-   counts.
-4. Require a material p95 server-tick win at the intended swarm size with no regression below the crossover.
-5. Require paths/steering to respect clearance and forbidden path types. “O(1) sample” alone is not correctness.
-
-If waypoints plus local obstacle avoidance win, close the flow-field experiment. That outcome is consistent with
-the current public SwarmFlyers history.
-
-### Cards
-
-| Card | Size | Depends on | Done when |
+| Phase / card | Size | Depends on | Done when |
 |---|---:|---|---|
-| Same-target swarm benchmark | S | none | Ordinary A*, waypoint/boid, and reverse-field costs and crossover are recorded on fixed fixtures. |
-| Bounded synchronous field prototype | M | benchmark workload | One movement profile builds deterministic costs/steering with clearance and strict cell/memory caps; no public API. |
-| Immutable section capture | M | prototype shows a win | Workers read only captured `Arc<Chunk>` data; stale results never install. |
-| Per-section generations | M | global revision discards too often | Writes invalidate only fields that captured the changed sections. |
-| Server-tick scheduler and deterministic publication | M | immutable capture | Fixed request and activation order; ordinary navigation is the fallback. |
-| Native `GoalContext::move_shared` | S | scheduler and proven win | One native entity part shares fields without persistent handles. |
-| Lua `GoalCtx:move_shared` action | S | native API used successfully | Bounded declaration/action conversion, 10-unit action cost, and no Lua-owned field lifecycle. |
-| Additional movement profile | M each | first profile | Ground, flying, or swimming semantics are implemented and benchmarked separately. |
+| 0A. Record issue/history provenance | XS | none | The exact flow-field/SVO/herd history above is reviewable. |
+| 0B. Fixed navigation benchmark fixtures and counters | S | none | Ground, air, water, churn, crowd, and action-space workloads report expansions, bytes, and tick cost. |
+| 1A. `NavigationProfile` vocabulary and registry | S | none | Profiles are immutable and bounded; request keys include effective per-mob maluses. |
+| 1B. Section revisions and profile cache | M | 1A | Local classifiers invalidate overlapping artifacts; unrestricted hooks take the conservative generation path. |
+| 1C. Dense occupancy/clearance section artifact | M | 1B | Loaded-only 16³ data agrees with existing evaluators for body sizes and cache-safe classifiers. |
+| 1D. Section portal graph | M | 1C | Deterministic profile-specific portals connect and invalidate locally. |
+| 1E. Internal native navigation/group intent seam | S | 1A | First-party consumers can submit bounded intents without committing the public mod API. |
+| 2A. Herd/group identity and bounded neighbor buckets | M | 1E | Membership and nearest-neighbor results are deterministic and capped. |
+| 2B. Separation/alignment/cohesion plus leader following | M | 2A | Groups steer over existing vanilla paths; detached members re-path. |
+| 2C. Grazing drift and regroup | S | 2B | Phase-offset calm movement spreads and regroups without synchronized starts. |
+| 2D. Alarm propagation and stampede | M | 2A | Bounded LOS-aware alarms propagate, decay, and settle deterministically. |
+| 2E. Formation anchor and slots | M | 2A | Stable slots follow a route and blocked members recover individually. |
+| 2F. Predictive separation / ORCA comparison | M | 2A, 0B | One bounded local solver ships for dense cohorts based on fixtures. |
+| 3A. HPA* corridor planner | M | 1D, 1E | Long routes search abstract sections and refine through existing A*. |
+| 3B. Non-destructive action edges | M | 1A | Jump, fall, climb, and swim actions have deterministic costs and revalidation. |
+| 3C. Destructive/building action edges | M | 3B | Door/dig/bridge/pillar actions require capability, permission, resources, and revalidation. |
+| 3D. LPA*/D* Lite retained-route repair | M | 1D, 0B | Sparse edits repair a retained corridor within memory/expansion caps. |
+| 4A. Weighted ground flow field | M | 1C, 2A | Same-profile cohorts share an immutable revision-checked field. |
+| 4B. 3D bitmap/portal versus SVO A/B | S | 0B, 1C | Open/mixed flight fixtures select representations from measured bytes, edits, and expansions. |
+| 4C. Chosen 3D volume representation | M | 4B | Flying/swimming long-range planning uses the winning representation. |
+| 4D. 3D shared field | M | 4C, 4A | Compatible flying/swimming cohorts share bounded weighted fields. |
+| 5A. Tactical candidate service | M | #58/#59, 3A | Native flank, ambush, cutoff, and intercept candidates are bounded and path-scored. |
+| 5B. Utility scorer and role claims | M | 5A | Mobs choose distinct candidates with deterministic utility/tie order. |
+| 5C. Bounded GOAP/HTN action sequences | M | 5B, 3B | Symbolic plans call navigation for costs and obey fact/action/expansion caps. |
+| 6A. Stabilize public platform navigation/group API | S | 1E, platform prototypes/tests above | Entity parts opt into versioned profiles/intents without changing default mobs. |
+| 6B. Lua declarations, actions, and result memories | S | 6A | Lua submits one bounded intent and receives compact status, never planner internals. |
+| 6C. Optional vanilla-animal realism entity part | M | 2B–2D, 6A | Selected kinds opt in behind `horizon-extras`; parity mode registers nothing. |
 
-Recommended order: benchmark, synchronous prototype, then stop unless the result justifies the rest.
+The tracks can overlap after Phase 1: herd algorithms can be built and validated over existing A* before HPA*,
+while smart-mod planners develop in parallel. The Horizon realism entity part ships only after the platform API in
+6A is stable. Flow fields and SVO build on the same profile/revision contracts rather than blocking group behavior.
 
 ### Open questions for the owner
 
-- Is the concrete workload ground parasites, flying parasites, swimmers, or several profiles?
-- How many mobs actually share one target at p50/p95, and how quickly does that target move?
-- Is exact vanilla path selection required, or is visibly different but safe swarm steering acceptable behind the
-  mod's opt-in?
-- Should repulsion mean “find paths away from this target” or only local boid separation? They are different
-  systems.
-- What is the acceptable fallback when chunks are unloaded, a positional path-type hook is active, or the field is
-  stale?
-- Is waypoint/boid steering acceptable if it outperforms a field and produces better motion?
+- Which vanilla kinds should the first opt-in realism profile cover: schooling fish, sheep/cows, horses, wolves, or
+  flying mobs?
+- Should realism be one official `horizon-extras` switch, a per-kind data setting, or only a sample native mod?
+- Which first scary mob proves smart planning, and which actions may it take: climb, jump, dig, bridge, pillar,
+  open doors, or break doors?
+- Must destructive planners honor claims/protection through a mod hook before even considering an edge?
+- What replay/cross-platform determinism level is required for opt-in AI, especially floating-point ORCA?
+- How far may prediction extrapolate player motion, and what information may an AI know without seeing/hearing it?
+- Should groups persist identity across save/load, or be reconstructed deterministically from nearby compatible
+  members?
+- Which flight workload should decide SVO versus section graph: Nether/Elytra-scale open flight, caves, oceans, or
+  all three?
 
 ### Proposed replacement issue text
 
-> **AI performance: benchmark opt-in shared navigation for same-target swarms**
+> **AI: opt-in modern navigation, tactical planning, and herd/group movement**
 >
-> Horizon already implements vanilla ground, wall-climber, water, flying, and amphibious navigation and exposes
-> `move_to` to native and Lua goals. Do not add `horizon.find_path` or per-call movement capability flags.
+> Build a layered native navigation stack while leaving vanilla behavior and parity mode unchanged by default.
+> Existing vanilla A* remains the local executor and fallback.
 >
-> First benchmark ordinary A*, waypoint/boid steering, and one bounded reverse-cost field for a concrete same-target
-> swarm workload. Include moving targets, block churn, memory, stale results, and p95 tick cost. If a field wins,
-> prototype one movement profile behind an opt-in native entity part, with immutable loaded-section capture,
-> deterministic tick-boundary publication, strict memory/cell caps, and ordinary navigation fallback. Add a Lua
-> `GoalCtx:move_shared` action only after the native path is proven. Vanilla mobs remain unchanged.
+> **Navigation data:** add movement profiles, loaded-section revisions, compact occupancy/clearance data, local
+> invalidation, and section/chunk portal graphs. Benchmark a linear 16³ bitmap plus portal graph against a sparse
+> voxel octree for large open 3D flying/swimming spaces; SVO is an internal representation, not a promised API.
+>
+> **Planners:** add HPA* for long routes, weighted shared flow fields for compatible same-goal cohorts, selective
+> LPA*/D* Lite repair for long-lived routes under sparse edits, and opt-in action-space edges for jump/climb/dig/
+> bridge-capable mobs. Add bounded native tactical scoring for flanks, ambushes, cutoffs, and target interception;
+> utility/GOAP/HTN chooses intents above geometric navigation.
+>
+> **Groups:** layer separation/alignment/cohesion, informed-leader following, grazing drift/regrouping, bounded panic
+> propagation, formations, and predictive local avoidance over planner-preferred velocities. Detached or blocked
+> members fall back to ordinary navigation.
+>
+> **API and safety:** native entity parts register immutable profiles and submit intents. Lua gets bounded
+> declarations/actions and compact next-turn results, not graphs, SVO nodes, fields, or pathfinding loops. All work
+> is loaded-only, server-authoritative, expansion-budgeted, revision-checked, deterministically ordered, and capped
+> by bytes/candidates. Optional realistic behavior for vanilla kinds is off by default and registered per kind;
+> existing parity harnesses continue to exercise the unchanged vanilla path.
+>
+> Benchmarks choose representation, crossover, cache sizes, and budgets. They are checkpoints within the feature,
+> not a prerequisite for deciding whether modern pathing is wanted.
 
 ## Recommended cross-issue order
 
 1. #58's XS contract test/example; otherwise consider #58 covered.
-2. #59's `LevelRef::heights` API and consuming-mod sample.
-3. Profile the real mod after those two changes.
-4. Add the native random-position wrapper only if the standoff goal moves to native Rust.
-5. Run #60's swarm benchmark.
-6. Build shared navigation infrastructure only if the benchmark clears its gate.
+2. #59's `LevelRef::heights` API and consuming-mod sample. If caves/bridges are in scope, specify a separate bounded
+   “support below this Y” query rather than overloading a top-of-column heightmap.
+3. Establish #60's profile, section-revision, benchmark-fixture, and neighbor-bucket contracts.
+4. Ship the first herd track (separation/cohesion, leader/informed following, grazing, panic) over existing vanilla
+   A*. This delivers the realism goal without waiting for every planner.
+5. In parallel, build the section portal graph, HPA*, and non-destructive action-space edges for the first smart mod
+   mob.
+6. Add weighted ground fields at the measured cohort crossover; select bitmap/portal versus SVO for 3D from the
+   dedicated A/B fixture, then add the chosen flying/swimming representation.
+7. Add tactical candidates using #58 LOS and #59 height/support facts, followed by utility roles and bounded
+   GOAP/HTN only where a concrete mob needs action sequences.
+8. Expose the proven native profile/intent shapes declaratively to Lua. Keep all hot loops native.
 
-This order reuses current vanilla-equivalent primitives first, keeps Lua's hot path bounded, and avoids building a
-snapshot/cache system for workloads the current tree already handles.
+Benchmarks run throughout to select representations, crossover thresholds, budgets, and cache sizes. They may reject
+SVO, ORCA, continuum-density updates, or incremental repair for a workload; they do not reject modern navigation or
+group movement as a product goal.
 
 ## Sources
 
@@ -659,6 +986,47 @@ Vanilla 26.3 and mappings:
   The 1.21.11 Mojang names correspond to 26.3's mapped `FuzzyPositions`/`LandTargeting`/
   `NoPenaltySolidTargeting` family; Horizon's ports are checked against its pinned 26.3 data and harnesses.
 
+Game-AI and collective-movement literature:
+
+- Reynolds,
+  [“Flocks, Herds, and Schools: A Distributed Behavioral Model”](https://doi.org/10.1145/37402.37406)
+  (SIGGRAPH 1987): separation/collision avoidance, velocity matching/alignment, and local flock centering/cohesion.
+- Reynolds,
+  [“Steering Behaviors for Autonomous Characters”](https://www.red3d.com/cwr/papers/1999/gdc99steer.pdf)
+  (GDC 1999): preferred-velocity steering, arrival, obstacle avoidance, and leader following.
+- Couzin et al.,
+  [“Effective leadership and decision-making in animal groups on the move”](https://doi.org/10.1038/nature03236)
+  (Nature 2005): small informed minorities guide groups through local avoidance/alignment/attraction.
+- Herbert-Read et al.,
+  [“Initiation and spread of escape waves within animal groups”](https://ncbi.nlm.nih.gov/pmc/articles/PMC4448869/)
+  (Royal Society Open Science 2015), and Ginelli et al.,
+  [intermittent grazing/regrouping in sheep](https://www.pnas.org/doi/full/10.1073/pnas.1503749112)
+  (PNAS 2015): local panic propagation and the exploration/cohesion tradeoff.
+- van den Berg et al.,
+  [“Reciprocal n-Body Collision Avoidance”](https://gamma.cs.unc.edu/ORCA/publications/ORCA.pdf)
+  and the [RVO2 implementation](https://gamma.cs.unc.edu/RVO2/): local preferred-velocity constraints for dense
+  reciprocal avoidance; the standard obstacle-aware library is 2D.
+- Treuille, Cooper, and Popović,
+  [“Continuum Crowds”](https://grail.cs.washington.edu/projects/continuum-crowds/continuum-crowds.pdf)
+  (SIGGRAPH 2006): group potential fields coupled to density and average velocity.
+- Botea, Müller, and Schaeffer,
+  [“Near Optimal Hierarchical Path-Finding”](https://www.cs.usask.ca/ftp/pub/horsch/hpa.pdf)
+  (2004): cluster portals, cached crossing costs, and abstract-path refinement.
+- Koenig, Likhachev, and Furcy,
+  [“Lifelong Planning A*”](https://www.cs.cmu.edu/~maxim/files/aij04.pdf), and Koenig and Likhachev,
+  [“D* Lite”](https://cdn.aaai.org/AAAI/2002/AAAI02-072.pdf): retaining search state across graph-cost changes.
+- Brewer,
+  [“3D Flight Navigation Using Sparse Voxel Octrees”](http://www.gameaipro.com/GameAIPro3/GameAIPro3_Chapter21_3D_Flight_Navigation_Using_Sparse_Voxel_Octrees.pdf),
+  and the follow-up [3D voxel benchmark](https://doi.org/10.1609/socs.v9i1.18464): Warframe's mixed-resolution
+  free-space graph and its speed/memory/path-quality tradeoff.
+- Orkin,
+  [“Three States and a Plan: The A.I. of F.E.A.R.”](https://www.gamedevs.org/uploads/three-states-plan-ai-of-fear.pdf):
+  bounded symbolic GOAP above movement; Graham,
+  [“An Introduction to Utility Theory”](https://www.gameaipro.com/GameAIPro/GameAIPro_Chapter09_An_Introduction_to_Utility_Theory.pdf):
+  contextual action scoring; and
+  [HTN strategic game-AI case studies](https://doi.org/10.1609/aiide.v1i1.18717): decomposition of high-level tasks
+  into executable actions.
+
 Mod practice:
 
 - [SmartBrainLib](https://github.com/Tslat/SmartBrainLib) and its
@@ -669,9 +1037,20 @@ Mod practice:
 - [Baritone features and pathing method](https://github.com/cabaletta/baritone/blob/master/FEATURES.md) and
   [A* implementation](https://github.com/cabaletta/baritone/blob/1.19.4/src/main/java/baritone/pathing/calc/AStarPathFinder.java):
   simplified chunk caching, bounded/segmented A*, and loaded-boundary handling.
-- [Carpet PvP](https://github.com/AndrewCTF/Carpet-PvP/) and its
-  [bot documentation](https://github.com/AndrewCTF/Carpet-PvP/blob/main/docs/Bots.md): a specialized Minecraft
-  implementation that switches same-target cohorts from budgeted individual A* to a shared flow field.
+- [Baritone's native Nether pathfinder](https://github.com/babbaj/nether-pathfinder) and
+  [Elytra integration](https://github.com/cabaletta/baritone/blob/054092e4/src/main/java/baritone/process/elytra/NetherPathfinderContext.java):
+  a Minecraft-specific linear octree that lets 3D A* cross large homogeneous air cubes.
+- [FIW Bosses](https://github.com/Fi3w0/Fiw-Bosses#shared-path-finding) provides an opt-in `"pathfinding":
+  "shared"` mode where large minion squads share one path search and replan less often; vanilla pathfinding remains
+  the default. This is shared-path precedent, not evidence that the mod uses a flow field.
+- The separate [Minecraft server parallelism study](https://github.com/tsurutanmen/minecraft-server-parallelism)
+  reports a synthetic 128×128, 25%-wall same-target workload where a one-core flow field took about 0.161 ms versus
+  18.5 ms for per-mob A* at 1,000 mobs. It is a one-machine benchmark, not a shipped mod or a Horizon performance
+  claim, but illustrates the cohort-size crossover that 0B must measure here.
+- [Boids](https://github.com/Tomate0613/boids): an MIT-licensed Fabric mod applying Reynolds'
+  separation/alignment/cohesion to Minecraft fish.
+- [Better Herds](https://www.curseforge.com/minecraft/mc-mods/better-herds): an opt-in mod that layers shared
+  destinations, spacing, grazing/foraging pauses, and local panic propagation on vanilla ground navigation.
 - [SwarmFlyers](https://github.com/anobss/SwarmFlyers) and its
   [published version history](https://modrinth.com/mod/swarm-flyers): a relevant server-side boid project whose
   public description says flow-field pathfinding was replaced by waypoints.
