@@ -197,6 +197,25 @@ checked for syntax only here; whether they exist is checked when they are used. 
   border, `horizon-ctl type` is cut at the field's 12 characters, Backspace edits, Enter reaches the Lua handler with
   exactly the edited text, and the handler closes the screen; the same with a LAN guest over the real connection.
 
+## Reload and inspector (built, 2026-12-02, issue #97)
+
+- The screen and theme registries are replaceable (`set_screens`, `set_themes`; the lists are `Arc` snapshots, so a
+  screen being drawn keeps what it holds), no longer set once at startup. The schemas for screens and themes
+  (`schema/*.schema.json`, `schema/*.xsd`) shipped with the cards that added each kind.
+- `horizon-ctl screen-reload [MOD]` reads the screens and themes again: of every mod whose package is a folder
+  (remembered at startup), and of the dev script mods, whose content pack is published again from their folder
+  (`event_horizon_lua::reload::republish_content`) through a callback the executable installs
+  (`install_content_republisher`: the game cannot name the script host). All or nothing: any failing file names
+  itself and nothing is replaced. An open screen is looked up again by id, its theme resolved again (the old theme is
+  kept when that fails), and its text fields keep their text (cut to the new `max_length`) and focus.
+- Only screens and themes reload: sprites, lang and scripts wait for a restart or `/luareload`.
+- `horizon-ctl screen-inspect` returns the open screen's id, theme, GUI size, every node in preorder with kind, id,
+  translated text, bind and rect, and each text field's value and focus.
+- Checked in a real game (dev mod started with `EH_LUA_MODS`): editing the sample status screen's root style
+  (fill, border, padding) and running `screen-reload` changed the open screen's rect from 136x83 to 156x103 and
+  its look at once; a file with an unknown node type was refused by name and the old screen stayed; an unknown
+  mod id was refused.
+
 ## Looks: a screen can look like anything
 
 Appearance is data too, never hardcoded in the drawing code. A style says how an element looks: colours,

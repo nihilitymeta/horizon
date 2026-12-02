@@ -837,6 +837,8 @@ pub(super) fn content_overlay(
                 continue;
             }
         };
+        // A package that is a folder can have its screens and themes read again (`screen-reload`).
+        super::declared_reload::remember_source(&m.id, source.path, m);
         // What every client must have refuses a server package outright, code or content alone.
         if let Some(e) = content.server_only_refusal(m) {
             return Err(e.into());
@@ -1403,29 +1405,18 @@ fn register_entity_types(mods: &[horizon_client::mod_content::ContentMod]) {
     }
 }
 
-/// the mods' UI screens: set once, from the startup root, as menu types are.
+/// the mods' UI screens and themes, from the startup root (`screen-reload` replaces them later).
 fn register_declared_screens(mods: &[horizon_client::mod_content::ContentMod]) {
-    let themes = horizon_client::mod_content::themes(mods);
-    let themes_set =
-        horizon_client::declared_screen::register_themes(themes.iter().map(|t| (*t).clone()));
-    if !themes_set
-        && horizon_client::declared_screen::registered_themes()
-            .iter()
-            .map(|t| t.id.as_str())
-            .ne(themes.iter().map(|t| t.id.as_str()))
-    {
-        log::warn!("Horizon: the mods' themes changed; restart the game to use them");
-    }
-    let screens = horizon_client::mod_content::screens(mods);
-    let set = horizon_client::declared_screen::register_screens(screens.iter().map(|s| (*s).clone()));
-    if !set
-        && horizon_client::declared_screen::registered_screens()
-            .iter()
-            .map(|s| s.id.as_str())
-            .ne(screens.iter().map(|s| s.id.as_str()))
-    {
-        log::warn!("Horizon: the mods' screens changed; restart the game to use them");
-    }
+    horizon_client::declared_screen::set_themes(
+        horizon_client::mod_content::themes(mods)
+            .into_iter()
+            .cloned(),
+    );
+    horizon_client::declared_screen::set_screens(
+        horizon_client::mod_content::screens(mods)
+            .into_iter()
+            .cloned(),
+    );
 }
 
 /// the mods' menu types, as their entity types: set once, from the startup

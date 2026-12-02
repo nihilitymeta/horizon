@@ -15,7 +15,7 @@ use horizon_client::{
 };
 use horizon_mod_package::content::{Node, NodeKind, style::StyleValue};
 use horizon_mod_runtime::attachments::Holder;
-use std::{collections::HashMap, time::Instant};
+use std::{collections::HashMap, sync::Arc, time::Instant};
 use winit::keyboard::KeyCode;
 
 /// The name a declared screen opens under as the owner of `Screen::Mod`; no mod has this id.
@@ -29,7 +29,9 @@ const DEFAULT_FIELD_CHARS: usize = 32;
 
 /// A declared screen being shown, with the theme it was opened with and its text fields.
 pub(in crate::game) struct DeclaredOpen {
-    screen: &'static horizon_mod_package::content::Screen,
+    screen: Arc<horizon_mod_package::content::Screen>,
+    /// The id of the theme it was opened with (`screen-reload` resolves it again).
+    theme_id: String,
     theme: Theme,
     /// Each text field's editing state, by the field's id.
     fields: HashMap<String, TextField>,
@@ -46,6 +48,41 @@ fn collect_fields<'a>(node: &'a Node, out: &mut Vec<&'a Node>) {
     for child in &node.children {
         collect_fields(child, out);
     }
+}
+
+/// Every node of the tree in preorder, the root first.
+fn preorder<'a>(node: &'a Node, out: &mut Vec<&'a Node>) {
+    out.push(node);
+    for child in &node.children {
+        preorder(child, out);
+    }
+}
+
+/// A fresh editing state for each text field of `screen`, by id.
+fn build_fields(
+    screen: &horizon_mod_package::content::Screen,
+    theme: &Theme,
+) -> HashMap<String, TextField> {
+    let mut nodes = Vec::new();
+    collect_fields(&screen.root, &mut nodes);
+    nodes
+        .into_iter()
+        .filter_map(|node| {
+            let mut field = TextField::new(0, 0, 10, 9);
+            field.bordered = false;
+            field.text_shadow = false;
+            field.max_length = node.max_length.map_or(DEFAULT_FIELD_CHARS, usize::from);
+            field.text_color = match node.style.get("color") {
+                Some(StyleValue::Color(c)) => *c as i32,
+                _ => theme.text_field.color,
+            };
+            field.hint = node
+                .text
+                .as_deref()
+                .map(|key| Text::literal(horizon_client::lang::get(key)));
+            Some((node.id.clone()?, field))
+        })
+        .collect()
 }
 
 /// Where a field's text sits inside its box rect: text height 9, 4 pixels in from the sides.
@@ -67,33 +104,18 @@ impl Game<'_> {
     ) -> Result<(), String> {
         let screen =
             declared_screen::registered_screen(id).ok_or_else(|| format!("no screen {id}"))?;
-        let theme_id = theme.or(screen.theme.as_deref()).unwrap_or(DEFAULT_THEME);
-        let theme = declared_screen::resolve_theme(theme_id)?;
+        let theme_id = theme
+            .or(screen.theme.as_deref())
+            .unwrap_or(DEFAULT_THEME)
+            .to_owned();
+        let theme = declared_screen::resolve_theme(&theme_id)?;
         if !self.mod_screen_open(DECLARED_SCREEN_OWNER) {
             return Err("another screen is open, or the world is not showing".to_owned());
         }
-        let mut nodes = Vec::new();
-        collect_fields(&screen.root, &mut nodes);
-        let fields = nodes
-            .into_iter()
-            .filter_map(|node| {
-                let mut field = TextField::new(0, 0, 10, 9);
-                field.bordered = false;
-                field.text_shadow = false;
-                field.max_length = node.max_length.map_or(DEFAULT_FIELD_CHARS, usize::from);
-                field.text_color = match node.style.get("color") {
-                    Some(StyleValue::Color(c)) => *c as i32,
-                    _ => theme.text_field.color,
-                };
-                field.hint = node
-                    .text
-                    .as_deref()
-                    .map(|key| Text::literal(horizon_client::lang::get(key)));
-                Some((node.id.clone()?, field))
-            })
-            .collect();
+        let fields = build_fields(&screen, &theme);
         self.declared_screen = Some(DeclaredOpen {
             screen,
+            theme_id,
             theme,
             fields,
             focus: None,
@@ -142,8 +164,8 @@ impl Game<'_> {
         };
         let m = Measure(&self.gui.atlas.font);
         let translate = |key: &str| horizon_client::lang::get(key);
-        let laid = declared_screen::layout(open.screen, &m, &translate, &open.theme, area);
-        declared_screen::field_rects(open.screen, &laid)
+        let laid = declared_screen::layout(&open.screen, &m, &translate, &open.theme, area);
+        declared_screen::field_rects(&open.screen, &laid)
     }
 
     /// Lays the screen out in the batch's area and draws it.
@@ -163,10 +185,10 @@ impl Game<'_> {
             synced_number(own?, attachment, field)
         };
         let area = (batch.width as i32, batch.height as i32);
-        let laid = declared_screen::layout(open.screen, &m, &translate, &open.theme, area);
+        let laid = declared_screen::layout(&open.screen, &m, &translate, &open.theme, area);
         let [mx, my] = self.cursor();
         let mut draws = declared_screen::draw(
-            open.screen,
+            &open.screen,
             &laid,
             &m,
             &translate,
@@ -178,7 +200,7 @@ impl Game<'_> {
         );
         // The text and caret of each field, over its themed box.
         let blink = open.focus_since.elapsed().as_millis() as u64;
-        for (id, rect) in declared_screen::field_rects(open.screen, &laid) {
+        for (id, rect) in declared_screen::field_rects(&open.screen, &laid) {
             let Some(field) = open.fields.get(&id) else {
                 continue;
             };
@@ -237,8 +259,8 @@ impl Game<'_> {
         let open = self.open_declared()?;
         let m = Measure(&self.gui.atlas.font);
         let translate = |key: &str| horizon_client::lang::get(key);
-        let laid = declared_screen::layout(open.screen, &m, &translate, &open.theme, area);
-        let id = declared_screen::click(open.screen, &laid, mouse)?;
+        let laid = declared_screen::layout(&open.screen, &m, &translate, &open.theme, area);
+        let id = declared_screen::click(&open.screen, &laid, mouse)?;
         let screen_id = open.screen.id.clone();
         log::info!("Horizon: screen {screen_id} button {id} pressed");
         self.send_ui_message(horizon_protocol::ui_action::Message::Press {
@@ -359,5 +381,108 @@ impl Game<'_> {
             &mod_api::PayloadId(ui_action::CHANNEL.into()),
             mod_api::PayloadBytes(body),
         );
+    }
+
+    /// `screen-reload`: reads the screens and themes of the mods read from a folder again (only `only` when
+    /// given), then refreshes the open screen to the new file. A failure changes nothing and says why.
+    pub(in crate::game) fn reload_declared_screens(
+        &mut self,
+        only: Option<&str>,
+    ) -> Result<String, String> {
+        let report = super::declared_reload::reload(only)?;
+        let note = self.refresh_declared_screen();
+        Ok(format!(
+            "reloaded {} screens and {} themes of {}{}",
+            report.screens,
+            report.themes,
+            report.mods.join(", "),
+            note.map_or_else(String::new, |n| format!("; {n}")),
+        ))
+    }
+
+    /// After a reload the open declared screen is looked up again by id and drawn with its theme read again
+    /// (the old theme if that no longer resolves); its text fields keep what was typed (cut to the field's
+    /// new length) and the focus when the field is still there. A screen that is gone closes. A note when
+    /// something did not carry over.
+    fn refresh_declared_screen(&mut self) -> Option<String> {
+        if !self.declared_screen_open() {
+            return None;
+        }
+        let old = self.declared_screen.take()?;
+        let Some(screen) = declared_screen::registered_screen(&old.screen.id) else {
+            self.mod_screen_close(DECLARED_SCREEN_OWNER);
+            return Some(format!("the open screen {} is gone and was closed", old.screen.id));
+        };
+        let (theme, note) = match declared_screen::resolve_theme(&old.theme_id) {
+            Ok(theme) => (theme, None),
+            Err(why) => (old.theme.clone(), Some(format!("kept the old theme: {why}"))),
+        };
+        let mut fields = build_fields(&screen, &theme);
+        for (id, field) in &mut fields {
+            if let Some(before) = old.fields.get(id) {
+                let kept: String = before.value.chars().take(field.max_length).collect();
+                let len = kept.chars().count();
+                field.value = kept;
+                field.cursor = len;
+                field.highlight = len;
+            }
+        }
+        let focus = old.focus.filter(|id| fields.contains_key(id));
+        self.declared_screen = Some(DeclaredOpen {
+            screen,
+            theme_id: old.theme_id,
+            theme,
+            fields,
+            focus,
+            focus_since: old.focus_since,
+        });
+        note
+    }
+
+    /// `screen-inspect`: the open declared screen as the game lays it out now, for a developer or an agent:
+    /// its id and theme, every node in preorder with its kind, id, text and rect, and the text fields.
+    pub(in crate::game) fn declared_screen_inspect(&self) -> Option<serde_json::Value> {
+        let open = self.open_declared()?;
+        let (w, h) = self.gui_size();
+        let m = Measure(&self.gui.atlas.font);
+        let translate = |key: &str| horizon_client::lang::get(key);
+        let laid = declared_screen::layout(
+            &open.screen,
+            &m,
+            &translate,
+            &open.theme,
+            (w as i32, h as i32),
+        );
+        let mut nodes = Vec::new();
+        let mut order = Vec::new();
+        preorder(&open.screen.root, &mut order);
+        for (node, rect) in order.into_iter().zip(laid.rects()) {
+            nodes.push(serde_json::json!({
+                "kind": node.kind.name(),
+                "id": node.id,
+                "text": node.text.as_deref().map(translate),
+                "bind": node.bind,
+                "rect": [rect.x, rect.y, rect.w, rect.h],
+            }));
+        }
+        let mut fields: Vec<_> = open
+            .fields
+            .iter()
+            .map(|(id, f)| {
+                serde_json::json!({
+                    "id": id,
+                    "value": f.value,
+                    "focused": open.focus.as_deref() == Some(id.as_str()),
+                })
+            })
+            .collect();
+        fields.sort_by_key(|f| f["id"].as_str().map(str::to_owned));
+        Some(serde_json::json!({
+            "screen": open.screen.id,
+            "theme": open.theme_id,
+            "gui": [w as i32, h as i32],
+            "nodes": nodes,
+            "fields": fields,
+        }))
     }
 }

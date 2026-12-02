@@ -617,51 +617,84 @@ pub fn field_at(screen: &Screen, laid: &Laid, mouse: (i32, i32)) -> Option<Strin
         .and_then(|(node, _)| node.id.clone())
 }
 
-/// The screens of the loaded mods, set once at startup (a change needs a restart, as menu types do).
-static SCREENS: std::sync::OnceLock<Vec<Screen>> = std::sync::OnceLock::new();
+/// The mod screens and themes of the loaded mods. A dev reload replaces either list as a whole.
+struct Registry {
+    screens: Vec<std::sync::Arc<Screen>>,
+    themes: Vec<std::sync::Arc<ThemeDef>>,
+}
 
-/// Registers the content mods' screens, a list set once per process (false when it already was).
-pub fn register_screens(screens: impl IntoIterator<Item = Screen>) -> bool {
-    if SCREENS.get().is_some() {
-        return false;
-    }
-    SCREENS.set(screens.into_iter().collect()).is_ok()
+static REGISTRY: std::sync::RwLock<Registry> = std::sync::RwLock::new(Registry {
+    screens: Vec::new(),
+    themes: Vec::new(),
+});
+
+fn read_registry() -> std::sync::RwLockReadGuard<'static, Registry> {
+    REGISTRY.read().unwrap_or_else(|e| e.into_inner())
+}
+
+fn write_registry() -> std::sync::RwLockWriteGuard<'static, Registry> {
+    REGISTRY.write().unwrap_or_else(|e| e.into_inner())
+}
+
+/// Replaces the registered screens with `screens`, in the order given. Snapshots taken earlier
+/// keep the screens they hold.
+pub fn set_screens(screens: impl IntoIterator<Item = Screen>) {
+    let screens: Vec<std::sync::Arc<Screen>> =
+        screens.into_iter().map(std::sync::Arc::new).collect();
+    write_registry().screens = screens;
 }
 
 /// The registered screens, in registry order.
-pub fn registered_screens() -> &'static [Screen] {
-    SCREENS.get().map_or(&[], Vec::as_slice)
+pub fn registered_screens() -> Vec<std::sync::Arc<Screen>> {
+    read_registry().screens.clone()
 }
 
 /// The registered screen with the id `<namespace>:<name>`.
-pub fn registered_screen(id: &str) -> Option<&'static Screen> {
-    registered_screens().iter().find(|s| s.id == id)
+pub fn registered_screen(id: &str) -> Option<std::sync::Arc<Screen>> {
+    read_registry().screens.iter().find(|s| s.id == id).cloned()
 }
 
-/// The mod themes of the loaded mods, set once at startup (a change needs a restart).
-static THEMES: std::sync::OnceLock<Vec<ThemeDef>> = std::sync::OnceLock::new();
-
-/// Registers the content mods' themes, a list set once per process (false when it already was).
-pub fn register_themes(themes: impl IntoIterator<Item = ThemeDef>) -> bool {
-    if THEMES.get().is_some() {
-        return false;
-    }
-    THEMES.set(themes.into_iter().collect()).is_ok()
+/// Replaces the registered mod themes with `themes`, in the order given. Snapshots taken earlier
+/// keep the themes they hold.
+pub fn set_themes(themes: impl IntoIterator<Item = ThemeDef>) {
+    let themes: Vec<std::sync::Arc<ThemeDef>> =
+        themes.into_iter().map(std::sync::Arc::new).collect();
+    write_registry().themes = themes;
 }
 
 /// The registered themes, in registry order.
-pub fn registered_themes() -> &'static [ThemeDef] {
-    THEMES.get().map_or(&[], Vec::as_slice)
+pub fn registered_themes() -> Vec<std::sync::Arc<ThemeDef>> {
+    read_registry().themes.clone()
 }
 
 /// The registered theme with the id `<namespace>:<name>`.
-pub fn registered_theme(id: &str) -> Option<&'static ThemeDef> {
-    registered_themes().iter().find(|t| t.id == id)
+pub fn registered_theme(id: &str) -> Option<std::sync::Arc<ThemeDef>> {
+    read_registry().themes.iter().find(|t| t.id == id).cloned()
 }
 
-/// Resolves the theme `id` with the registry's mod themes.
+/// What republishes the content of the dev mods a script host runs (only the mod with the given id, when given),
+/// for a reload: the pack folder of each, or why one failed. The executable above the game installs it; the game cannot name the host.
+type ContentRepublisher =
+    Box<dyn Fn(Option<&str>) -> Vec<Result<std::path::PathBuf, String>> + Send + Sync>;
+
+static REPUBLISHER: std::sync::OnceLock<ContentRepublisher> = std::sync::OnceLock::new();
+
+/// Installs the dev content republisher, once (a second call changes nothing).
+pub fn install_content_republisher(republisher: ContentRepublisher) {
+    let _ = REPUBLISHER.set(republisher);
+}
+
+/// The fresh pack folders of the dev mods' content, or the errors; empty when no republisher is installed.
+pub fn republish_dev_content(only: Option<&str>) -> Vec<Result<std::path::PathBuf, String>> {
+    REPUBLISHER.get().map_or_else(Vec::new, |f| f(only))
+}
+
+/// Resolves the theme `id` with the registry's mod themes, all from one snapshot of the list.
 pub fn resolve_theme(id: &str) -> Result<Theme, String> {
-    resolve_theme_with(id, &registered_theme)
+    let themes = registered_themes();
+    resolve_theme_with(id, &|want: &str| {
+        themes.iter().find(|t| t.id == want).map(|t| &**t)
+    })
 }
 
 /// Resolves the theme `id`: the built-in themes, or a mod theme looked up with `lookup`. A
@@ -1249,6 +1282,71 @@ mod tests {
         };
         assert!(resolve("ruby:t0", &chain(8)).is_ok());
         assert!(resolve("ruby:t0", &chain(9)).is_err());
+    }
+
+    /// Serialises the tests that touch the process-wide registry.
+    static REGISTRY_TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
+    fn registry_screen(id: &str) -> Screen {
+        Screen {
+            id: id.to_owned(),
+            theme: None,
+            menu: None,
+            root: label("screen.title"),
+        }
+    }
+
+    #[test]
+    fn declared_screen_registry_set_screens_replaces_the_whole_list() {
+        let _guard = REGISTRY_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        set_screens([registry_screen("ruby:a"), registry_screen("ruby:b")]);
+        let old_a = registered_screen("ruby:a").unwrap();
+        assert!(registered_screen("ruby:b").is_some());
+
+        set_screens([registry_screen("ruby:c")]);
+        assert!(registered_screen("ruby:a").is_none());
+        assert!(registered_screen("ruby:b").is_none());
+        assert_eq!(registered_screen("ruby:c").unwrap().id, "ruby:c");
+        assert_eq!(registered_screens().len(), 1);
+        // The snapshot taken before the replacement still holds the old screen.
+        assert_eq!(old_a.id, "ruby:a");
+
+        set_screens(Vec::<Screen>::new());
+    }
+
+    #[test]
+    fn declared_screen_registry_set_themes_replaces_the_whole_list() {
+        let _guard = REGISTRY_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        set_themes([def("ruby:a", None, &[]), def("ruby:b", None, &[])]);
+        let old_a = registered_theme("ruby:a").unwrap();
+        assert!(registered_theme("ruby:b").is_some());
+
+        set_themes([def("ruby:c", None, &[])]);
+        assert!(registered_theme("ruby:a").is_none());
+        assert!(registered_theme("ruby:b").is_none());
+        assert_eq!(registered_theme("ruby:c").unwrap().id, "ruby:c");
+        assert_eq!(registered_themes().len(), 1);
+        // The snapshot taken before the replacement still holds the old theme.
+        assert_eq!(old_a.id, "ruby:a");
+
+        set_themes(Vec::<ThemeDef>::new());
+    }
+
+    #[test]
+    fn declared_screen_registry_resolve_theme_follows_the_registry() {
+        let _guard = REGISTRY_TEST_LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        set_themes([def(
+            "ruby:dark",
+            Some("minecraft:vanilla"),
+            &[("label.color", StyleValue::Color(0xFFFF_0000))],
+        )]);
+        let mut want = Theme::vanilla();
+        want.label.color = 0xFFFF_0000u32 as i32;
+        assert_eq!(resolve_theme("ruby:dark"), Ok(want));
+
+        set_themes(Vec::<ThemeDef>::new());
+        let err = resolve_theme("ruby:dark").unwrap_err();
+        assert!(err.contains("unknown theme ruby:dark"), "{err}");
     }
 
     #[test]

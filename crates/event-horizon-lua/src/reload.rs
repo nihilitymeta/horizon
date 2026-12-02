@@ -86,6 +86,8 @@ pub enum ReloadError {
     Declaration(Vec<String>),
     /// The new scripts failed to run or to declare (a syntax error, say); the text is the error.
     Failed(String),
+    /// The mod's content (assets, data, lang) could not be published again; the text says which file and why.
+    Content(String),
 }
 
 impl fmt::Display for ReloadError {
@@ -103,6 +105,7 @@ impl fmt::Display for ReloadError {
                 what.join("; ")
             ),
             ReloadError::Failed(why) => write!(f, "its new scripts failed: {why}"),
+            ReloadError::Content(why) => write!(f, "its content could not be published: {why}"),
         }
     }
 }
@@ -112,6 +115,30 @@ impl fmt::Display for ReloadError {
 pub fn reload(id: &str) -> Result<Reloaded, ReloadError> {
     let context = CONTEXT.get().ok_or(ReloadError::NotLoaded)?;
     reload_in(context, id)
+}
+
+/// Publishes the content pack (assets, data, lang) of the dev-path Lua mod `id` again from its folder, as the
+/// load did, and returns the pack's folder (`None` when the mod has no content): the game reads the mod's
+/// screens and themes from it. The mod's scripts are not touched. Errors as [`reload`]: the mod is not loaded,
+/// is not a dev mod, or its folder no longer loads.
+pub fn republish_content(id: &str) -> Result<Option<PathBuf>, ReloadError> {
+    let context = CONTEXT.get().ok_or(ReloadError::NotLoaded)?;
+    let m = context
+        .mods
+        .iter()
+        .find(|m| m.id() == id)
+        .ok_or(ReloadError::NotLoaded)?;
+    if !m.is_dev() {
+        return Err(ReloadError::NotADevMod);
+    }
+    let scan = discover::scan_on(&context.game_dir, &context.dev_paths, context.dedicated);
+    let scanned = scan
+        .loaded
+        .iter()
+        .find(|s| s.dev && s.found.id == id)
+        .ok_or_else(|| ReloadError::Unreadable("its folder no longer loads as a mod".to_owned()))?;
+    crate::assets::publish(&context.game_dir, &scanned.package)
+        .map_err(|e| ReloadError::Content(e.to_string()))
 }
 
 /// The ids of the loaded mods a `reload` may reload: the ones started from a dev path, in load order.
