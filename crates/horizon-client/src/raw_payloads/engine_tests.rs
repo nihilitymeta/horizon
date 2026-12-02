@@ -46,8 +46,8 @@ fn engine_only_installation_has_no_mod_declarations_and_needs_no_mod_handler() {
     assert!(!local.has_mod_declarations());
     // A client receives the engine channel with no mod callback for it.
     let entries = accepted(&local, Some(&local.manifest));
-    // The engine's two channels: attachment sync and the UI screen opener.
-    assert_eq!(entries.len(), 2);
+    // The engine's three channels: attachment sync, the UI screen opener and its button press.
+    assert_eq!(entries.len(), 3);
     assert!(local.freeze(&entries, Side::Client).is_ok());
 }
 

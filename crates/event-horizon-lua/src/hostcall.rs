@@ -1123,6 +1123,10 @@ mod tests {
             self.writes += 1;
             true
         }
+        fn player_close_screen(&mut self, _: PlayerRef) -> bool {
+            self.writes += 1;
+            true
+        }
         fn player_give_stack(
             &mut self,
             _: PlayerRef,
@@ -2413,7 +2417,7 @@ mod tests {
                     && !line.starts_with("menu_part.")
             })
             .collect();
-        assert_eq!(lines.len(), 819);
+        assert_eq!(lines.len(), 820);
         // The BlockPart methods: one line each, emitted or with its reason.
         let parts: Vec<&str> = coverage
             .lines()
@@ -2521,7 +2525,7 @@ mod tests {
             .filter(|line| line.ends_with(" emitted"))
             .count();
         assert_eq!(emitted, crate::generated::hooks::EMITTED.len());
-        assert!(coverage.contains("# hooks: 819, emitted: 446, skipped: 373\n"));
+        assert!(coverage.contains("# hooks: 820, emitted: 447, skipped: 373\n"));
         assert!(lines.contains(&"loot_function emitted"));
         assert!(lines.contains(&"loot_condition emitted"));
         assert!(lines.contains(&"player_command emitted"));

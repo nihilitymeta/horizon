@@ -1736,6 +1736,9 @@ struct Game<'a> {
     /// The declared UI screen shown while `Screen::Mod` is owned by `DECLARED_SCREEN_OWNER`
     /// (game/modding/declared_screens.rs).
     declared_screen: Option<declared_screens::DeclaredOpen>,
+    /// The declared UI screen the server opened for each guest, by connection, to check a button press
+    /// against (game/modding/native_player_open_screen.rs).
+    ui_screens_open: std::collections::HashMap<u32, native_player_open_screen::UiScreenOpen>,
     /// Meshed sections waiting for an upload budget (Horizon settings).
     pending_uploads: horizon_client::streaming::PendingUploads,
     upload_pace: upload_pace::UploadPace,
@@ -11619,6 +11622,7 @@ impl<'a> Game<'a> {
             native_net: Default::default(),
             native_mod_screen: None,
             declared_screen: None,
+            ui_screens_open: Default::default(),
             sky_darken_memo: Default::default(),
             water_plane_memo: Default::default(),
             water_plane_scan: Default::default(),
