@@ -288,6 +288,14 @@ for one id are refused). It sets properties per element, and may build on a `par
   menu sets `own_background` and not `own_labels`: the screen draws its own background (the frames above), and the
   engine draws the items and leaves out the plain panel and the slot frames.
 
+## Declared menus (built, #101)
+
+- A declared screen whose `menu` names a content menu type is that menu's layout. When the type opens with no block
+  of its own, the window uses this screen before the native `menu_screen` hook; with several screens naming the same
+  menu, the smallest id wins and a warning says so. An unplaced container slot refuses the screen, as the hook's
+  layout is refused. The screen's nodes (its panel, labels, slot frames) are drawn behind the slots, as the menu's
+  background, and the slots, tooltips, clicks, shift-click and Escape stay the engine's.
+
 ## Split into cards (all in the Backlog)
 
 | Card | Size | Done when |

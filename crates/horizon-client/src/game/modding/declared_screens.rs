@@ -93,6 +93,57 @@ fn place(field: &mut TextField, rect: &Rect) {
     field.height = 9;
 }
 
+/// The area a declared screen is first laid out in to find its size: large enough for any screen.
+const MENU_PROBE_AREA: i32 = 4096;
+
+/// The declared screen that is the layout of content menu `menu` (its `menu` names it): the registered
+/// screen with the smallest id when several name it (a warning says so). Returns the screen, its theme
+/// and the menu's layout with `slot_count` container slots, the root at the origin. None when no screen
+/// names the menu, or its theme does not resolve.
+pub(in crate::game) fn declared_menu(
+    menu: &str,
+    slot_count: usize,
+    m: &Measure,
+    translate: &dyn Fn(&str) -> String,
+) -> Option<(
+    Arc<horizon_mod_package::content::Screen>,
+    Theme,
+    mod_api::Screen,
+)> {
+    let mut matching: Vec<_> = declared_screen::registered_screens()
+        .into_iter()
+        .filter(|s| s.menu.as_deref() == Some(menu))
+        .collect();
+    matching.sort_by(|a, b| a.id.cmp(&b.id));
+    let screen = matching.first()?.clone();
+    if matching.len() > 1 {
+        log::warn!(
+            "Horizon: {} screens name the menu {menu}; {} is used",
+            matching.len(),
+            screen.id
+        );
+    }
+    let theme_id = screen.theme.as_deref().unwrap_or(DEFAULT_THEME);
+    let theme = match declared_screen::resolve_theme(theme_id) {
+        Ok(theme) => theme,
+        Err(why) => {
+            log::warn!("Horizon: screen {} for menu {menu}: {why}", screen.id);
+            return None;
+        }
+    };
+    let probe = declared_screen::layout(
+        &screen,
+        m,
+        translate,
+        &theme,
+        (MENU_PROBE_AREA, MENU_PROBE_AREA),
+    );
+    let root = *probe.rects().first()?;
+    let laid = declared_screen::layout(&screen, m, translate, &theme, (root.w, root.h));
+    let layout = declared_screen::menu_layout(&screen, &laid, slot_count);
+    Some((screen, theme, layout))
+}
+
 impl Game<'_> {
     /// Opens the registered screen `id` (`<namespace>:<name>`) over the world, drawn with `theme` (a
     /// theme id) or else the screen's own, or else vanilla's. Errors say why it did not open: no such
@@ -168,14 +219,14 @@ impl Game<'_> {
         declared_screen::field_rects(&open.screen, &laid)
     }
 
-    /// Lays the screen out in the batch's area and draws it.
-    pub(in crate::game) fn draw_declared_screen(&self, batch: &mut HudBatch) {
-        let Some(open) = self.open_declared() else {
-            return;
-        };
+    /// The measure, the translation and the bound values the declared screens draw with. A bind
+    /// (`<namespace>:<name>.<field>`) reads the viewing player's own synced attachment.
+    fn with_declared_inputs<R>(
+        &self,
+        draw: impl FnOnce(&Measure<'_>, &dyn Fn(&str) -> String, &dyn Fn(&str) -> Option<f64>) -> R,
+    ) -> R {
         let m = Measure(&self.gui.atlas.font);
         let translate = |key: &str| horizon_client::lang::get(key);
-        // A bind (`<namespace>:<name>.<field>`) reads the viewing player's own synced attachment.
         let own = self
             .remote
             .as_ref()
@@ -184,32 +235,73 @@ impl Game<'_> {
             let (attachment, field) = bind.rsplit_once('.')?;
             synced_number(own?, attachment, field)
         };
+        draw(&m, &translate, &values)
+    }
+
+    /// Lays the screen out in the batch's area and draws it.
+    pub(in crate::game) fn draw_declared_screen(&self, batch: &mut HudBatch) {
+        let Some(open) = self.open_declared() else {
+            return;
+        };
         let area = (batch.width as i32, batch.height as i32);
-        let laid = declared_screen::layout(&open.screen, &m, &translate, &open.theme, area);
         let [mx, my] = self.cursor();
-        let mut draws = declared_screen::draw(
-            &open.screen,
-            &laid,
-            &m,
-            &translate,
-            &values,
-            &open.theme,
-            (mx as i32, my as i32),
-            0,
-            open.focus.as_deref(),
-        );
-        // The text and caret of each field, over its themed box.
         let blink = open.focus_since.elapsed().as_millis() as u64;
-        for (id, rect) in declared_screen::field_rects(&open.screen, &laid) {
-            let Some(field) = open.fields.get(&id) else {
-                continue;
-            };
-            let mut field = field.clone();
-            place(&mut field, &rect);
-            field.focused = open.focus.as_deref() == Some(id.as_str());
-            field.draw(&mut draws, &m, blink, None);
-        }
-        horizon_client::screen_draw::paint(batch, &self.gui.atlas, &draws);
+        self.with_declared_inputs(|m, translate, values| {
+            let laid = declared_screen::layout(&open.screen, m, translate, &open.theme, area);
+            let mut draws = declared_screen::draw(
+                &open.screen,
+                &laid,
+                m,
+                translate,
+                values,
+                &open.theme,
+                (mx as i32, my as i32),
+                0,
+                open.focus.as_deref(),
+            );
+            // The text and caret of each field, over its themed box.
+            for (id, rect) in declared_screen::field_rects(&open.screen, &laid) {
+                let Some(field) = open.fields.get(&id) else {
+                    continue;
+                };
+                let mut field = field.clone();
+                place(&mut field, &rect);
+                field.focused = open.focus.as_deref() == Some(id.as_str());
+                field.draw(&mut draws, m, blink, None);
+            }
+            horizon_client::screen_draw::paint(batch, &self.gui.atlas, &draws);
+        });
+    }
+
+    /// Draws the declared screen of a content menu (`screen`, laid out by [`declared_menu`]) as the
+    /// menu's background: its root's top left at `(ox, oy)`, its size `(w, h)`. The engine draws the
+    /// slots over it.
+    pub(in crate::game) fn draw_declared_menu(
+        &self,
+        batch: &mut HudBatch,
+        screen: &horizon_mod_package::content::Screen,
+        theme: &Theme,
+        (ox, oy): (i32, i32),
+        (w, h): (i32, i32),
+    ) {
+        // The layout centres the root, so an area of twice the origin plus the size puts it there.
+        let area = (2 * ox + w, 2 * oy + h);
+        let [mx, my] = self.cursor();
+        self.with_declared_inputs(|m, translate, values| {
+            let laid = declared_screen::layout(screen, m, translate, theme, area);
+            let draws = declared_screen::draw(
+                screen,
+                &laid,
+                m,
+                translate,
+                values,
+                theme,
+                (mx as i32, my as i32),
+                0,
+                None,
+            );
+            horizon_client::screen_draw::paint(batch, &self.gui.atlas, &draws);
+        });
     }
 
     /// A left click on the open declared screen. A click in a text field focuses it and places its caret;
@@ -484,5 +576,76 @@ impl Game<'_> {
             "nodes": nodes,
             "fields": fields,
         }))
+    }
+}
+
+#[cfg(test)]
+mod declared_menu_tests {
+    use super::*;
+    use horizon_client::{font::Font, hud::Rect as HudRect, screen_draw::Measure};
+    use horizon_mod_package::content::{Node, NodeKind, Screen as ContentScreen};
+    use std::collections::HashMap;
+
+    fn font() -> Font {
+        // The missing-glyph metrics let this test run without game assets.
+        Font::load(
+            &horizon_assets::resource_source::ResourceSource::default(),
+            &HashMap::new(),
+            &[],
+            (1, 1),
+            (0, 0),
+            HudRect {
+                u0: 0.0,
+                v0: 0.0,
+                u1: 1.0,
+                v1: 1.0,
+                w: 1,
+                h: 1,
+            },
+        )
+    }
+
+    fn node(kind: NodeKind, slot: Option<u16>, children: Vec<Node>) -> Node {
+        Node {
+            kind,
+            id: None,
+            text: None,
+            bind: None,
+            max_length: None,
+            slot,
+            style: Default::default(),
+            children,
+        }
+    }
+
+    #[test]
+    fn a_declared_screen_naming_a_menu_is_its_layout_and_other_menus_have_none() {
+        let menu = "ruby:declared_press_test";
+        let panel = node(
+            NodeKind::Panel,
+            None,
+            vec![node(NodeKind::ItemSlot, Some(0), Vec::new())],
+        );
+        let previous = declared_screen::registered_screens();
+        declared_screen::set_screens([ContentScreen {
+            id: "ruby:press_test".to_owned(),
+            theme: None,
+            menu: Some(menu.to_owned()),
+            root: panel,
+        }]);
+        let f = font();
+        let m = Measure(&f);
+        let translate = |key: &str| key.to_owned();
+        let found = declared_menu(menu, 1, &m, &translate);
+        let other = declared_menu("ruby:no_declared_menu_test", 1, &m, &translate);
+        declared_screen::set_screens(previous.into_iter().map(|s| (*s).clone()));
+
+        let (screen, _theme, layout) = found.expect("the declared screen answers its menu");
+        assert_eq!(screen.id, "ruby:press_test");
+        // A vanilla panel pads its item slot by 6 on each side: the slot's frame is 18 px at (6, 6),
+        // and its item sits 1 px inside the frame.
+        assert_eq!(layout.slots, vec![Some([7.0, 7.0])]);
+        assert_eq!((layout.width, layout.height), (30.0, 30.0));
+        assert!(other.is_none());
     }
 }

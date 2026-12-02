@@ -43,16 +43,39 @@ impl Game<'_> {
     }
 
     /// The client layout for a content menu that has no matching block
-    /// container. Every declared slot needs a finite coordinate pair.
+    /// container: a declared screen whose `menu` names it, else the native
+    /// `menu_screen` hook. Every declared slot needs a finite coordinate pair.
     /// The recipe-book layout's server placement is scoped to a block container.
-    fn blockless_menu_screen(&self, menu: &str) -> Option<mod_api::Screen> {
+    /// Returns the layout and the declared screen and theme it comes from, if any.
+    fn blockless_menu_screen(
+        &self,
+        menu: &str,
+    ) -> Option<(
+        mod_api::Screen,
+        Option<(
+            std::sync::Arc<horizon_mod_package::content::Screen>,
+            horizon_client::declared_screen::Theme,
+        )>,
+    )> {
         let menu_type = horizon_client::containers::mod_menu_type(menu)?;
-        let mut screen = None;
-        self.native_menu_screen(mod_api::__private::MenuScreenCall {
+        let m = horizon_client::screen_draw::Measure(&self.gui.atlas.font);
+        let translate = |key: &str| horizon_client::lang::get(key);
+        let (screen, declared) = match crate::game::declared_screens::declared_menu(
             menu,
-            screen: &mut screen,
-        });
-        let screen = screen?;
+            menu_type.slots,
+            &m,
+            &translate,
+        ) {
+            Some((declared, theme, layout)) => (layout, Some((declared, theme))),
+            None => {
+                let mut screen = None;
+                self.native_menu_screen(mod_api::__private::MenuScreenCall {
+                    menu,
+                    screen: &mut screen,
+                });
+                (screen?, None)
+            }
+        };
         if screen.slots.len() != menu_type.slots
             || screen
                 .slots
@@ -71,7 +94,7 @@ impl Game<'_> {
             );
             return None;
         }
-        Some(screen)
+        Some((screen, declared))
     }
 
     /// Open the matching block's screen or the content menu type's layout.
@@ -87,15 +110,18 @@ impl Game<'_> {
         self.clear_mod_book_placement_screen();
         self.mod_screen = None;
         let block = target.and_then(|pos| self.screen_block_for_menu(pos, menu));
-        let screen = match &block {
+        let (screen, declared) = match &block {
             Some(block) => {
                 let mut screen = mod_api::RecipeBookLayout::registered_screen(menu);
                 if screen.is_none() {
                     self.native_screen(block, &mut screen);
                 }
-                screen
+                (screen, None)
             }
-            None => self.blockless_menu_screen(menu),
+            None => match self.blockless_menu_screen(menu) {
+                Some((screen, declared)) => (Some(screen), declared),
+                None => (None, None),
+            },
         };
         if let Some(screen) = screen {
             self.mod_screen = Some(OpenNativeScreen {
@@ -108,6 +134,7 @@ impl Game<'_> {
                 window,
                 block,
                 screen,
+                declared,
                 data: Vec::new(),
                 extra,
             });

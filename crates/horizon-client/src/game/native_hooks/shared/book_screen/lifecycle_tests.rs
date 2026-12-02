@@ -79,6 +79,7 @@ fn entering_inventory_requests_catalogue_for_preinstalled_bound_screen() {
                 key: (i32::MIN, 0, 0),
                 window: 1,
                 block: Some("bound:block".into()),
+                declared: None,
                 data: Vec::new(),
                 extra: None,
                 screen: mod_api::RecipeBookLayout::registered_screen("bound:menu").unwrap(),
@@ -144,6 +145,7 @@ fn authoritative_custom_book_rebuilds_cached_geometry_without_observe_screen() {
                 key: (i32::MIN, 0, 0),
                 window: 1,
                 block: Some("minecraft:stone".into()),
+                declared: None,
                 data: Vec::new(),
                 extra: None,
                 screen: mod_api::Screen {
