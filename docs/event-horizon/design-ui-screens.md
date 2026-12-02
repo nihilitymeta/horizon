@@ -269,6 +269,16 @@ for one id are refused). It sets properties per element, and may build on a `par
   an unknown theme refused by name; the sample's `styled` screen, whose node styles resize and recolour its
   panel, title, bar and one button.
 
+## Slots and menus (built, 2026-12-02, issue #99)
+
+- An `item_slot` node places one slot of the screen's menu: `{"type": "item_slot", "slot": 3}` or
+  `<item_slot slot="3"/>`. The `slot` is the index in the menu's slots, 0 up, and is required; the `id` is optional;
+  a theme or the node's `style` sets `width` and `height`. A `player_inventory` node marks where the 3x9 inventory and
+  the hotbar sit (`{"type": "player_inventory"}`); it takes an optional `id` and `style` only. Both need the screen's
+  `menu`, a screen has at most one `player_inventory`, and no two item slots share an index. When the menu type is
+  declared in the same package, a slot at or past its `slots` is refused. The client does not draw either node yet
+  (card #100).
+
 ## Split into cards (all in the Backlog)
 
 | Card | Size | Done when |

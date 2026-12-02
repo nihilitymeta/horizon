@@ -22,6 +22,8 @@ pub enum NodeKind {
     Button,
     Bar,
     TextField,
+    ItemSlot,
+    PlayerInventory,
 }
 
 impl NodeKind {
@@ -35,6 +37,8 @@ impl NodeKind {
             NodeKind::Button => "button",
             NodeKind::Bar => "bar",
             NodeKind::TextField => "text_field",
+            NodeKind::ItemSlot => "item_slot",
+            NodeKind::PlayerInventory => "player_inventory",
         }
     }
 }
@@ -50,6 +54,8 @@ pub struct Node {
     pub bind: Option<String>,
     /// The most characters a text field takes, 1 to 256; only a text field has it.
     pub max_length: Option<u16>,
+    /// The index of an item slot in the menu's slots; only an item slot has it, and it has one.
+    pub slot: Option<u16>,
     /// Overrides of the theme for this node; keys are property names without the element.
     pub style: Props,
     pub children: Vec<Node>,
@@ -82,6 +88,7 @@ struct RawNode {
     text: Option<String>,
     bind: Option<String>,
     max_length: Option<u16>,
+    slot: Option<u16>,
     #[serde(default, deserialize_with = "deserialize_style")]
     style: BTreeMap<String, String>,
     #[serde(default)]
@@ -127,10 +134,10 @@ fn style_pairs(name: &str, text: &str) -> Result<BTreeMap<String, String>, Strin
     Ok(out)
 }
 
-/// The XML `max_length` attribute: decimal digits only, read as a u16 (the range 1 to 256 is
+/// The XML `max_length` or `slot` attribute: decimal digits only, read as a u16 (the range is
 /// checked with the rest of the node).
-fn max_length_xml(name: &str, text: &str) -> Result<u16, String> {
-    let bad = || format!("{name}: max_length {text:?} is a whole number");
+fn whole_xml(name: &str, attr: &str, text: &str) -> Result<u16, String> {
+    let bad = || format!("{name}: {attr} {text:?} is a whole number");
     if text.is_empty() || !text.bytes().all(|b| b.is_ascii_digit()) {
         return Err(bad());
     }
@@ -160,7 +167,7 @@ fn nodes_error(name: &str) -> String {
 }
 
 /// Reads the XML form into the raw tree. `<screen>` holds exactly one node; only `theme` and
-/// `menu` on `<screen>`, only `id`, `text`, `bind`, `max_length` and `style` on a node; no text, DOCTYPE, CDATA or
+/// `menu` on `<screen>`, only `id`, `text`, `bind`, `max_length`, `slot` and `style` on a node; no text, DOCTYPE, CDATA or
 /// processing instructions. Depth and count are bounded here too, so a hostile file cannot
 /// build a tree that is too deep to drop.
 fn parse_xml(name: &str, bytes: &[u8]) -> Result<RawScreen, String> {
@@ -232,6 +239,7 @@ fn parse_xml(name: &str, bytes: &[u8]) -> Result<RawScreen, String> {
                     text: None,
                     bind: None,
                     max_length: None,
+                    slot: None,
                     style: BTreeMap::new(),
                     children: Vec::new(),
                 };
@@ -241,7 +249,11 @@ fn parse_xml(name: &str, bytes: &[u8]) -> Result<RawScreen, String> {
                         continue;
                     }
                     if key == "max_length" {
-                        node.max_length = Some(max_length_xml(name, &value)?);
+                        node.max_length = Some(whole_xml(name, "max_length", &value)?);
+                        continue;
+                    }
+                    if key == "slot" {
+                        node.slot = Some(whole_xml(name, "slot", &value)?);
                         continue;
                     }
                     let slot = match key.as_str() {
@@ -379,9 +391,11 @@ fn check_node(
         "button" => NodeKind::Button,
         "bar" => NodeKind::Bar,
         "text_field" => NodeKind::TextField,
+        "item_slot" => NodeKind::ItemSlot,
+        "player_inventory" => NodeKind::PlayerInventory,
         other => {
             return Err(format!(
-                "{name}: unknown node type {other:?} (panel, row, column, label, button, bar or text_field)"
+                "{name}: unknown node type {other:?} (panel, row, column, label, button, bar, text_field, item_slot or player_inventory)"
             ));
         }
     };
@@ -444,6 +458,12 @@ fn check_node(
             return Err(format!("{name}: max_length {max} is 1 to 256"));
         }
     }
+    match (kind, raw.slot) {
+        (NodeKind::ItemSlot, None) => return Err(format!("{name}: an item_slot needs a slot")),
+        (NodeKind::ItemSlot, Some(_)) => {}
+        (_, Some(_)) => return Err(format!("{name}: only an item_slot has slot")),
+        _ => {}
+    }
     if !raw.children.is_empty()
         && !matches!(kind, NodeKind::Panel | NodeKind::Row | NodeKind::Column)
     {
@@ -460,7 +480,59 @@ fn check_node(
         text: raw.text,
         bind: raw.bind,
         max_length: raw.max_length,
+        slot: raw.slot,
         style: props,
         children,
     })
+}
+
+fn collect_nodes<'a>(node: &'a Node, out: &mut Vec<&'a Node>) {
+    out.push(node);
+    for child in &node.children {
+        collect_nodes(child, out);
+    }
+}
+
+/// The menu rules for a checked screen, run by the package once the menu types are known:
+/// an item_slot or player_inventory needs a `menu`; slot indexes are unique in the screen; a
+/// screen has at most one player_inventory; and when the menu type is declared in this package
+/// (`slots_of_menu` is its slot count) every slot is below that count. Pass `None` when the
+/// menu is not declared in the package: the bound is then not checked.
+pub(super) fn check_slots(
+    name: &str,
+    screen: &Screen,
+    slots_of_menu: Option<u16>,
+) -> Result<(), String> {
+    let mut nodes = Vec::new();
+    collect_nodes(&screen.root, &mut nodes);
+    let mut seen = BTreeSet::new();
+    let mut inventories = 0usize;
+    for node in nodes {
+        match node.kind {
+            NodeKind::ItemSlot | NodeKind::PlayerInventory if screen.menu.is_none() => {
+                return Err(format!("{name}: {} needs a menu", node.kind.name()));
+            }
+            NodeKind::PlayerInventory => {
+                inventories += 1;
+                if inventories > 1 {
+                    return Err(format!("{name}: a screen has one player_inventory"));
+                }
+            }
+            NodeKind::ItemSlot => {
+                let Some(slot) = node.slot else { continue };
+                if let Some(count) = slots_of_menu
+                    && slot >= count
+                {
+                    return Err(format!(
+                        "{name}: slot {slot} is not below the {count} slots of its menu"
+                    ));
+                }
+                if !seen.insert(slot) {
+                    return Err(format!("{name}: slot {slot} is used twice"));
+                }
+            }
+            _ => {}
+        }
+    }
+    Ok(())
 }

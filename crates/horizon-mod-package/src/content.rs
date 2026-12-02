@@ -1796,6 +1796,14 @@ impl Content {
         }
         for (id, name) in screens {
             let file = screen::parse_screen(&name, &reader.read(&name)?, &self.namespaces)?;
+            // A menu type declared in this package bounds the screen's slots; another package's is not checked here.
+            let slots_of_menu = file.menu.as_ref().and_then(|menu| {
+                self.menu_types
+                    .iter()
+                    .find(|m| &m.id == menu)
+                    .map(|m| m.slots)
+            });
+            screen::check_slots(&name, &file, slots_of_menu)?;
             self.screens.push(Screen { id, ..file });
         }
         for (id, name) in themes {
@@ -3539,6 +3547,107 @@ capabilities = ["registries"]
             let e = screen_refusal(file, text);
             assert!(e.contains(why), "{case}: {e}");
         }
+    }
+
+    #[test]
+    fn item_slot_json_and_xml_give_equal_screens() {
+        let menu: (&str, &[u8]) = ("data/ruby/horizon/menu/press.json", br#"{"slots": 2}"#);
+        let json = r##"{"menu": "ruby:press", "root": {"type": "panel", "children": [{"type": "item_slot", "slot": 0}, {"type": "item_slot", "id": "second", "slot": 1, "style": {"width": 18, "height": 18}}, {"type": "player_inventory"}]}}"##;
+        let xml = r##"<screen menu="ruby:press"><panel><item_slot slot="0"/><item_slot id="second" slot="1" style="width:18;height:18"/><player_inventory/></panel></screen>"##;
+        let from_json = hmod(
+            "item_slot_json",
+            MANIFEST_TEXT,
+            &[menu, ("data/ruby/horizon/screen/inv.json", json.as_bytes())],
+        )
+        .unwrap();
+        let from_xml = hmod(
+            "item_slot_xml",
+            MANIFEST_TEXT,
+            &[menu, ("data/ruby/horizon/screen/inv.xml", xml.as_bytes())],
+        )
+        .unwrap();
+        assert_eq!(from_json.screens, from_xml.screens);
+        let screen = &from_xml.screens[0];
+        assert_eq!(screen.menu.as_deref(), Some("ruby:press"));
+        let kinds: Vec<_> = screen
+            .root
+            .children
+            .iter()
+            .map(|n| (n.kind, n.slot))
+            .collect();
+        assert_eq!(
+            kinds,
+            [
+                (super::NodeKind::ItemSlot, Some(0)),
+                (super::NodeKind::ItemSlot, Some(1)),
+                (super::NodeKind::PlayerInventory, None),
+            ]
+        );
+        assert_eq!(
+            screen.root.children[1].style["width"],
+            super::style::StyleValue::Int(18)
+        );
+    }
+
+    #[test]
+    fn item_slot_refuses_bad_slots_and_inventories() {
+        let json = "data/ruby/horizon/screen/inv.json";
+        let xml = "data/ruby/horizon/screen/inv.xml";
+        let cases: [(&str, &str, &str, &str); 6] = [
+            (
+                "item_slot without a menu",
+                json,
+                r##"{"root": {"type": "item_slot", "slot": 0}}"##,
+                "item_slot needs a menu",
+            ),
+            (
+                "duplicate slot",
+                json,
+                r##"{"menu": "ruby:press", "root": {"type": "panel", "children": [{"type": "item_slot", "slot": 0}, {"type": "item_slot", "slot": 0}]}}"##,
+                "slot 0 is used twice",
+            ),
+            (
+                "two player_inventory",
+                json,
+                r##"{"menu": "ruby:press", "root": {"type": "panel", "children": [{"type": "player_inventory"}, {"type": "player_inventory"}]}}"##,
+                "one player_inventory",
+            ),
+            (
+                "item_slot without slot",
+                json,
+                r##"{"menu": "ruby:press", "root": {"type": "item_slot"}}"##,
+                "an item_slot needs a slot",
+            ),
+            (
+                "slot on a label",
+                json,
+                r##"{"root": {"type": "label", "text": "ruby.ui.title", "slot": 0}}"##,
+                "only an item_slot has slot",
+            ),
+            (
+                "slot that is not a whole number in XML",
+                xml,
+                r##"<screen menu="ruby:press"><item_slot slot="-1"/></screen>"##,
+                "a whole number",
+            ),
+        ];
+        for (case, file, text, why) in cases {
+            let e = screen_refusal(file, text);
+            assert!(e.contains(why), "{case}: {e}");
+        }
+    }
+
+    #[test]
+    fn item_slot_past_its_declared_menu_is_refused() {
+        let files: &[(&str, &[u8])] = &[
+            ("data/ruby/horizon/menu/press.json", br#"{"slots": 2}"#),
+            (
+                "data/ruby/horizon/screen/inv.json",
+                br#"{"menu": "ruby:press", "root": {"type": "item_slot", "slot": 2}}"#,
+            ),
+        ];
+        let e = hmod("item_slot_bound", MANIFEST_TEXT, files).unwrap_err();
+        assert!(e.contains("not below the 2 slots"), "{e}");
     }
 
     #[test]
