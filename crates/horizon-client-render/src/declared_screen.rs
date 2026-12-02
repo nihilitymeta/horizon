@@ -714,7 +714,7 @@ pub fn field_at(screen: &Screen, laid: &Laid, mouse: (i32, i32)) -> Option<Strin
 
 /// The engine's menu layout for a laid-out screen: the root's size, each `item_slot`'s item position
 /// (its frame's top left plus 1, relative to the root) at its `slot` index, and the player inventory's
-/// first row. A container slot no `item_slot` names is hidden. Vanilla's inventory position is used
+/// first row. The screen draws its own labels (a title is a `label` node). A container slot no `item_slot` names is hidden. Vanilla's inventory position is used
 /// when the screen has no `player_inventory`.
 pub fn menu_layout(screen: &Screen, laid: &Laid, slot_count: usize) -> mod_api::Screen {
     let root = laid.rects().first().copied().unwrap_or(Rect {
@@ -752,7 +752,7 @@ pub fn menu_layout(screen: &Screen, laid: &Laid, slot_count: usize) -> mod_api::
         inventory_x,
         inventory_y,
         own_background: true,
-        own_labels: false,
+        own_labels: true,
         recipe_book: None,
         recipe_book_toggle: None,
     }
@@ -1739,7 +1739,7 @@ mod tests {
         assert_eq!(menu.slots[2], None);
         assert_eq!((menu.inventory_x, menu.inventory_y), (7.0, 29.0));
         assert!(menu.own_background);
-        assert!(!menu.own_labels);
+        assert!(menu.own_labels);
     }
 
     #[test]
