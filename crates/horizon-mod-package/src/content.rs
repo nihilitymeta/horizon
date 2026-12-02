@@ -985,7 +985,9 @@ mod entity_type;
 pub use entity_type::{EntityType, PartScale};
 mod screen;
 pub mod style;
+mod theme;
 pub use screen::{Node, NodeKind, Screen};
+pub use theme::ThemeDef;
 
 /// A block entity type declared in code, with the blocks it supports.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -1098,6 +1100,8 @@ pub struct Content {
     pub menu_types: Vec<MenuType>,
     /// UI screens the mod declares (`data/<ns>/horizon/screen/<name>.json` or `.xml`).
     pub screens: Vec<Screen>,
+    /// Style themes the mod declares (`data/<ns>/horizon/theme/<name>.json` or `.xml`).
+    pub themes: Vec<ThemeDef>,
     /// Entity-context shapes it gives vanilla blocks, from its files and its code.
     pub vanilla_shapes: Vec<VanillaBlockShapes>,
     /// The namespaces it owns: the mod id, then the manifest's `namespaces`.
@@ -1231,6 +1235,7 @@ impl Content {
             block_entity_types: Vec::new(),
             menu_types: Vec::new(),
             screens: Vec::new(),
+            themes: Vec::new(),
             vanilla_shapes: Vec::new(),
             namespaces: manifest.owned_namespaces().map(str::to_owned).collect(),
         };
@@ -1253,6 +1258,7 @@ impl Content {
             block_entity_types: Vec::new(),
             menu_types: Vec::new(),
             screens: Vec::new(),
+            themes: Vec::new(),
             vanilla_shapes: Vec::new(),
             namespaces: vec![namespace.to_owned()],
         }
@@ -1406,6 +1412,8 @@ impl Content {
         let mut menus = Vec::new();
         let mut screens = Vec::new();
         let mut screen_files: BTreeMap<String, String> = BTreeMap::new();
+        let mut themes = Vec::new();
+        let mut theme_files: BTreeMap<String, String> = BTreeMap::new();
         let mut vanilla_shapes = Vec::new();
         for name in &self.files {
             let mut parts = name.splitn(3, '/');
@@ -1458,11 +1466,20 @@ impl Content {
                     return Err(format!("{name} and {other} both declare screen {id}"));
                 }
                 screens.push((id, name.clone()));
+            } else if let Some(theme_path) = decl
+                .strip_prefix("theme/")
+                .and_then(|p| p.strip_suffix(".json").or_else(|| p.strip_suffix(".xml")))
+            {
+                let id = format!("{namespace}:{theme_path}");
+                if let Some(other) = theme_files.insert(id.clone(), name.clone()) {
+                    return Err(format!("{name} and {other} both declare theme {id}"));
+                }
+                themes.push((id, name.clone()));
             } else if parse("vanilla_block_shapes").is_some() {
                 vanilla_shapes.push(name.clone());
             } else {
                 return Err(format!(
-                    "{name}: data/{id}/horizon/ holds block/, item/, mob_effect/, creative_tab/, fluid/, entity_type/, menu/, screen/ and vanilla_block_shapes/*.json only"
+                    "{name}: data/{id}/horizon/ holds block/, item/, mob_effect/, creative_tab/, fluid/, entity_type/, menu/, screen/, theme/ and vanilla_block_shapes/*.json only"
                 ));
             }
         }
@@ -1780,6 +1797,10 @@ impl Content {
         for (id, name) in screens {
             let file = screen::parse_screen(&name, &reader.read(&name)?, &self.namespaces)?;
             self.screens.push(Screen { id, ..file });
+        }
+        for (id, name) in themes {
+            let file = theme::parse_theme(&name, &reader.read(&name)?)?;
+            self.themes.push(ThemeDef { id, ..file });
         }
         Ok(())
     }
@@ -3345,6 +3366,227 @@ capabilities = ["registries"]
         ];
         let e = hmod("screen_pair", MANIFEST_TEXT, files).unwrap_err();
         assert!(e.contains("both declare screen ruby:a"), "{e}");
+    }
+
+    #[test]
+    fn screen_style_json_and_xml_give_equal_screens() {
+        let json = r##"{"root": {"type": "panel", "id": "x", "style": {"fill": "#FF0000", "padding": 8}, "children": [{"type": "label", "text": "ruby.ui.title", "style": {"color": "#FFFFFF", "shadow": false}}]}}"##;
+        let xml = r##"<screen><panel id="x" style="fill:#FF0000;padding:8"><label text="ruby.ui.title" style=" color : #FFFFFF ; shadow:false ;"/></panel></screen>"##;
+        let from_json = hmod(
+            "screen_style_json",
+            MANIFEST_TEXT,
+            &[("data/ruby/horizon/screen/card.json", json.as_bytes())],
+        )
+        .unwrap();
+        let from_xml = hmod(
+            "screen_style_xml",
+            MANIFEST_TEXT,
+            &[("data/ruby/horizon/screen/card.xml", xml.as_bytes())],
+        )
+        .unwrap();
+        assert_eq!(from_json.screens, from_xml.screens);
+        let root = &from_xml.screens[0].root;
+        assert_eq!(
+            root.style["fill"],
+            super::style::StyleValue::Color(0xFFFF_0000)
+        );
+        assert_eq!(root.style["padding"], super::style::StyleValue::Int(8));
+        assert_eq!(
+            root.children[0].style["shadow"],
+            super::style::StyleValue::Bool(false)
+        );
+    }
+
+    #[test]
+    fn screen_style_refuses_bad_keys_and_values() {
+        let json = "data/ruby/horizon/screen/bad.json";
+        let xml = "data/ruby/horizon/screen/bad.xml";
+        let cases: [(&str, &str, &str, &str); 7] = [
+            (
+                "a label with fill",
+                json,
+                r##"{"root": {"type": "label", "text": "ruby.ui.title", "style": {"fill": "#FFFFFF"}}}"##,
+                "has no style property",
+            ),
+            (
+                "a label with fill in XML",
+                xml,
+                r##"<screen><label text="ruby.ui.title" style="fill:#FFFFFF"/></screen>"##,
+                "has no style property",
+            ),
+            (
+                "a bad colour",
+                json,
+                r##"{"root": {"type": "panel", "style": {"fill": "red"}}}"##,
+                "#RRGGBB",
+            ),
+            (
+                "an int out of range",
+                json,
+                r##"{"root": {"type": "panel", "style": {"padding": 600}}}"##,
+                "0 to 512",
+            ),
+            (
+                "a JSON value that is not a scalar",
+                json,
+                r##"{"root": {"type": "panel", "style": {"padding": [1]}}}"##,
+                "string, number or boolean",
+            ),
+            (
+                "an XML pair without a colon",
+                xml,
+                r##"<screen><panel style="padding"/></screen>"##,
+                "name:value",
+            ),
+            (
+                "an XML int that is not a number",
+                xml,
+                r##"<screen><panel style="padding:six"/></screen>"##,
+                "a whole number",
+            ),
+        ];
+        for (case, file, text, why) in cases {
+            let e = screen_refusal(file, text);
+            assert!(e.contains(why), "{case}: {e}");
+        }
+    }
+
+    const THEME_JSON: &str = r##"{"parent": "ruby:base", "panel": {"fill": "#C0101010", "padding": 6}, "label": {"color": "#FFFFFF", "shadow": true}, "row": {"gap": 4}}"##;
+    const THEME_XML: &str = r##"<theme parent="ruby:base"><panel fill="#C0101010" padding="6"/><label color="#FFFFFF" shadow="true"/><row gap="4"/></theme>"##;
+
+    #[test]
+    fn theme_json_and_xml_give_equal_defs() {
+        let json = hmod(
+            "theme_json",
+            MANIFEST_TEXT,
+            &[("data/ruby/horizon/theme/dark.json", THEME_JSON.as_bytes())],
+        )
+        .unwrap();
+        let xml = hmod(
+            "theme_xml",
+            MANIFEST_TEXT,
+            &[("data/ruby/horizon/theme/dark.xml", THEME_XML.as_bytes())],
+        )
+        .unwrap();
+        assert_eq!(json.themes, xml.themes);
+        let theme = &json.themes[0];
+        assert_eq!(theme.id, "ruby:dark");
+        assert_eq!(theme.parent.as_deref(), Some("ruby:base"));
+        assert_eq!(
+            theme.props["panel.fill"],
+            super::style::StyleValue::Color(0xC010_1010)
+        );
+        assert_eq!(
+            theme.props["panel.padding"],
+            super::style::StyleValue::Int(6)
+        );
+        assert_eq!(
+            theme.props["label.shadow"],
+            super::style::StyleValue::Bool(true)
+        );
+        assert_eq!(theme.props.len(), 5);
+    }
+
+    #[test]
+    fn theme_with_a_parent_loads() {
+        let text = r##"{"parent": "ruby:base"}"##;
+        let content = hmod(
+            "theme_parent",
+            MANIFEST_TEXT,
+            &[("data/ruby/horizon/theme/child.json", text.as_bytes())],
+        )
+        .unwrap();
+        assert_eq!(content.themes[0].id, "ruby:child");
+        assert_eq!(content.themes[0].parent.as_deref(), Some("ruby:base"));
+        assert!(content.themes[0].props.is_empty());
+    }
+
+    #[test]
+    fn theme_refuses_bad_files() {
+        let json = "data/ruby/horizon/theme/a.json";
+        let xml = "data/ruby/horizon/theme/a.xml";
+        let cases: [(&str, &str, &str, &str); 11] = [
+            (
+                "an unknown top-level key",
+                json,
+                r##"{"gadget": {"fill": "#FFFFFF"}}"##,
+                "unknown element",
+            ),
+            (
+                "an unknown element",
+                json,
+                r##"{"tooltip": {}}"##,
+                "unknown element",
+            ),
+            (
+                "a property of another element",
+                json,
+                r##"{"label": {"fill": "#FFFFFF"}}"##,
+                "has no style property",
+            ),
+            (
+                "a bad colour",
+                json,
+                r##"{"panel": {"fill": "red"}}"##,
+                "#RRGGBB",
+            ),
+            (
+                "an int out of range",
+                json,
+                r##"{"panel": {"padding": 513}}"##,
+                "0 to 512",
+            ),
+            (
+                "a bad parent",
+                json,
+                r##"{"parent": "Ruby:base"}"##,
+                "parent",
+            ),
+            (
+                "a DOCTYPE",
+                xml,
+                "<!DOCTYPE theme><theme/>",
+                "DOCTYPE is not allowed",
+            ),
+            (
+                "text content",
+                xml,
+                "<theme>hello</theme>",
+                "text content is not allowed",
+            ),
+            (
+                "an XML property of another element",
+                xml,
+                r##"<theme><label fill="#FFFFFF"/></theme>"##,
+                "has no style property",
+            ),
+            (
+                "an unknown XML element",
+                xml,
+                "<theme><gadget/></theme>",
+                "unknown element",
+            ),
+            (
+                "an XML element with children",
+                xml,
+                "<theme><panel><row/></panel></theme>",
+                "no children",
+            ),
+        ];
+        for (case, file, text, why) in cases {
+            let e = hmod("theme_refusal", MANIFEST_TEXT, &[(file, text.as_bytes())]).unwrap_err();
+            assert!(e.contains(why), "{case}: {e}");
+        }
+    }
+
+    #[test]
+    fn theme_refuses_a_json_and_an_xml_with_one_id() {
+        let files: &[(&str, &[u8])] = &[
+            ("data/ruby/horizon/theme/a.json", br##"{"panel": {}}"##),
+            ("data/ruby/horizon/theme/a.xml", b"<theme/>"),
+        ];
+        let e = hmod("theme_pair", MANIFEST_TEXT, files).unwrap_err();
+        assert!(e.contains("both declare theme ruby:a"), "{e}");
     }
 
     #[test]

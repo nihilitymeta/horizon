@@ -15,6 +15,45 @@
       "type": "string",
       "pattern": "^[a-z0-9_.-]+:[a-z0-9_./-]+$"
     },
+    "color": {
+      "description": "#RRGGBB (opaque) or #AARRGGBB.",
+      "type": "string",
+      "pattern": "^#([0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$"
+    },
+    "sprite": {
+      "description": "<namespace>:<path> of a GUI sprite.",
+      "type": "string",
+      "pattern": "^[a-z0-9_.-]+:[a-z0-9_./-]+$"
+    },
+    "int": {
+      "description": "A whole number, 0 to 512.",
+      "anyOf": [
+        { "type": "integer", "minimum": 0, "maximum": 512 },
+        { "type": "string", "pattern": "^(0|[1-9][0-9]?|[1-4][0-9]{2}|50[0-9]|51[0-2])$" }
+      ]
+    },
+    "flag": {
+      "anyOf": [{ "type": "boolean" }, { "enum": ["true", "false"] }]
+    },
+    "style": {
+      "description": "Overrides of the theme for this node. Keys are the properties the node's element has (a label with fill is refused when the package loads); the union of all elements' properties is listed here.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "fill": { "$ref": "#/definitions/color" },
+        "border": { "$ref": "#/definitions/color" },
+        "back": { "$ref": "#/definitions/color" },
+        "color": { "$ref": "#/definitions/color" },
+        "sprite": { "$ref": "#/definitions/sprite" },
+        "sprite_hover": { "$ref": "#/definitions/sprite" },
+        "padding": { "$ref": "#/definitions/int" },
+        "gap": { "$ref": "#/definitions/int" },
+        "min_width": { "$ref": "#/definitions/int" },
+        "width": { "$ref": "#/definitions/int" },
+        "height": { "$ref": "#/definitions/int" },
+        "shadow": { "$ref": "#/definitions/flag" }
+      }
+    },
     "node": {
       "type": "object",
       "additionalProperties": false,
@@ -31,6 +70,9 @@
           "description": "<namespace>:<name>.<field>: a synced attachment field, read only. Only a label or bar has bind.",
           "type": "string",
           "pattern": "^[a-z0-9_.-]+:[a-z0-9_./-]{1,64}\\.[a-z0-9_]{1,32}$"
+        },
+        "style": {
+          "$ref": "#/definitions/style"
         },
         "children": {
           "description": "Only a panel, row or column has children. At most 256 nodes in all, 16 deep.",
