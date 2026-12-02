@@ -1133,6 +1133,7 @@ pub(super) fn content_root(
     })?;
     register_entity_types(&overlay.mods);
     register_menu_types(&overlay.mods)?;
+    register_declared_screens(&overlay.mods);
     register_iterated_registries(overlay.root.prepared())?;
     horizon_client::mod_content::set_fluid_looks(&overlay.mods);
     Ok(overlay.root)
@@ -1399,6 +1400,20 @@ fn register_entity_types(mods: &[horizon_client::mod_content::ContentMod]) {
             .ne(types.iter().map(|t| t.id.as_str()));
     if templates_changed || thrown_changed {
         log::warn!("Horizon: the mods' entity types changed; restart the game to use them");
+    }
+}
+
+/// the mods' UI screens: set once, from the startup root, as menu types are.
+fn register_declared_screens(mods: &[horizon_client::mod_content::ContentMod]) {
+    let screens = horizon_client::mod_content::screens(mods);
+    let set = horizon_client::declared_screen::register_screens(screens.iter().map(|s| (*s).clone()));
+    if !set
+        && horizon_client::declared_screen::registered_screens()
+            .iter()
+            .map(|s| s.id.as_str())
+            .ne(screens.iter().map(|s| s.id.as_str()))
+    {
+        log::warn!("Horizon: the mods' screens changed; restart the game to use them");
     }
 }
 

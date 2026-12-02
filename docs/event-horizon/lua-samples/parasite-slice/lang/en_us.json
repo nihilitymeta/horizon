@@ -1,3 +1,6 @@
 {
-  "item.parasite_slice.organ": "Parasite Organ"
+  "item.parasite_slice.organ": "Parasite Organ",
+  "parasite_slice.screen.title": "Parasite status",
+  "parasite_slice.screen.infection": "Infection",
+  "parasite_slice.screen.close": "Close"
 }

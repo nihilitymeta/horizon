@@ -329,6 +329,27 @@ pub fn click(screen: &Screen, laid: &Laid, mouse: (i32, i32)) -> Option<String> 
         .and_then(|(node, _)| node.id.clone())
 }
 
+/// The screens of the loaded mods, set once at startup (a change needs a restart, as menu types do).
+static SCREENS: std::sync::OnceLock<Vec<Screen>> = std::sync::OnceLock::new();
+
+/// Registers the content mods' screens, a list set once per process (false when it already was).
+pub fn register_screens(screens: impl IntoIterator<Item = Screen>) -> bool {
+    if SCREENS.get().is_some() {
+        return false;
+    }
+    SCREENS.set(screens.into_iter().collect()).is_ok()
+}
+
+/// The registered screens, in registry order.
+pub fn registered_screens() -> &'static [Screen] {
+    SCREENS.get().map_or(&[], Vec::as_slice)
+}
+
+/// The registered screen with the id `<namespace>:<name>`.
+pub fn registered_screen(id: &str) -> Option<&'static Screen> {
+    registered_screens().iter().find(|s| s.id == id)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

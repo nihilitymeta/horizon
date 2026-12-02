@@ -123,6 +123,13 @@ pub fn menu_types(mods: &[ContentMod]) -> Vec<&MenuType> {
     menus
 }
 
+/// the mods' UI screens in registry order, by id as effects are.
+pub fn screens(mods: &[ContentMod]) -> Vec<&horizon_mod_package::content::Screen> {
+    let mut screens: Vec<_> = mods.iter().flat_map(|m| &m.content.screens).collect();
+    screens.sort_by(|a, b| a.id.cmp(&b.id));
+    screens
+}
+
 static FLUID_LOOKS: std::sync::RwLock<BTreeMap<String, FluidLook>> =
     std::sync::RwLock::new(BTreeMap::new());
 
