@@ -70,6 +70,25 @@ Their voxel traversal uses `RaycastBlockCache`, skips uniform-air sections, and 
 needed for correctness. If profiling finds the same `(viewer, target)` tested repeatedly in one AI tick, the
 vanilla-shaped optimization is a tick-local `Sensing` seen/unseen cache, not another public query.
 
+### Other spatial reads and indexes
+
+The broader spatial surface also does not require a new general query service:
+
+- `LevelRef::line_of_sight` is the point-to-point collider/no-fluid convenience over `LevelRef::clip`.
+- `LevelRef::ray_trace_entities` clips a segment against entity bounding boxes after obtaining candidates from
+  `entities_in`.
+- `LevelRef::entities_in` provides a bounded AABB entity query, but currently walks entity lists rather than a
+  vanilla-style public section tree. Large boxes on entity-heavy levels therefore need explicit result and
+  candidate limits before being used as a frequent Lua sensor.
+- `ChunkRef::sections_with_block` returns section Y values whose palettes contain a requested block. It is a
+  search-pruning primitive, not an arbitrary section-voxel API.
+- AI's internal `Seen` snapshot and 4×4-cell `SeenGrid` accelerate the engine's per-mob collision/push queries
+  while preserving snapshot semantics. They are not live world indexes and should not be exposed as one.
+
+These distinctions matter for future sensors: a scheduled native sensor may justify a dedicated entity-section
+index after profiling, but #58–#60 are block/path queries and should not acquire one as incidental “shared
+infrastructure”.
+
 ### Height and block reads already present
 
 - `LevelRef::block_state` is available to Lua and native mods.
@@ -121,14 +140,18 @@ Vanilla 26.3 uses small, composable primitives rather than an environment-query 
   the mob's pathfinding preference. Heightmaps answer a column in constant time after maintenance.
 
 Established mod libraries follow the same division. SmartBrainLib sensors populate memories and behaviors consume
-them; they do not expose one universal tactical query. Baritone uses A* over a deliberately simplified chunk cache,
-segments work at loaded-chunk boundaries, and rechecks real terrain before acting. It is a long-distance player bot,
-not a drop-in mob navigator.
+them; `MoveToWalkTarget` delegates route calculation to Minecraft's `PathNavigation` rather than implementing
+another pathfinder. Its sensors use explicit cadences and predicates instead of exposing one universal tactical
+query. Baritone uses A* over a deliberately simplified chunk cache, segments work at loaded-chunk boundaries, and
+rechecks real terrain before acting. It is a long-distance player bot, not a drop-in mob navigator.
 
 Flow fields are much less established. The public SwarmFlyers project is a relevant 26.x server mod, but its
 published history says it removed flow-field pathfinding in favor of waypoints and boid steering. That is evidence
 to benchmark the workload before adding a permanent engine API, not evidence that flow fields are the default
-Minecraft solution. Baritone's chunk cache and SwarmFlyers' boids are useful comparisons, not code to copy.
+Minecraft solution. Carpet PvP is a concrete counterexample: its fake-player combat bots switch from budgeted
+per-bot A* to a shared field when several bots pursue one target. It demonstrates that cohort detection plus a
+fallback can work, but remains a specialized combat system rather than a general mob-navigation standard.
+Baritone's chunk cache, Carpet PvP's crossover, and SwarmFlyers' boids are useful comparisons, not code to copy.
 
 ## Shared rules for any new query
 
@@ -640,10 +663,15 @@ Mod practice:
 
 - [SmartBrainLib](https://github.com/Tslat/SmartBrainLib) and its
   [entity/sensor guide](https://github.com/Tslat/SmartBrainLib/wiki/Making-an-Entity-With-SmartBrainLib):
-  sensors populate memories; behaviors consume them.
+  sensors populate memories; behaviors consume them. Its
+  [`MoveToWalkTarget`](https://github.com/Tslat/SmartBrainLib/blob/deb015003801ee6bc4de02b0e936e5abd124f93d/common/src/main/java/net/tslat/smartbrainlib/api/core/behaviour/custom/move/MoveToWalkTarget.java)
+  delegates to Minecraft navigation.
 - [Baritone features and pathing method](https://github.com/cabaletta/baritone/blob/master/FEATURES.md) and
   [A* implementation](https://github.com/cabaletta/baritone/blob/1.19.4/src/main/java/baritone/pathing/calc/AStarPathFinder.java):
   simplified chunk caching, bounded/segmented A*, and loaded-boundary handling.
+- [Carpet PvP](https://github.com/AndrewCTF/Carpet-PvP/) and its
+  [bot documentation](https://github.com/AndrewCTF/Carpet-PvP/blob/main/docs/Bots.md): a specialized Minecraft
+  implementation that switches same-target cohorts from budgeted individual A* to a shared flow field.
 - [SwarmFlyers](https://github.com/anobss/SwarmFlyers) and its
   [published version history](https://modrinth.com/mod/swarm-flyers): a relevant server-side boid project whose
   public description says flow-field pathfinding was replaced by waypoints.
