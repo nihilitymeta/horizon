@@ -984,6 +984,7 @@ pub mod entity_sounds;
 mod entity_type;
 pub use entity_type::{EntityType, PartScale};
 mod screen;
+pub mod style;
 pub use screen::{Node, NodeKind, Screen};
 
 /// A block entity type declared in code, with the blocks it supports.
