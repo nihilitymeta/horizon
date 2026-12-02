@@ -1,4 +1,4 @@
-# Hook coverage (issue 74, H3) from surface cf20edfb134cf62fa6a159a8c4cca61a, by event-horizon-lua-gen: do not edit.
+# Hook coverage (issue 74, H3) from surface 8d02a2aaf3e325b8ed340dcaa6ea4f24, by event-horizon-lua-gen: do not edit.
 # hooks: 821, emitted: 448, skipped: 373
 # skipped, answer: (): 1
 # skipped, answer: ArmPose: 1

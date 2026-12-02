@@ -984,6 +984,17 @@ impl Hub {
         })
     }
 
+    /// Tell guest `conn` what their cursor holds now (`ClientboundSetCursorItemPacket`): for a cursor
+    /// changed outside a click, which the click's own answer would otherwise leave stale.
+    pub fn send_carried(&mut self, conn: u32) {
+        let Some(i) = self.guests.iter().position(|g| g.conn == conn) else {
+            return;
+        };
+        let carried = self.guests[i].carried.clone();
+        let net = self.stack(&carried);
+        self.guests[i].send(&C::SetCursorItem(play::SetCursorItem { item: net }));
+    }
+
     /// After a click: tell the client about every slot it got wrong, or that
     /// it did not claim, and the carried stack.
     fn answer_click(

@@ -1,4 +1,4 @@
-# Handle coverage (issue 74, H2) from surface cf20edfb134cf62fa6a159a8c4cca61a, by event-horizon-lua-gen: do not edit.
+# Handle coverage (issue 74, H2) from surface 8d02a2aaf3e325b8ed340dcaa6ea4f24, by event-horizon-lua-gen: do not edit.
 # families: BlockEntityRef, BossBarRef, ChunkRef, DisplayRef, DragonRef, EntityRef, FishingHookRef, ItemEntityRef, LevelRef, LivingRef, MenuRef, MerchantRef, MinecartRef, MobRef, OriginalPlayerRef, PlayerRef, ProjectileRef, RaidRef, UnspawnedMobRef
 # not generated (no member binds): InstanceGroupRef, SoundRef
 
@@ -506,7 +506,7 @@ LivingRef: 75 members
   handle:LivingRef::used_item_hand bound, cost 1
   handle:LivingRef::weapon_item skipped: unconvertible return: Option<item::item_stack::ItemStack>
 
-MenuRef: 17 members
+MenuRef: 21 members
   handle:MenuRef::carried skipped: unconvertible return: Option<Option<item::item_stack::ItemStack>>
   handle:MenuRef::click skipped: client write: &mut dyn ClientHost
   handle:MenuRef::click_button skipped: client write: &mut dyn ClientHost
@@ -517,6 +517,10 @@ MenuRef: 17 members
   handle:MenuRef::hovered_slot skipped: other: host kind &dyn ClientHost
   handle:MenuRef::kind bound, cost 1
   handle:MenuRef::merchant_offers skipped: other: host kind &dyn ClientHost
+  handle:MenuRef::peek_carried bound, cost 10, gated: inventory
+  handle:MenuRef::peek_slot bound, cost 10, gated: inventory
+  handle:MenuRef::set_carried bound, cost 10, gated: inventory
+  handle:MenuRef::set_slot bound, cost 10, gated: inventory
   handle:MenuRef::slot skipped: unconvertible return: Option<Option<item::item_stack::ItemStack>>
   handle:MenuRef::slot_backing skipped: unconvertible return: Option<MenuSlotBacking>
   handle:MenuRef::slot_boxes skipped: other: host kind &dyn ClientHost
@@ -841,7 +845,7 @@ SoundRef: 4 members, not generated: no member binds
   handle:SoundRef::state skipped: other: host kind &dyn ClientHost
   handle:SoundRef::stop skipped: other: host kind &dyn ClientHost
 
-summary: bound 607 of 797; heavy 34
+summary: bound 611 of 801; heavy 34
   skipped, client write: 6
   skipped, generics: 4
   skipped, other: 16
@@ -851,7 +855,7 @@ summary: bound 607 of 797; heavy 34
   gated: commands 2
   gated: explosions 2
   gated: game_rules 1
-  gated: inventory 6
+  gated: inventory 10
   gated: nbt 2
   gated: players 8
   gated: spawn 7

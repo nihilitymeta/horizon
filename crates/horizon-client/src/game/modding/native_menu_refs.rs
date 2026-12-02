@@ -1,6 +1,7 @@
 //! Handles to supported menus: shared reads, server storage and client clicks.
 use super::{
     Game,
+    api_values::TryIntoApi,
     lan_crafting::{load_player, machine_menu},
 };
 use horizon_client::{
@@ -14,7 +15,8 @@ use horizon_client::{
 };
 use mod_api::__private::game::*;
 use mod_api::{
-    DragKind, EntityRef, MenuClick, MenuRef, MenuSlotBacking, MouseButton, PlayerRef, SwapWith,
+    DragKind, EntityRef, HostTransaction, ItemPlace, ItemResource, MenuClick, MenuRef,
+    MenuSlotBacking, MouseButton, PlayerRef, ServerHost, SwapWith,
 };
 
 impl Game<'_> {
@@ -69,6 +71,64 @@ impl Game<'_> {
         };
         self.guest_close_menus_and_tell(conn);
         true
+    }
+
+    /// Set slot `slot` of a guest's open menu to exactly `stack` through `ItemPlace::MenuSlot`:
+    /// see `MenusBackendMut::menu_set_slot`. Refuses clients, stale menus and a slot outside the
+    /// menu, which has no backing.
+    pub(super) fn menu_set_slot(
+        &mut self,
+        menu: MenuRef,
+        slot: usize,
+        stack: Option<ItemStack>,
+    ) -> bool {
+        if !self.is_logical_server()
+            || self.native_menu_guest(menu).is_none()
+            || self.menu_slot_backing(menu, slot).is_none()
+        {
+            return false;
+        }
+        let Some(stack) = api_stack(stack) else {
+            return false;
+        };
+        set_place(self, &ItemPlace::MenuSlot { menu, slot }, stack)
+    }
+
+    /// Set the cursor of a guest's open menu to exactly `stack`: see
+    /// `MenusBackendMut::menu_set_carried`. Refuses clients and stale menus.
+    pub(super) fn menu_set_carried(&mut self, menu: MenuRef, stack: Option<ItemStack>) -> bool {
+        if !self.is_logical_server() || self.native_menu_guest(menu).is_none() {
+            return false;
+        }
+        let Some(stack) = api_stack(stack) else {
+            return false;
+        };
+        if !set_place(self, &menu.cursor(), stack) {
+            return false;
+        }
+        // The client's cursor follows at once: `sync_containers` sends slots, not the cursor.
+        if let Some(conn) = self.native_menu_guest(menu).map(|guest| guest.conn)
+            && let Some(host) = self.lan.as_mut()
+        {
+            host.hub.send_carried(conn);
+        }
+        true
+    }
+
+    /// What `menu_slot` reads, flattened: `MenusBackendMut::menu_peek_slot`.
+    pub(super) fn menu_peek_slot(&mut self, menu: MenuRef, slot: usize) -> Option<ItemStack> {
+        if !self.is_logical_server() {
+            return None;
+        }
+        self.menu_slot(menu, slot)?
+    }
+
+    /// What `menu_carried` reads, flattened: `MenusBackendMut::menu_peek_carried`.
+    pub(super) fn menu_peek_carried(&mut self, menu: MenuRef) -> Option<ItemStack> {
+        if !self.is_logical_server() {
+            return None;
+        }
+        self.menu_carried(menu)?
     }
 
     /// `AbstractContainerMenu.slotsChanged` of every crafting grid guest `player` has open, the
@@ -490,6 +550,46 @@ impl Game<'_> {
         Some(self.native_menu_guest(menu)?.carried.clone())
     }
 }
+/// A game stack as the API's stack, for `ItemPlace`'s writes. None when the API can't express it.
+fn api_stack(stack: Option<ItemStack>) -> Option<Option<mod_api::ItemStack>> {
+    match stack {
+        None => Some(None),
+        Some(stack) => stack.try_into_api().ok().map(Some),
+    }
+}
+
+/// Make `place` hold exactly `stack` (None empties it) in one transaction: what it holds comes
+/// out whole, then `stack` goes in whole, and the place is read back to be sure. Any refusal
+/// (a slot that won't give, a stack it won't hold, a short write) aborts it and the place is as
+/// it was. True when the place holds `stack`.
+fn set_place(
+    host: &mut dyn ServerHost,
+    place: &ItemPlace,
+    stack: Option<mod_api::ItemStack>,
+) -> bool {
+    let want = stack
+        .as_ref()
+        .map(|stack| (ItemResource::of(stack), stack.count()));
+    host.transaction(|host, tx| {
+        if let Some(now) = place.stack(host) {
+            let count = now.count();
+            if place.extract(host, tx, &ItemResource::of(&now), count) != count {
+                return Err(());
+            }
+        }
+        if let Some(stack) = &stack {
+            let count = stack.count();
+            if place.insert(host, tx, &ItemResource::of(stack), count) != count {
+                return Err(());
+            }
+        }
+        let now = place
+            .stack(host)
+            .map(|stack| (ItemResource::of(&stack), stack.count()));
+        if now == want { Ok(()) } else { Err(()) }
+    })
+    .is_ok()
+}
 fn client_click_ops(
     menu: &str,
     clicks: &[MenuClick],
@@ -901,6 +1001,73 @@ mod tests {
                 None,
                 "an empty stack is no drop"
             );
+        });
+    }
+
+    #[test]
+    fn a_server_sets_a_guests_menu_slots_and_cursor_through_item_places() {
+        with_game(|game| {
+            let config = HubConfig {
+                default_game_mode: 0,
+                guest_commands: false,
+                force_game_mode: false,
+                hardcore: false,
+                view_distance: 4,
+                simulation_distance: 4,
+                dimension: "minecraft:overworld".into(),
+                allow_flight: true,
+                seed: 0,
+                max_players: 10,
+                integrated: true,
+                levels: game.level_shapes,
+                level_seeds: game.levels.runtime.seeds(),
+            };
+            let mut net = NetConfig::lan(0, "test".into(), 10);
+            net.listen = false;
+            game.lan_host(
+                LanSettings {
+                    port: 0,
+                    guest_commands: false,
+                    force_game_mode: false,
+                },
+                net,
+                config,
+            )
+            .unwrap();
+            game.lan.as_mut().unwrap().hub.guests.push(guest());
+            let player = game.player(123).unwrap();
+            let stone = ItemStack::new("minecraft:stone", 4);
+            let diamond = ItemStack::new("minecraft:diamond", 3);
+            let title = horizon_core::nbt::Tag::String("test".into());
+            let host = game.lan.as_mut().unwrap();
+            let window = host
+                .hub
+                .open_native_menu(1, 1, title, vec![Some(stone.clone())])
+                .unwrap();
+            let menu = game.player_container_menu(player).unwrap();
+            assert_eq!(menu.container_id(game), Some(window));
+            assert_eq!(menu.carried(game), Some(None));
+
+            // A slot holds what it is set to, and None empties it.
+            assert!(game.menu_set_slot(menu, 1, Some(diamond.clone())));
+            assert_eq!(
+                menu.slot(game, 1),
+                Some(Some(diamond.try_into_api().unwrap()))
+            );
+            assert!(game.menu_set_slot(menu, 1, None));
+            assert_eq!(menu.slot(game, 1), Some(None));
+            // A slot outside the menu refuses, whatever it is set to.
+            assert!(!game.menu_set_slot(menu, 45, None));
+            assert!(!game.menu_set_slot(menu, 45, Some(diamond.clone())));
+
+            // The cursor holds what it is set to, and None empties it.
+            assert!(game.menu_set_carried(menu, Some(stone.clone())));
+            assert_eq!(
+                menu.carried(game),
+                Some(Some(stone.try_into_api().unwrap()))
+            );
+            assert!(game.menu_set_carried(menu, None));
+            assert_eq!(menu.carried(game), Some(None));
         });
     }
 
