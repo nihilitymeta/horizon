@@ -4698,6 +4698,8 @@ export type PlayerRef = {
 	nickname: (PlayerRef) -> string??,
 	open_menu: (PlayerRef, BlockEntityRef) -> boolean,
 	-- needs the "players" power (granted by the owner in lua-mods/enabled.toml)
+	open_mod_menu: (PlayerRef, string, Text, {number}, { x: number, y: number, z: number }?, MenuReplace) -> number?,
+	-- needs the "players" power (granted by the owner in lua-mods/enabled.toml)
 	open_screen: (PlayerRef, string, string?) -> boolean,
 	permission_level: (PlayerRef) -> number?,
 	persistent_data: (PlayerRef) -> Compound?,
@@ -5039,6 +5041,8 @@ export type LifecycleContext = {
 export type LightLayer = "block" | "sky"
 
 export type LogicalSide = "client" | "server"
+
+export type MenuReplace = "close_first" | "in_place"
 
 export type MinecartKind = "rideable" | "chest" | "furnace" | "tnt" | "hopper" | "command_block" | "spawner"
 

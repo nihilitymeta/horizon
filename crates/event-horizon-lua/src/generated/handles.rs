@@ -1735,6 +1735,9 @@ impl crate::handles::Family for mod_api::PlayerRef {
         methods.add_function("open_menu", |lua: &mlua::Lua, (this, args): (mlua::AnyUserData, mlua::MultiValue)| {
             crate::hostcall::host_call(lua, "PlayerRef::open_menu", this, args)
         });
+        methods.add_function("open_mod_menu", |lua: &mlua::Lua, (this, args): (mlua::AnyUserData, mlua::MultiValue)| {
+            crate::hostcall::host_call(lua, "PlayerRef::open_mod_menu", this, args)
+        });
         methods.add_function("open_screen", |lua: &mlua::Lua, (this, args): (mlua::AnyUserData, mlua::MultiValue)| {
             crate::hostcall::host_call(lua, "PlayerRef::open_screen", this, args)
         });
@@ -6570,6 +6573,19 @@ fn player_ref_open_menu(lua: &mlua::Lua, host: &mut crate::hostcall::TurnHost<'_
     event_horizon_lua_convert::scalar::ToLuaValue::to_lua_value(&out, lua)
 }
 
+fn player_ref_open_mod_menu(lua: &mlua::Lua, host: &mut crate::hostcall::TurnHost<'_>, this: &mlua::AnyUserData, args: mlua::MultiValue) -> mlua::Result<mlua::Value> {
+    let server = crate::handles::server_of(host)?;
+    let args = crate::handles::Args::new("PlayerRef::open_mod_menu", args, 5)?;
+    let this: mod_api::PlayerRef = crate::handles::receiver(this, "PlayerRef::open_mod_menu")?;
+    let a0: mod_api::MenuKey = args.menu(0, &*server)?;
+    let a1: mod_api::Text = args.get(1)?;
+    let a2: Vec<u8> = args.get(2)?;
+    let a3: Option<[i32; 3]> = args.get(3)?;
+    let a4: mod_api::MenuReplace = args.get(4)?;
+    let out = crate::handles::ok_or_raise(this.open_mod_menu(server, a0, a1, a2, a3, a4))?;
+    event_horizon_lua_convert::scalar::ToLuaValue::to_lua_value(&out, lua)
+}
+
 fn player_ref_open_screen(lua: &mlua::Lua, host: &mut crate::hostcall::TurnHost<'_>, this: &mlua::AnyUserData, args: mlua::MultiValue) -> mlua::Result<mlua::Value> {
     let server = crate::handles::server_of(host)?;
     let args = crate::handles::Args::new("PlayerRef::open_screen", args, 2)?;
@@ -7765,6 +7781,7 @@ pub fn cost(op: &str) -> Option<u32> {
         "PlayerRef::needs_food" => 1,
         "PlayerRef::nickname" => 1,
         "PlayerRef::open_menu" => 10,
+        "PlayerRef::open_mod_menu" => 10,
         "PlayerRef::open_screen" => 10,
         "PlayerRef::permission_level" => 1,
         "PlayerRef::persistent_data" => 1,
@@ -8385,6 +8402,7 @@ pub fn run(
         "PlayerRef::needs_food" => player_ref_needs_food(lua, host, this, args),
         "PlayerRef::nickname" => player_ref_nickname(lua, host, this, args),
         "PlayerRef::open_menu" => player_ref_open_menu(lua, host, this, args),
+        "PlayerRef::open_mod_menu" => player_ref_open_mod_menu(lua, host, this, args),
         "PlayerRef::open_screen" => player_ref_open_screen(lua, host, this, args),
         "PlayerRef::permission_level" => player_ref_permission_level(lua, host, this, args),
         "PlayerRef::persistent_data" => player_ref_persistent_data(lua, host, this, args),

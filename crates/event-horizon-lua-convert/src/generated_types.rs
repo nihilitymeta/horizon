@@ -6178,6 +6178,19 @@ impl ToLuaValue for mod_api::MenuReplace {
     }
 }
 
+const MENU_REPLACE_NAMES: &[&str] = &["close_first", "in_place"];
+
+impl FromLuaValue for mod_api::MenuReplace {
+    fn from_lua_value(value: &Value) -> Result<Self, ConvertError> {
+        let name = <String as FromLuaValue>::from_lua_value(value)?;
+        match name.as_str() {
+            "close_first" => Ok(mod_api::MenuReplace::CloseFirst),
+            "in_place" => Ok(mod_api::MenuReplace::InPlace),
+            _ => Err(ConvertError::unknown_variant(&name, MENU_REPLACE_NAMES)),
+        }
+    }
+}
+
 impl ToLuaValue for mod_api::MenuScreenEvent<'_> {
     fn to_lua_value(&self, lua: &Lua) -> mlua::Result<Value> {
         let table = lua.create_table()?;
@@ -13144,6 +13157,12 @@ mod unit_enum_tests {
     fn light_layer_names_round_trip() {
         let lua = Lua::new();
         check(&lua, super::LIGHT_LAYER_NAMES, vec![mod_api::LightLayer::Block, mod_api::LightLayer::Sky]);
+    }
+
+    #[test]
+    fn menu_replace_names_round_trip() {
+        let lua = Lua::new();
+        check(&lua, super::MENU_REPLACE_NAMES, vec![mod_api::MenuReplace::CloseFirst, mod_api::MenuReplace::InPlace]);
     }
 
     #[test]
