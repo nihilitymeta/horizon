@@ -28,7 +28,7 @@ enum Kind {
 }
 
 /// The elements a style can name, and each one's properties.
-pub const ELEMENTS: [&str; 7] = [
+pub const ELEMENTS: [&str; 8] = [
     "panel",
     "row",
     "column",
@@ -36,6 +36,7 @@ pub const ELEMENTS: [&str; 7] = [
     "button",
     "bar",
     "text_field",
+    "item_slot",
 ];
 
 fn kind_of(element: &str, prop: &str) -> Option<Kind> {
@@ -54,6 +55,7 @@ fn kind_of(element: &str, prop: &str) -> Option<Kind> {
         ("bar", "width" | "height" | "max") => Int,
         ("text_field", "fill" | "border" | "color") => Color,
         ("text_field", "width" | "height") => Int,
+        ("item_slot", "width" | "height") => Int,
         _ => return None,
     })
 }

@@ -214,6 +214,7 @@ mod tests {
             bind: None,
             children,
             max_length: None,
+            slot: None,
             style: Default::default(),
         }
     }

@@ -61,11 +61,17 @@
       "additionalProperties": false,
       "required": ["type"],
       "properties": {
-        "type": { "enum": ["panel", "row", "column", "label", "button", "bar", "text_field"] },
+        "type": { "enum": ["panel", "row", "column", "label", "button", "bar", "text_field", "item_slot", "player_inventory"] },
         "id": {
-          "description": "Required on a button and a text_field.",
+          "description": "Required on a button and a text_field. Optional on an item_slot and a player_inventory.",
           "type": "string",
           "pattern": "^[a-z0-9_]{1,32}$"
+        },
+        "slot": {
+          "description": "The index of an item_slot in the screen's menu, 0 up; required on an item_slot, below the menu type's slots when that type is in the package. Only an item_slot has slot. A screen has at most one player_inventory, and an item_slot or player_inventory needs a menu.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 65535
         },
         "max_length": {
           "description": "The most characters a text_field takes, 1 to 256. Only a text_field has max_length.",

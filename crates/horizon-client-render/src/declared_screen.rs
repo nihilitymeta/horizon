@@ -292,6 +292,7 @@ fn size(node: &Node, m: &Measure, translate: &dyn Fn(&str) -> String, theme: &Th
         NodeKind::Button => (button_width(node, &t.button, m, translate), t.button.height),
         NodeKind::Bar => (t.bar.width, t.bar.height),
         NodeKind::TextField => (t.text_field.width, t.text_field.height),
+        NodeKind::ItemSlot | NodeKind::PlayerInventory => (0, 0), // drawn by #100
     };
     Sized { w, h, children }
 }
@@ -354,7 +355,12 @@ fn place(node: &Node, s: &Sized, x: i32, y: i32, theme: &Theme, out: &mut Vec<Re
                 cx = cx.saturating_add(cs.w).saturating_add(t.row_gap);
             }
         }
-        NodeKind::Label | NodeKind::Button | NodeKind::Bar | NodeKind::TextField => {
+        NodeKind::Label
+        | NodeKind::Button
+        | NodeKind::Bar
+        | NodeKind::TextField
+        | NodeKind::ItemSlot
+        | NodeKind::PlayerInventory => {
             for (child, cs) in node.children.iter().zip(&s.children) {
                 place(child, cs, x, y, theme, out);
             }
@@ -580,6 +586,7 @@ pub fn draw(
                 draw_text_field(&mut out, &t.text_field, r, is_focused);
             }
             NodeKind::Row | NodeKind::Column => {}
+            NodeKind::ItemSlot | NodeKind::PlayerInventory => {} // drawn by #100
         }
     }
     out
@@ -770,6 +777,7 @@ mod tests {
             bind: bind.map(str::to_owned),
             style: BTreeMap::new(),
             max_length: None,
+            slot: None,
             children,
         }
     }
