@@ -30,6 +30,8 @@ engine allows it on the server only); use `level:entities_in(min, max)` there.
 
 The `leech`'s entity type also carries `part_scales`: its right arm grows (1.0 to 3.0) and its left arm shrinks (1.0 to 0.4) with `parasite_slice:infection`'s `level`, drawn from the synced value on every client. Visual only.
 
+The infection level also slows the `leech`: `main.luau` sets its `movement_speed` from the same factor that shrinks its `right_leg` (`0.35 * clamp(1 - 0.08 * level, 0.3, 1)`), through `LivingRef::set_attribute_base`. See `design-limp-hobble.md` for the measurement.
+
 Known and accepted in the sample (checked in a real game on 2026-12-01):
 
 - `leech_big` (zombie template, 40 max health, speed 0.35, no texture, no `fire_immune`) summons and reports

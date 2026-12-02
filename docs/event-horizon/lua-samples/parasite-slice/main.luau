@@ -10,6 +10,15 @@ local KEY = "parasite_slice:infection"
 local ORGAN = "parasite_slice:organ"
 local MAX_LEVEL = 100
 
+-- Hobble: infection shrinks the leech's right leg (the entity type's part_scales: 1.0 - 0.08 per level, at
+-- least 0.3) and its walking speed follows the same factor. The numbers repeat the JSON on purpose: Lua
+-- sets the speed, the renderer draws the leg. BASE_SPEED is the entity type's movement_speed.
+local SPEED_ATTRIBUTE = "minecraft:movement_speed"
+local BASE_SPEED = 0.35
+local function leg_factor(level)
+	return math.clamp(1.0 - 0.08 * level, 0.3, 1.0)
+end
+
 local leech_ids = {}        -- network id -> true
 local leech_levels = {}     -- network id -> last infection level written; read by loot_drops after the leech dies
 local pending_effects = {}  -- { id, effect, amplifier, new } queued by mob_effect_added_detail
@@ -122,6 +131,13 @@ horizon.on("level_tick_post", function(event)
 			local new = math.clamp(old + delta_for(fx.effect), 0, MAX_LEVEL)
 			horizon.attachment_set(e, KEY, { level = new }, { sync = true })
 			leech_levels[fx.id] = new
+			local ok, living = pcall(function() return e:living() end)
+			if ok and living ~= nil then
+				local speed = BASE_SPEED * leg_factor(new)
+				local set = living:set_attribute_base(SPEED_ATTRIBUTE, speed)
+				horizon.log("parasite_slice: leech " .. tostring(fx.id) .. " speed set to " .. tostring(speed)
+					.. " (returned " .. tostring(set) .. ")")
+			end
 			horizon.log("parasite_slice: leech " .. tostring(fx.id) .. " " .. tostring(fx.effect)
 				.. " amplifier " .. tostring(fx.amplifier) .. ": infection level " .. tostring(old) .. " -> " .. tostring(new))
 			pending_readback[fx.id] = { written = new, age = 0 }
