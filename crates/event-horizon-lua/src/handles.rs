@@ -12,7 +12,7 @@ use std::fmt::{Debug, Display};
 use event_horizon_lua_convert::item::{BlockStateSpec, ItemStackSpec};
 use event_horizon_lua_convert::scalar::FromLuaValue;
 use mlua::{AnyUserData, Error, Lua, MetaMethod, MultiValue, UserData, UserDataMethods, Value};
-use mod_api::{BlockState, Host, ItemStack, ServerHost};
+use mod_api::{BlockState, Host, ItemStack, MenuKey, ServerHost};
 
 use crate::host::LOG_TARGET;
 use crate::hostcall::{NOT_HERE, TurnHost};
@@ -171,6 +171,16 @@ impl Args {
     pub fn state(&self, index: usize, host: &dyn Host) -> mlua::Result<BlockState> {
         let spec: BlockStateSpec = self.get(index)?;
         stacks::state_from_spec(host, &spec).map_err(|why| self.refuse(index, why))
+    }
+
+    /// The argument at `index` as a menu type the host has, named by its id (`<namespace>:<path>`).
+    /// A menu key is process-local, so the host answers it: an id it does not have is refused by name.
+    pub fn menu(&self, index: usize, host: &dyn Host) -> mlua::Result<MenuKey> {
+        let id: String = self.get(index)?;
+        host.menu_keys()
+            .into_iter()
+            .find(|key| mod_api::__private::menu_key_id(*key).as_deref() == Some(id.as_str()))
+            .ok_or_else(|| self.refuse(index, format!("no menu type {id:?}")))
     }
 
     /// The argument at `index` as an item stack table `{id, count, nbt}` the host can make. Nil is

@@ -48,6 +48,7 @@ pub const GATED: &[(&str, crate::manifest::Power)] = &[
     ("PlayerRef::disconnect", crate::manifest::Power::Players),
     ("PlayerRef::drop_stack", crate::manifest::Power::Inventory),
     ("PlayerRef::give_stack", crate::manifest::Power::Inventory),
+    ("PlayerRef::open_mod_menu", crate::manifest::Power::Players),
     ("PlayerRef::open_screen", crate::manifest::Power::Players),
     ("PlayerRef::place_block", crate::manifest::Power::World),
     ("PlayerRef::reset_recipes", crate::manifest::Power::Players),

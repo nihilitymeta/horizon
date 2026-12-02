@@ -250,6 +250,17 @@ pub(crate) fn guard(
         counts.screens += 1;
         return Ok(());
     }
+    if op == OPEN_MOD_MENU_OP {
+        check_menu_open(method, args)?;
+        if counts.screens >= MAX_SCREEN_OPENS_PER_TURN {
+            return Err(refusal(
+                method,
+                &format!("at most {MAX_SCREEN_OPENS_PER_TURN} screens per turn"),
+            ));
+        }
+        counts.screens += 1;
+        return Ok(());
+    }
     if SPAWN_OPS.contains(&op) {
         if counts.spawns >= limits.spawns_per_turn {
             return Err(Error::runtime(format!(
@@ -307,28 +318,54 @@ const SCREEN_ID_BYTES: usize = 128;
 /// `<namespace>:<path>` (one colon, both sides non-empty) of at most [`SCREEN_ID_BYTES`] bytes with no
 /// control character. Anything else is refused before the host sees the call.
 fn check_screen_ids(method: &str, args: &MultiValue) -> Result<(), Error> {
-    let check = |what: &str, value: Option<&Value>| -> Result<(), Error> {
-        let Some(Value::String(text)) = value else {
-            return Err(refusal(method, &format!("{what} is a string")));
-        };
-        let bytes = text.as_bytes();
-        let well_formed = std::str::from_utf8(&bytes).ok().is_some_and(|id| {
-            !id.chars().any(char::is_control)
-                && id.matches(':').count() == 1
-                && id.split(':').all(|side| !side.is_empty())
-        });
-        if bytes.len() > SCREEN_ID_BYTES || !well_formed {
-            return Err(refusal(
-                method,
-                &format!("{what} is <namespace>:<path>, at most {SCREEN_ID_BYTES} bytes"),
-            ));
-        }
-        Ok(())
-    };
-    check("the screen", args.front())?;
+    check_namespaced_id(method, "the screen", args.front())?;
     match args.get(1) {
         None | Some(Value::Nil) => Ok(()),
-        theme => check("the theme", theme),
+        theme => check_namespaced_id(method, "the theme", theme),
+    }
+}
+
+/// `value` is a Lua string of the form `<namespace>:<path>` (one colon, both sides non-empty) of at most
+/// [`SCREEN_ID_BYTES`] bytes with no control character; `what` names it in the refusal.
+fn check_namespaced_id(method: &str, what: &str, value: Option<&Value>) -> Result<(), Error> {
+    let Some(Value::String(text)) = value else {
+        return Err(refusal(method, &format!("{what} is a string")));
+    };
+    let bytes = text.as_bytes();
+    let well_formed = std::str::from_utf8(&bytes).ok().is_some_and(|id| {
+        !id.chars().any(char::is_control)
+            && id.matches(':').count() == 1
+            && id.split(':').all(|side| !side.is_empty())
+    });
+    if bytes.len() > SCREEN_ID_BYTES || !well_formed {
+        return Err(refusal(
+            method,
+            &format!("{what} is <namespace>:<path>, at most {SCREEN_ID_BYTES} bytes"),
+        ));
+    }
+    Ok(())
+}
+
+/// The mod menu write: its first argument is the menu type's id, its third the extra bytes the menu opens with.
+const OPEN_MOD_MENU_OP: &str = "PlayerRef::open_mod_menu";
+
+/// The most bytes of extra data a Lua mod passes to `open_mod_menu` (the server's own limit is larger).
+const MENU_EXTRA_LUA_MAX: usize = 4096;
+
+/// `open_mod_menu`'s arguments: the menu type's id (`<namespace>:<path>`, as `open_screen`'s ids), and the
+/// extra bytes (argument 3, a Lua string or an array table) at most [`MENU_EXTRA_LUA_MAX`] long.
+fn check_menu_open(method: &str, args: &MultiValue) -> Result<(), Error> {
+    check_namespaced_id(method, "the menu", args.front())?;
+    let too_long = || {
+        refusal(
+            method,
+            &format!("the extra data is at most {MENU_EXTRA_LUA_MAX} bytes"),
+        )
+    };
+    match args.get(2) {
+        Some(Value::Table(table)) if table.raw_len() > MENU_EXTRA_LUA_MAX => Err(too_long()),
+        Some(Value::String(text)) if text.as_bytes().len() > MENU_EXTRA_LUA_MAX => Err(too_long()),
+        _ => Ok(()),
     }
 }
 
@@ -479,7 +516,7 @@ mod tests {
     ];
 
     /// The gated writes, written out by hand (not read from the generator): each op and its power.
-    const GATED: [(&str, Power); 52] = [
+    const GATED: [(&str, Power); 53] = [
         ("BossBarRef::remove", Power::World),
         ("BossBarRef::remove_player", Power::World),
         ("ChunkRef::set_forced", Power::World),
@@ -528,6 +565,7 @@ mod tests {
         ("PlayerRef::trigger_block_use", Power::Players),
         ("PlayerRef::send_map", Power::Players),
         ("PlayerRef::open_screen", Power::Players),
+        ("PlayerRef::open_mod_menu", Power::Players),
         ("PlayerRef::close_screen", Power::Players),
         ("PlayerRef::disconnect", Power::Players),
         ("PlayerRef::place_block", Power::World),
@@ -989,6 +1027,53 @@ mod tests {
             assert!(open(vec![text("ruby:card")?]).is_ok());
         }
         let over = open(vec![text("ruby:card")?]).expect_err("ninth open");
+        assert!(
+            over.to_string().contains("at most 8 screens per turn"),
+            "{over}"
+        );
+        Ok(())
+    }
+
+    /// `open_mod_menu` takes a `<namespace>:<path>` menu id and at most 4096 bytes of extra data; a refused
+    /// call is not counted, and it shares the turn's cap of 8 opens with `open_screen`.
+    #[test]
+    fn a_menu_open_takes_a_namespaced_id_and_bounded_extra() -> mlua::Result<()> {
+        let lua = mlua::Lua::new();
+        let text = |s: &str| -> mlua::Result<Value> { Ok(Value::String(lua.create_string(s)?)) };
+        let bytes = |n: usize| -> mlua::Result<Value> {
+            Ok(Value::Table(lua.create_sequence_from(vec![1u8; n])?))
+        };
+        let mut counts = TurnCounts::default();
+        let mut open = |args: Vec<Value>| {
+            guard(
+                "PlayerRef::open_mod_menu",
+                &MultiValue::from_vec(args),
+                &mut counts,
+                &Limits::default(),
+                &CommandPolicy::default(),
+            )
+        };
+        assert!(open(vec![text("ruby:press")?, text("Press")?, bytes(0)?]).is_ok());
+        assert!(open(vec![text("ruby:press")?, text("Press")?, bytes(4096)?]).is_ok());
+        assert!(open(vec![text("ruby:press")?, text("Press")?, bytes(4097)?]).is_err());
+        for bad in ["press", ":press", "ruby:", "a:b:c", "ruby:pre\nss"] {
+            assert!(
+                open(vec![text(bad)?, text("Press")?, bytes(0)?]).is_err(),
+                "{bad:?}"
+            );
+        }
+        assert!(open(vec![Value::Integer(5)]).is_err());
+        let refusal = open(vec![text("press")?]).expect_err("no colon");
+        assert!(
+            refusal.to_string().contains("open_mod_menu refused"),
+            "{refusal}"
+        );
+        // Two calls passed above; six more fill the turn's eight, the next is refused.
+        for _ in 0..6 {
+            assert!(open(vec![text("ruby:press")?, text("Press")?, bytes(0)?]).is_ok());
+        }
+        let over =
+            open(vec![text("ruby:press")?, text("Press")?, bytes(0)?]).expect_err("ninth open");
         assert!(
             over.to_string().contains("at most 8 screens per turn"),
             "{over}"

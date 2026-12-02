@@ -243,6 +243,7 @@ pub const GATED_WRITES: &[(&str, &str)] = &[
     ("PlayerRef::reset_recipes", "players"),
     ("PlayerRef::send_map", "players"),
     ("PlayerRef::open_screen", "players"),
+    ("PlayerRef::open_mod_menu", "players"),
     ("PlayerRef::close_screen", "players"),
     ("PlayerRef::disconnect", "players"),
     ("EntityRef::run_command_with_output", "commands"),
@@ -340,6 +341,8 @@ enum Arg {
     OptHandle { ty: String },
     /// A block state, read with `Args::state` through the host.
     State,
+    /// A menu type, read with `Args::menu`: its id string, found among the host's menu keys.
+    Menu,
     /// An item stack, read with `Args::stack` (or `Args::opt_stack` when `optional`) through the
     /// host: `ItemStack`, `&ItemStack`, `Option<ItemStack>` or `Option<&ItemStack>`.
     Stack { optional: bool, by_ref: bool },
@@ -774,6 +777,9 @@ fn classify(
         .iter()
         .map(|param| arg_of(&param.rust_type, families, plain))
         .collect::<Result<Vec<Arg>, String>>()?;
+    if !host && args.contains(&Arg::Menu) {
+        return Err("unconvertible arg: MenuKey needs a host".to_owned());
+    }
     if !host && args.contains(&Arg::State) {
         return Err("unconvertible arg: BlockState needs a host".to_owned());
     }
@@ -961,6 +967,7 @@ fn arg_of(text: &str, families: &[&str], plain: &Plain) -> Result<Arg, String> {
             _ => Err(unconvertible()),
         },
         TypeIr::Named(name) if name == "BlockState" => Ok(Arg::State),
+        TypeIr::Named(name) if name == "MenuKey" => Ok(Arg::Menu),
         TypeIr::Named(name) if is_item_stack_text(name) => Ok(Arg::Stack {
             optional: false,
             by_ref: false,
@@ -1150,6 +1157,7 @@ fn operation(family: &str, bound: &Bound) -> String {
             Arg::Handle { .. } => (format!("args.handle({index})?"), name.clone()),
             Arg::OptHandle { .. } => (format!("args.opt_handle({index})?"), name.clone()),
             Arg::State => (format!("args.state({index}, {read_host})?"), name.clone()),
+            Arg::Menu => (format!("args.menu({index}, {read_host})?"), name.clone()),
             Arg::Stack { optional, by_ref } => {
                 let read = if *optional { "opt_stack" } else { "stack" };
                 let pass = match (optional, by_ref) {
@@ -1166,6 +1174,7 @@ fn operation(family: &str, bound: &Bound) -> String {
             Arg::Bytes => "Vec<u8>".to_owned(),
             Arg::OptHandle { ty } => format!("Option<{ty}>"),
             Arg::State => "mod_api::BlockState".to_owned(),
+            Arg::Menu => "mod_api::MenuKey".to_owned(),
             Arg::Stack { optional: true, .. } => "Option<mod_api::ItemStack>".to_owned(),
             Arg::Stack {
                 optional: false, ..
