@@ -77,6 +77,9 @@
       "properties": {
         "sprite": { "$ref": "#/definitions/sprite" },
         "sprite_hover": { "$ref": "#/definitions/sprite" },
+        "fill": { "$ref": "#/definitions/color" },
+        "fill_hover": { "$ref": "#/definitions/color" },
+        "border": { "$ref": "#/definitions/color" },
         "color": { "$ref": "#/definitions/color" },
         "min_width": { "$ref": "#/definitions/int" },
         "height": { "$ref": "#/definitions/int" }

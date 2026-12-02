@@ -51,6 +51,9 @@
     <xs:complexType>
       <xs:attribute name="sprite" type="sprite"/>
       <xs:attribute name="sprite_hover" type="sprite"/>
+      <xs:attribute name="fill" type="color"/>
+      <xs:attribute name="fill_hover" type="color"/>
+      <xs:attribute name="border" type="color"/>
       <xs:attribute name="color" type="color"/>
       <xs:attribute name="min_width" type="int"/>
       <xs:attribute name="height" type="int"/>
