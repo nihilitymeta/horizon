@@ -65,6 +65,7 @@
       <xs:attribute name="fill" type="color"/>
       <xs:attribute name="width" type="int"/>
       <xs:attribute name="height" type="int"/>
+      <xs:attribute name="max" type="int"/>
     </xs:complexType>
   </xs:element>
 

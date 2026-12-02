@@ -59,6 +59,8 @@ pub struct BarStyle {
     pub fill: i32,
     pub width: i32,
     pub height: i32,
+    /// The bound value that fills the bar: a value from 0 to `max` fills it from empty to full. At least 1.
+    pub max: i32,
 }
 
 /// The look of a screen: each element's style, and the gap between the children of a row and of
@@ -105,6 +107,7 @@ impl Theme {
                 fill: 0xFF55_FF55u32 as i32,
                 width: 100,
                 height: 8,
+                max: 1,
             },
         }
     }
@@ -140,6 +143,7 @@ impl Theme {
                 fill: 0xFF53_33C9u32 as i32,
                 width: 100,
                 height: 8,
+                max: 1,
             },
         }
     }
@@ -173,6 +177,7 @@ impl Theme {
             ("bar", "fill", StyleValue::Color(c)) => self.bar.fill = *c as i32,
             ("bar", "width", StyleValue::Int(v)) => self.bar.width = *v,
             ("bar", "height", StyleValue::Int(v)) => self.bar.height = *v,
+            ("bar", "max", StyleValue::Int(v)) => self.bar.max = *v,
             _ => {}
         }
     }
@@ -508,12 +513,8 @@ pub fn draw(
                 draw_button(&mut out, m, node, &t.button, r, translate, mouse, now_ms)
             }
             NodeKind::Bar => {
-                let frac = node
-                    .bind
-                    .as_deref()
-                    .and_then(values)
-                    .unwrap_or(0.0)
-                    .clamp(0.0, 1.0);
+                let value = node.bind.as_deref().and_then(values).unwrap_or(0.0);
+                let frac = (value / f64::from(t.bar.max.max(1))).clamp(0.0, 1.0);
                 let fill_w = ((r.w as f64) * frac) as i32;
                 d::fill(&mut out, r.x, r.y, right(r), bottom(r), t.bar.back);
                 d::fill(
@@ -871,6 +872,32 @@ mod tests {
         assert_eq!(fill_widths(&over), vec![BAR_W, BAR_W]);
         let unknown = draw(&s, &laid, &m, &key_text, &no_values, &theme, (-1, -1), 0);
         assert_eq!(fill_widths(&unknown), vec![BAR_W, 0]);
+    }
+
+    #[test]
+    fn declared_screen_bar_max_scales_the_bound_value() {
+        let atlas = atlas();
+        let m = Measure(&atlas.font);
+        let theme = Theme::vanilla();
+        let mut bar = node(NodeKind::Bar, None, None, Some("p"), Vec::new());
+        bar.style.insert("max".into(), StyleValue::Int(100));
+        let s = screen(node(NodeKind::Column, None, None, None, vec![bar]));
+        let laid = layout(&s, &m, &key_text, &theme, (320, 240));
+        let at = |v: f64| draw(&s, &laid, &m, &key_text, &value(v), &theme, (-1, -1), 0);
+        assert_eq!(fill_widths(&at(25.0)), vec![BAR_W, BAR_W / 4]);
+        assert_eq!(fill_widths(&at(100.0)), vec![BAR_W, BAR_W]);
+        assert_eq!(
+            fill_widths(&at(400.0)),
+            vec![BAR_W, BAR_W],
+            "over max is full"
+        );
+        // A max of 0 is read as 1, so it cannot divide by zero.
+        let mut zero = node(NodeKind::Bar, None, None, Some("p"), Vec::new());
+        zero.style.insert("max".into(), StyleValue::Int(0));
+        let z = screen(node(NodeKind::Column, None, None, None, vec![zero]));
+        let laid = layout(&z, &m, &key_text, &theme, (320, 240));
+        let full = draw(&z, &laid, &m, &key_text, &value(1.0), &theme, (-1, -1), 0);
+        assert_eq!(fill_widths(&full), vec![BAR_W, BAR_W]);
     }
 
     #[test]

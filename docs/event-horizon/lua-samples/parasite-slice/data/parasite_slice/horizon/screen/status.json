@@ -1,7 +1,8 @@
 {"root": {"type": "panel", "children": [
   {"type": "label", "text": "parasite_slice.screen.title"},
   {"type": "label", "text": "parasite_slice.screen.infection"},
-  {"type": "bar", "id": "infection", "bind": "parasite_slice:infection.level"},
+  {"type": "label", "bind": "parasite_slice:infection.level"},
+  {"type": "bar", "id": "infection", "bind": "parasite_slice:infection.level", "style": {"max": 100}},
   {"type": "row", "children": [
     {"type": "button", "id": "close", "text": "parasite_slice.screen.close"},
     {"type": "button", "id": "other", "text": "parasite_slice.screen.close"}

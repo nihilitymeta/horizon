@@ -2,7 +2,8 @@
   <panel>
     <label text="parasite_slice.screen.title"/>
     <label text="parasite_slice.screen.infection"/>
-    <bar id="infection" bind="parasite_slice:infection.level"/>
+    <label bind="parasite_slice:infection.level"/>
+    <bar id="infection" bind="parasite_slice:infection.level" style="max:100"/>
     <row>
       <button id="close" text="parasite_slice.screen.close"/>
       <button id="other" text="parasite_slice.screen.close"/>

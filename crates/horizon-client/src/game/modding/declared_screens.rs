@@ -4,7 +4,8 @@
 //! hit test are `horizon_client::declared_screen`, which touch nothing of the game. Its look is a theme,
 //! resolved once when the screen opens.
 
-use super::Game;
+use super::{Game, part_scales::synced_number};
+use horizon_mod_runtime::attachments::Holder;
 use crate::game::Screen;
 use horizon_client::{
     declared_screen::{self, Theme},
@@ -78,8 +79,15 @@ impl Game<'_> {
         };
         let m = Measure(&self.gui.atlas.font);
         let translate = |key: &str| horizon_client::lang::get(key);
-        // Bindings arrive with the bindings card: until then no value is known.
-        let values = |_: &str| None;
+        // A bind (`<namespace>:<name>.<field>`) reads the viewing player's own synced attachment.
+        let own = self
+            .remote
+            .as_ref()
+            .and_then(|remote| remote.attachments.get(&Holder::Player(remote.profile())));
+        let values = |bind: &str| -> Option<f64> {
+            let (attachment, field) = bind.rsplit_once('.')?;
+            synced_number(own?, attachment, field)
+        };
         let area = (batch.width as i32, batch.height as i32);
         let laid = declared_screen::layout(open.screen, &m, &translate, &open.theme, area);
         let [mx, my] = self.cursor();
