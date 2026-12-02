@@ -21,6 +21,7 @@ pub enum NodeKind {
     Label,
     Button,
     Bar,
+    TextField,
 }
 
 impl NodeKind {
@@ -33,6 +34,7 @@ impl NodeKind {
             NodeKind::Label => "label",
             NodeKind::Button => "button",
             NodeKind::Bar => "bar",
+            NodeKind::TextField => "text_field",
         }
     }
 }
@@ -46,6 +48,8 @@ pub struct Node {
     pub text: Option<String>,
     /// `<namespace>:<name>.<field>`: a synced attachment field, read only.
     pub bind: Option<String>,
+    /// The most characters a text field takes, 1 to 256; only a text field has it.
+    pub max_length: Option<u16>,
     /// Overrides of the theme for this node; keys are property names without the element.
     pub style: Props,
     pub children: Vec<Node>,
@@ -77,6 +81,7 @@ struct RawNode {
     id: Option<String>,
     text: Option<String>,
     bind: Option<String>,
+    max_length: Option<u16>,
     #[serde(default, deserialize_with = "deserialize_style")]
     style: BTreeMap<String, String>,
     #[serde(default)]
@@ -122,6 +127,16 @@ fn style_pairs(name: &str, text: &str) -> Result<BTreeMap<String, String>, Strin
     Ok(out)
 }
 
+/// The XML `max_length` attribute: decimal digits only, read as a u16 (the range 1 to 256 is
+/// checked with the rest of the node).
+fn max_length_xml(name: &str, text: &str) -> Result<u16, String> {
+    let bad = || format!("{name}: max_length {text:?} is a whole number");
+    if text.is_empty() || !text.bytes().all(|b| b.is_ascii_digit()) {
+        return Err(bad());
+    }
+    text.parse::<u16>().map_err(|_| bad())
+}
+
 /// Parses and checks one screen file. The returned screen's `id` is empty; the loader sets it.
 pub(super) fn parse_screen(
     name: &str,
@@ -145,7 +160,7 @@ fn nodes_error(name: &str) -> String {
 }
 
 /// Reads the XML form into the raw tree. `<screen>` holds exactly one node; only `theme` and
-/// `menu` on `<screen>`, only `id`, `text`, `bind` and `style` on a node; no text, DOCTYPE, CDATA or
+/// `menu` on `<screen>`, only `id`, `text`, `bind`, `max_length` and `style` on a node; no text, DOCTYPE, CDATA or
 /// processing instructions. Depth and count are bounded here too, so a hostile file cannot
 /// build a tree that is too deep to drop.
 fn parse_xml(name: &str, bytes: &[u8]) -> Result<RawScreen, String> {
@@ -216,12 +231,17 @@ fn parse_xml(name: &str, bytes: &[u8]) -> Result<RawScreen, String> {
                     id: None,
                     text: None,
                     bind: None,
+                    max_length: None,
                     style: BTreeMap::new(),
                     children: Vec::new(),
                 };
                 for (key, value) in attrs {
                     if key == "style" {
                         node.style = style_pairs(name, &value)?;
+                        continue;
+                    }
+                    if key == "max_length" {
+                        node.max_length = Some(max_length_xml(name, &value)?);
                         continue;
                     }
                     let slot = match key.as_str() {
@@ -358,9 +378,10 @@ fn check_node(
         "label" => NodeKind::Label,
         "button" => NodeKind::Button,
         "bar" => NodeKind::Bar,
+        "text_field" => NodeKind::TextField,
         other => {
             return Err(format!(
-                "{name}: unknown node type {other:?} (panel, row, column, label, button or bar)"
+                "{name}: unknown node type {other:?} (panel, row, column, label, button, bar or text_field)"
             ));
         }
     };
@@ -382,8 +403,13 @@ fn check_node(
         }
     }
     if let Some(text) = &raw.text {
-        if !matches!(kind, NodeKind::Label | NodeKind::Button) {
-            return Err(format!("{name}: only a label or button has text"));
+        if !matches!(
+            kind,
+            NodeKind::Label | NodeKind::Button | NodeKind::TextField
+        ) {
+            return Err(format!(
+                "{name}: only a label, button or text_field has text"
+            ));
         }
         if !(1..=128).contains(&text.len()) || !only(text, b"_.-") {
             return Err(format!(
@@ -405,7 +431,18 @@ fn check_node(
             return Err(format!("{name}: a button needs an id and text"));
         }
         NodeKind::Bar if raw.bind.is_none() => return Err(format!("{name}: a bar needs bind")),
+        NodeKind::TextField if raw.id.is_none() => {
+            return Err(format!("{name}: a text_field needs an id"));
+        }
         _ => {}
+    }
+    if let Some(max) = raw.max_length {
+        if kind != NodeKind::TextField {
+            return Err(format!("{name}: only a text_field has max_length"));
+        }
+        if !(1..=256).contains(&max) {
+            return Err(format!("{name}: max_length {max} is 1 to 256"));
+        }
     }
     if !raw.children.is_empty()
         && !matches!(kind, NodeKind::Panel | NodeKind::Row | NodeKind::Column)
@@ -422,6 +459,7 @@ fn check_node(
         id: raw.id,
         text: raw.text,
         bind: raw.bind,
+        max_length: raw.max_length,
         style: props,
         children,
     })

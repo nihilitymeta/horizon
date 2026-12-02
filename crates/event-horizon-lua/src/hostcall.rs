@@ -2417,7 +2417,7 @@ mod tests {
                     && !line.starts_with("menu_part.")
             })
             .collect();
-        assert_eq!(lines.len(), 820);
+        assert_eq!(lines.len(), 821);
         // The BlockPart methods: one line each, emitted or with its reason.
         let parts: Vec<&str> = coverage
             .lines()
@@ -2525,7 +2525,7 @@ mod tests {
             .filter(|line| line.ends_with(" emitted"))
             .count();
         assert_eq!(emitted, crate::generated::hooks::EMITTED.len());
-        assert!(coverage.contains("# hooks: 820, emitted: 447, skipped: 373\n"));
+        assert!(coverage.contains("# hooks: 821, emitted: 448, skipped: 373\n"));
         assert!(lines.contains(&"loot_function emitted"));
         assert!(lines.contains(&"loot_condition emitted"));
         assert!(lines.contains(&"player_command emitted"));

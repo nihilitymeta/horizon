@@ -1,0 +1,5 @@
+{"root": {"type": "panel", "children": [
+  {"type": "label", "text": "parasite_slice.screen.name_title"},
+  {"type": "text_field", "id": "name", "text": "parasite_slice.screen.name_hint", "max_length": 12},
+  {"type": "button", "id": "close", "text": "parasite_slice.screen.close"}
+]}}

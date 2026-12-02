@@ -63,6 +63,17 @@ pub struct BarStyle {
     pub max: i32,
 }
 
+/// The look of a text field's box. The game draws the text and the caret over it.
+#[derive(Clone, Debug, PartialEq)]
+pub struct TextFieldStyle {
+    pub fill: i32,
+    pub border: i32,
+    pub border_focused: i32,
+    pub color: i32,
+    pub width: i32,
+    pub height: i32,
+}
+
 /// The look of a screen: each element's style, and the gap between the children of a row and of
 /// a column (a panel's gap is in its panel style).
 #[derive(Clone, Debug, PartialEq)]
@@ -73,6 +84,7 @@ pub struct Theme {
     pub label: LabelStyle,
     pub button: ButtonStyle,
     pub bar: BarStyle,
+    pub text_field: TextFieldStyle,
 }
 
 impl Theme {
@@ -108,6 +120,14 @@ impl Theme {
                 width: 100,
                 height: 8,
                 max: 1,
+            },
+            text_field: TextFieldStyle {
+                fill: 0xFF00_0000u32 as i32,
+                border: 0xFFA0_A0A0u32 as i32,
+                border_focused: WHITE,
+                color: 0xFFE0_E0E0u32 as i32,
+                width: 120,
+                height: 20,
             },
         }
     }
@@ -145,6 +165,14 @@ impl Theme {
                 height: 8,
                 max: 1,
             },
+            text_field: TextFieldStyle {
+                fill: WHITE,
+                border: 0xFF2B_2244u32 as i32,
+                border_focused: 0xFF5B_3FD6u32 as i32,
+                color: 0xFF1B_1530u32 as i32,
+                width: 140,
+                height: 20,
+            },
         }
     }
 
@@ -178,6 +206,11 @@ impl Theme {
             ("bar", "width", StyleValue::Int(v)) => self.bar.width = *v,
             ("bar", "height", StyleValue::Int(v)) => self.bar.height = *v,
             ("bar", "max", StyleValue::Int(v)) => self.bar.max = *v,
+            ("text_field", "fill", StyleValue::Color(c)) => self.text_field.fill = *c as i32,
+            ("text_field", "border", StyleValue::Color(c)) => self.text_field.border = *c as i32,
+            ("text_field", "color", StyleValue::Color(c)) => self.text_field.color = *c as i32,
+            ("text_field", "width", StyleValue::Int(v)) => self.text_field.width = *v,
+            ("text_field", "height", StyleValue::Int(v)) => self.text_field.height = *v,
             _ => {}
         }
     }
@@ -258,6 +291,7 @@ fn size(node: &Node, m: &Measure, translate: &dyn Fn(&str) -> String, theme: &Th
         NodeKind::Label => (label_width(node, m, translate), LINE_H),
         NodeKind::Button => (button_width(node, &t.button, m, translate), t.button.height),
         NodeKind::Bar => (t.bar.width, t.bar.height),
+        NodeKind::TextField => (t.text_field.width, t.text_field.height),
     };
     Sized { w, h, children }
 }
@@ -320,7 +354,7 @@ fn place(node: &Node, s: &Sized, x: i32, y: i32, theme: &Theme, out: &mut Vec<Re
                 cx = cx.saturating_add(cs.w).saturating_add(t.row_gap);
             }
         }
-        NodeKind::Label | NodeKind::Button | NodeKind::Bar => {
+        NodeKind::Label | NodeKind::Button | NodeKind::Bar | NodeKind::TextField => {
             for (child, cs) in node.children.iter().zip(&s.children) {
                 place(child, cs, x, y, theme, out);
             }
@@ -483,6 +517,20 @@ fn draw_button(
     d::text(out, label, x, y, b.color.unwrap_or(WHITE), true);
 }
 
+/// A text field's box: its border (the focused colour when `focused`), then its fill inside it.
+fn draw_text_field(out: &mut Vec<Draw>, f: &TextFieldStyle, r: &Rect, focused: bool) {
+    let border = if focused { f.border_focused } else { f.border };
+    d::fill(out, r.x, r.y, right(r), bottom(r), border);
+    d::fill(
+        out,
+        r.x.saturating_add(1),
+        r.y.saturating_add(1),
+        right(r).saturating_sub(1),
+        bottom(r).saturating_sub(1),
+        f.fill,
+    );
+}
+
 /// The GUI calls that paint `screen` at `laid`. A button is highlighted when the mouse is over
 /// it; a bar shows its bound value as a fraction from 0 to 1 (an unknown value is empty).
 #[allow(clippy::too_many_arguments)]
@@ -495,6 +543,7 @@ pub fn draw(
     theme: &Theme,
     mouse: (i32, i32),
     now_ms: i64,
+    focused: Option<&str>,
 ) -> Vec<Draw> {
     let mut out = Vec::new();
     for (node, r) in preorder(&screen.root).into_iter().zip(&laid.rects) {
@@ -526,6 +575,10 @@ pub fn draw(
                     t.bar.fill,
                 );
             }
+            NodeKind::TextField => {
+                let is_focused = node.id.as_deref().is_some_and(|id| Some(id) == focused);
+                draw_text_field(&mut out, &t.text_field, r, is_focused);
+            }
             NodeKind::Row | NodeKind::Column => {}
         }
     }
@@ -540,6 +593,27 @@ pub fn click(screen: &Screen, laid: &Laid, mouse: (i32, i32)) -> Option<String> 
         .zip(&laid.rects)
         .rev()
         .find(|(node, r)| node.kind == NodeKind::Button && contains(r, mouse))
+        .and_then(|(node, _)| node.id.clone())
+}
+
+/// The id and rect of every text field with an id, in preorder.
+pub fn field_rects(screen: &Screen, laid: &Laid) -> Vec<(String, Rect)> {
+    preorder(&screen.root)
+        .into_iter()
+        .zip(&laid.rects)
+        .filter(|(node, _)| node.kind == NodeKind::TextField)
+        .filter_map(|(node, r)| node.id.clone().map(|id| (id, *r)))
+        .collect()
+}
+
+/// The id of the text field under `mouse`, if one is. When fields overlap, the one drawn last
+/// wins. A field without an id gives `None`.
+pub fn field_at(screen: &Screen, laid: &Laid, mouse: (i32, i32)) -> Option<String> {
+    preorder(&screen.root)
+        .into_iter()
+        .zip(&laid.rects)
+        .rev()
+        .find(|(node, r)| node.kind == NodeKind::TextField && contains(r, mouse))
         .and_then(|(node, _)| node.id.clone())
 }
 
@@ -662,6 +736,7 @@ mod tests {
             text: text.map(str::to_owned),
             bind: bind.map(str::to_owned),
             style: BTreeMap::new(),
+            max_length: None,
             children,
         }
     }
@@ -845,7 +920,17 @@ mod tests {
         let theme = Theme::vanilla();
         let s = screen(label("ui.title"));
         let laid = layout(&s, &m, &translated, &theme, (320, 240));
-        let out = draw(&s, &laid, &m, &translated, &no_values, &theme, (-1, -1), 0);
+        let out = draw(
+            &s,
+            &laid,
+            &m,
+            &translated,
+            &no_values,
+            &theme,
+            (-1, -1),
+            0,
+            None,
+        );
         assert!(out.iter().any(|draw| matches!(
             draw,
             Draw::Text { text, .. } if text.plain() == "T:ui.title"
@@ -866,11 +951,41 @@ mod tests {
         ));
         let laid = layout(&s, &m, &key_text, &theme, (320, 240));
         assert_eq!(laid.rects()[1].w, BAR_W);
-        let half = draw(&s, &laid, &m, &key_text, &value(0.5), &theme, (-1, -1), 0);
+        let half = draw(
+            &s,
+            &laid,
+            &m,
+            &key_text,
+            &value(0.5),
+            &theme,
+            (-1, -1),
+            0,
+            None,
+        );
         assert_eq!(fill_widths(&half), vec![BAR_W, BAR_W / 2]);
-        let over = draw(&s, &laid, &m, &key_text, &value(2.0), &theme, (-1, -1), 0);
+        let over = draw(
+            &s,
+            &laid,
+            &m,
+            &key_text,
+            &value(2.0),
+            &theme,
+            (-1, -1),
+            0,
+            None,
+        );
         assert_eq!(fill_widths(&over), vec![BAR_W, BAR_W]);
-        let unknown = draw(&s, &laid, &m, &key_text, &no_values, &theme, (-1, -1), 0);
+        let unknown = draw(
+            &s,
+            &laid,
+            &m,
+            &key_text,
+            &no_values,
+            &theme,
+            (-1, -1),
+            0,
+            None,
+        );
         assert_eq!(fill_widths(&unknown), vec![BAR_W, 0]);
     }
 
@@ -883,7 +998,19 @@ mod tests {
         bar.style.insert("max".into(), StyleValue::Int(100));
         let s = screen(node(NodeKind::Column, None, None, None, vec![bar]));
         let laid = layout(&s, &m, &key_text, &theme, (320, 240));
-        let at = |v: f64| draw(&s, &laid, &m, &key_text, &value(v), &theme, (-1, -1), 0);
+        let at = |v: f64| {
+            draw(
+                &s,
+                &laid,
+                &m,
+                &key_text,
+                &value(v),
+                &theme,
+                (-1, -1),
+                0,
+                None,
+            )
+        };
         assert_eq!(fill_widths(&at(25.0)), vec![BAR_W, BAR_W / 4]);
         assert_eq!(fill_widths(&at(100.0)), vec![BAR_W, BAR_W]);
         assert_eq!(
@@ -896,7 +1023,17 @@ mod tests {
         zero.style.insert("max".into(), StyleValue::Int(0));
         let z = screen(node(NodeKind::Column, None, None, None, vec![zero]));
         let laid = layout(&z, &m, &key_text, &theme, (320, 240));
-        let full = draw(&z, &laid, &m, &key_text, &value(1.0), &theme, (-1, -1), 0);
+        let full = draw(
+            &z,
+            &laid,
+            &m,
+            &key_text,
+            &value(1.0),
+            &theme,
+            (-1, -1),
+            0,
+            None,
+        );
         assert_eq!(fill_widths(&full), vec![BAR_W, BAR_W]);
     }
 
@@ -944,7 +1081,17 @@ mod tests {
         let theme = Theme::vanilla();
         let laid = layout(&s, &m, &translated, &theme, (320, 240));
         assert_eq!(laid.rects().len(), 256);
-        let out = draw(&s, &laid, &m, &translated, &no_values, &theme, (0, 0), 0);
+        let out = draw(
+            &s,
+            &laid,
+            &m,
+            &translated,
+            &no_values,
+            &theme,
+            (0, 0),
+            0,
+            None,
+        );
         assert!(!out.is_empty());
     }
 
@@ -979,7 +1126,17 @@ mod tests {
             vec![button("ok", "ui.ok")],
         ));
         let laid = layout(&s, &m, &key_text, &theme, (320, 240));
-        let out = draw(&s, &laid, &m, &key_text, &no_values, &theme, (-1, -1), 0);
+        let out = draw(
+            &s,
+            &laid,
+            &m,
+            &key_text,
+            &no_values,
+            &theme,
+            (-1, -1),
+            0,
+            None,
+        );
         assert_eq!(
             fill_colors(&out),
             vec![
@@ -1023,6 +1180,7 @@ mod tests {
             &theme,
             (-1, -1),
             0,
+            None,
         );
         let fills = fill_colors(&out);
         assert!(fills.contains(&(0xFF33_6699u32 as i32)), "{fills:x?}");
@@ -1111,9 +1269,29 @@ mod tests {
         let s = screen(button("ok", "ui.ok"));
         let laid = layout(&s, &m, &key_text, &theme, (320, 240));
         let r = laid.rects()[0];
-        let idle = draw(&s, &laid, &m, &key_text, &no_values, &theme, (-1, -1), 0);
+        let idle = draw(
+            &s,
+            &laid,
+            &m,
+            &key_text,
+            &no_values,
+            &theme,
+            (-1, -1),
+            0,
+            None,
+        );
         assert_eq!(sprites(&idle), vec!["ruby:btn".to_owned()]);
-        let hover = draw(&s, &laid, &m, &key_text, &no_values, &theme, (r.x, r.y), 0);
+        let hover = draw(
+            &s,
+            &laid,
+            &m,
+            &key_text,
+            &no_values,
+            &theme,
+            (r.x, r.y),
+            0,
+            None,
+        );
         assert_eq!(sprites(&hover), vec!["ruby:btn_hover".to_owned()]);
     }
 
@@ -1125,15 +1303,161 @@ mod tests {
         let s = screen(button("ok", "ui.ok"));
         let laid = layout(&s, &m, &key_text, &theme, (320, 240));
         let r = laid.rects()[0];
-        let idle = draw(&s, &laid, &m, &key_text, &no_values, &theme, (-1, -1), 0);
+        let idle = draw(
+            &s,
+            &laid,
+            &m,
+            &key_text,
+            &no_values,
+            &theme,
+            (-1, -1),
+            0,
+            None,
+        );
         assert_eq!(
             fill_colors(&idle),
             vec![0xFF3A_2694u32 as i32, 0xFF5B_3FD6u32 as i32]
         );
-        let hover = draw(&s, &laid, &m, &key_text, &no_values, &theme, (r.x, r.y), 0);
+        let hover = draw(
+            &s,
+            &laid,
+            &m,
+            &key_text,
+            &no_values,
+            &theme,
+            (r.x, r.y),
+            0,
+            None,
+        );
         assert_eq!(
             fill_colors(&hover),
             vec![0xFF3A_2694u32 as i32, 0xFF80_69EFu32 as i32]
         );
+    }
+
+    fn text_field(id: &str) -> Node {
+        node(NodeKind::TextField, Some(id), None, None, Vec::new())
+    }
+
+    #[test]
+    fn declared_screen_text_field_vanilla_size() {
+        let atlas = atlas();
+        let m = Measure(&atlas.font);
+        let s = screen(node(
+            NodeKind::Column,
+            None,
+            None,
+            None,
+            vec![text_field("name")],
+        ));
+        let laid = layout(&s, &m, &key_text, &Theme::vanilla(), (320, 240));
+        assert_eq!((laid.rects()[1].w, laid.rects()[1].h), (120, 20));
+    }
+
+    #[test]
+    fn declared_screen_text_field_horizon_size() {
+        let atlas = atlas();
+        let m = Measure(&atlas.font);
+        let s = screen(node(
+            NodeKind::Column,
+            None,
+            None,
+            None,
+            vec![text_field("name")],
+        ));
+        let laid = layout(&s, &m, &key_text, &Theme::horizon(), (320, 240));
+        assert_eq!((laid.rects()[1].w, laid.rects()[1].h), (140, 20));
+    }
+
+    #[test]
+    fn declared_screen_text_field_node_style_overrides_the_width() {
+        let atlas = atlas();
+        let m = Measure(&atlas.font);
+        let s = screen(with_style(
+            text_field("name"),
+            vec![("width", StyleValue::Int(200))],
+        ));
+        let laid = layout(&s, &m, &key_text, &Theme::vanilla(), (320, 240));
+        assert_eq!((laid.rects()[0].w, laid.rects()[0].h), (200, 20));
+    }
+
+    #[test]
+    fn declared_screen_text_field_draws_its_box_and_no_text() {
+        let atlas = atlas();
+        let m = Measure(&atlas.font);
+        let theme = Theme::vanilla();
+        let s = screen(node(
+            NodeKind::Column,
+            None,
+            None,
+            None,
+            vec![text_field("a"), text_field("b")],
+        ));
+        let laid = layout(&s, &m, &key_text, &theme, (320, 240));
+        let out = draw(
+            &s,
+            &laid,
+            &m,
+            &key_text,
+            &no_values,
+            &theme,
+            (-1, -1),
+            0,
+            Some("b"),
+        );
+        // Each box: its border over the whole rect, then the fill inset by one pixel.
+        assert_eq!(fill_widths(&out), vec![120, 118, 120, 118]);
+        assert_eq!(
+            fill_colors(&out),
+            vec![
+                0xFFA0_A0A0u32 as i32, // a, unfocused border
+                0xFF00_0000u32 as i32, // a fill
+                0xFFFF_FFFFu32 as i32, // b, focused border
+                0xFF00_0000u32 as i32, // b fill
+            ]
+        );
+        assert!(!out.iter().any(|draw| matches!(draw, Draw::Text { .. })));
+    }
+
+    #[test]
+    fn declared_screen_text_field_rects_list_fields_in_preorder() {
+        let atlas = atlas();
+        let m = Measure(&atlas.font);
+        let s = screen(node(
+            NodeKind::Column,
+            None,
+            None,
+            None,
+            vec![
+                text_field("a"),
+                label("ui.x"),
+                node(NodeKind::Panel, None, None, None, vec![text_field("b")]),
+            ],
+        ));
+        let laid = layout(&s, &m, &key_text, &Theme::vanilla(), (320, 240));
+        let r = laid.rects();
+        assert_eq!(
+            field_rects(&s, &laid),
+            vec![("a".to_owned(), r[1]), ("b".to_owned(), r[4])]
+        );
+    }
+
+    #[test]
+    fn declared_screen_text_field_hit_test_finds_the_field_under_the_mouse() {
+        let atlas = atlas();
+        let m = Measure(&atlas.font);
+        let s = screen(node(
+            NodeKind::Column,
+            None,
+            None,
+            None,
+            vec![text_field("a"), text_field("b")],
+        ));
+        let laid = layout(&s, &m, &key_text, &Theme::vanilla(), (320, 240));
+        let (a, b) = (laid.rects()[1], laid.rects()[2]);
+        let centre = |r: Rect| (r.x + r.w / 2, r.y + r.h / 2);
+        assert_eq!(field_at(&s, &laid, centre(a)), Some("a".to_owned()));
+        assert_eq!(field_at(&s, &laid, centre(b)), Some("b".to_owned()));
+        assert_eq!(field_at(&s, &laid, (-1, -1)), None);
     }
 }

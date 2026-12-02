@@ -175,6 +175,28 @@ checked for syntax only here; whether they exist is checked when they are used. 
   `100` move the label and bar live; a LAN guest's own typed value shows on its own screen, and the host changing
   its own level did not change the guest's.
 
+## Text fields (built, 2026-12-02, issue #96)
+
+- A `text_field` node: `{"type": "text_field", "id": "name", "text": "<hint key>", "max_length": 16}` or
+  `<text_field id="name" text="<hint key>" max_length="16"/>`. The `id` is required; `text` is the hint shown while
+  the box is empty and unfocused (a translation key); `max_length` is 1 to 256 characters, 32 when left out; it has
+  no `bind` and no children. A theme styles it with `fill`, `border`, `color`, `width` and `height` (the focused border
+  colour belongs to the theme and has no property yet).
+- The window keeps each field's editing state in the open screen and uses the existing `screen_draw::TextField` widget
+  for the text, caret, selection and keys, so editing matches Horizon's other text boxes: click to focus and place the
+  caret, type (the keyboard, an IME commit or `horizon-ctl type`), Backspace, Delete, arrows, Home, End and Ctrl+A edit,
+  Tab moves to the next field, Escape closes the screen, and Enter submits. Copy, paste and cut are not wired yet.
+- Enter sends the text on the serverbound `horizon:ui_action` payload (now a press or a text: a varint kind, then the
+  screen id, the field id and the value; at most 1024 bytes of UTF-8 and no control character).
+- The server (`guest_ui_action`) drops it unless: the screen is the one it opened for that guest, the screen has a text
+  field with that id, the text is at most the field's `max_length` characters (32 by default; characters, not bytes),
+  and the guest is within 10 messages a second. What passes fires the server hook
+  `ui_screen_text(player, screen, field, text)`, which a Lua mod hears as `event.player`, `event.screen`,
+  `event.field` and `event.text`. The text is the player's own input: a mod validates it as it needs.
+- Checked in a real game: the sample's `/parasite_name` screen opens a field; clicking focuses it with the highlighted
+  border, `horizon-ctl type` is cut at the field's 12 characters, Backspace edits, Enter reaches the Lua handler with
+  exactly the edited text, and the handler closes the screen; the same with a LAN guest over the real connection.
+
 ## Looks: a screen can look like anything
 
 Appearance is data too, never hardcoded in the drawing code. A style says how an element looks: colours,
@@ -208,7 +230,7 @@ for one id are refused). It sets properties per element, and may build on a `par
 
 - **Properties** (one table, `crates/horizon-mod-package/src/content/style.rs`): panel `fill`, `border`, `sprite`,
   `padding`, `gap`; row and column `gap`; label `color`, `shadow`; button `sprite`, `sprite_hover`, `fill`,
-  `fill_hover`, `border`, `color`, `min_width`, `height`; bar `back`, `fill`, `width`, `height`, `max`. Colours are
+  `fill_hover`, `border`, `color`, `min_width`, `height`; text_field `fill`, `border`, `color`, `width`, `height`; bar `back`, `fill`, `width`, `height`, `max`. Colours are
   `#RRGGBB` or `#AARRGGBB`; sizes are whole numbers from 0 to 512; a sprite is `<namespace>:<path>`. Schemas:
   [schema/theme.schema.json](schema/theme.schema.json) and [schema/theme.xsd](schema/theme.xsd).
 - **Per-node overrides:** a node's `style` lies over the theme for that node only: a JSON object

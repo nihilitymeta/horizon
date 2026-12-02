@@ -3451,6 +3451,152 @@ capabilities = ["registries"]
         }
     }
 
+    #[test]
+    fn text_field_json_and_xml_give_equal_screens() {
+        let json = r##"{"root": {"type": "panel", "id": "form", "children": [{"type": "text_field", "id": "name", "text": "ruby.ui.name_hint", "max_length": 16}]}}"##;
+        let xml = r##"<screen><panel id="form"><text_field id="name" text="ruby.ui.name_hint" max_length="16"/></panel></screen>"##;
+        let from_json = hmod(
+            "text_field_json",
+            MANIFEST_TEXT,
+            &[("data/ruby/horizon/screen/form.json", json.as_bytes())],
+        )
+        .unwrap();
+        let from_xml = hmod(
+            "text_field_xml",
+            MANIFEST_TEXT,
+            &[("data/ruby/horizon/screen/form.xml", xml.as_bytes())],
+        )
+        .unwrap();
+        assert_eq!(from_json.screens, from_xml.screens);
+        let field = &from_xml.screens[0].root.children[0];
+        assert_eq!(field.kind, super::NodeKind::TextField);
+        assert_eq!(field.id.as_deref(), Some("name"));
+        assert_eq!(field.text.as_deref(), Some("ruby.ui.name_hint"));
+        assert_eq!(field.max_length, Some(16));
+    }
+
+    #[test]
+    fn text_field_refuses_bad_nodes() {
+        let json = "data/ruby/horizon/screen/bad.json";
+        let xml = "data/ruby/horizon/screen/bad.xml";
+        let cases: [(&str, &str, &str, &str); 9] = [
+            (
+                "missing id",
+                json,
+                r##"{"root": {"type": "text_field", "text": "ruby.ui.name_hint"}}"##,
+                "needs an id",
+            ),
+            (
+                "bind",
+                json,
+                r##"{"root": {"type": "text_field", "id": "name", "bind": "ruby:attachment.field"}}"##,
+                "only a label or bar has bind",
+            ),
+            (
+                "children",
+                json,
+                r##"{"root": {"type": "text_field", "id": "name", "children": [{"type": "label", "text": "ruby.ui.title"}]}}"##,
+                "only a panel, row or column has children",
+            ),
+            (
+                "max_length 0",
+                json,
+                r##"{"root": {"type": "text_field", "id": "name", "max_length": 0}}"##,
+                "1 to 256",
+            ),
+            (
+                "max_length 257",
+                json,
+                r##"{"root": {"type": "text_field", "id": "name", "max_length": 257}}"##,
+                "1 to 256",
+            ),
+            (
+                "max_length on a label",
+                json,
+                r##"{"root": {"type": "label", "text": "ruby.ui.title", "max_length": 16}}"##,
+                "only a text_field has max_length",
+            ),
+            (
+                "max_length abc in XML",
+                xml,
+                r##"<screen><text_field id="name" max_length="abc"/></screen>"##,
+                "a whole number",
+            ),
+            (
+                "an id shared with a button",
+                json,
+                r##"{"root": {"type": "panel", "children": [{"type": "button", "id": "name", "text": "ruby.ui.go"}, {"type": "text_field", "id": "name"}]}}"##,
+                "used twice",
+            ),
+            (
+                "padding on a text field",
+                json,
+                r##"{"root": {"type": "text_field", "id": "name", "style": {"padding": 4}}}"##,
+                "has no style property",
+            ),
+        ];
+        for (case, file, text, why) in cases {
+            let e = screen_refusal(file, text);
+            assert!(e.contains(why), "{case}: {e}");
+        }
+    }
+
+    #[test]
+    fn text_field_style_override_loads() {
+        let text = r##"{"root": {"type": "text_field", "id": "name", "style": {"width": 160}}}"##;
+        let content = hmod(
+            "text_field_style",
+            MANIFEST_TEXT,
+            &[("data/ruby/horizon/screen/box.json", text.as_bytes())],
+        )
+        .unwrap();
+        assert_eq!(
+            content.screens[0].root.style["width"],
+            super::style::StyleValue::Int(160)
+        );
+    }
+
+    #[test]
+    fn text_field_theme_json_and_xml_give_equal_defs() {
+        let json = r##"{"text_field": {"fill": "#FF000000", "border": "#FFA0A0A0", "color": "#FFE0E0E0", "width": 120, "height": 20}}"##;
+        let xml = r##"<theme><text_field fill="#FF000000" border="#FFA0A0A0" color="#FFE0E0E0" width="120" height="20"/></theme>"##;
+        let from_json = hmod(
+            "text_field_theme_json",
+            MANIFEST_TEXT,
+            &[("data/ruby/horizon/theme/box.json", json.as_bytes())],
+        )
+        .unwrap();
+        let from_xml = hmod(
+            "text_field_theme_xml",
+            MANIFEST_TEXT,
+            &[("data/ruby/horizon/theme/box.xml", xml.as_bytes())],
+        )
+        .unwrap();
+        assert_eq!(from_json.themes, from_xml.themes);
+        let props = &from_xml.themes[0].props;
+        assert_eq!(
+            props["text_field.fill"],
+            super::style::StyleValue::Color(0xFF00_0000)
+        );
+        assert_eq!(
+            props["text_field.border"],
+            super::style::StyleValue::Color(0xFFA0_A0A0)
+        );
+        assert_eq!(
+            props["text_field.color"],
+            super::style::StyleValue::Color(0xFFE0_E0E0)
+        );
+        assert_eq!(
+            props["text_field.width"],
+            super::style::StyleValue::Int(120)
+        );
+        assert_eq!(
+            props["text_field.height"],
+            super::style::StyleValue::Int(20)
+        );
+        assert_eq!(props.len(), 5);
+    }
+
     const THEME_JSON: &str = r##"{"parent": "ruby:base", "panel": {"fill": "#C0101010", "padding": 6}, "label": {"color": "#FFFFFF", "shadow": true}, "row": {"gap": 4}}"##;
     const THEME_XML: &str = r##"<theme parent="ruby:base"><panel fill="#C0101010" padding="6"/><label color="#FFFFFF" shadow="true"/><row gap="4"/></theme>"##;
 

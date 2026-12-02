@@ -10481,6 +10481,18 @@ impl Game<'_> {
                         EditorOverlay::Sign => self.sign_edit_key(&event),
                     }
                 }
+                // A declared UI screen's focused text field takes the keys: Escape closes the screen,
+                // Enter submits, the rest edit or type.
+                WindowEvent::KeyboardInput { event, .. } if self.declared_screen_text_focus() => {
+                    if let PhysicalKey::Code(key) = event.physical_key {
+                        if event.state == ElementState::Pressed {
+                            self.keys.insert(key);
+                            self.declared_screen_key(key, event.text.as_deref());
+                        } else {
+                            self.keys.remove(&key);
+                        }
+                    }
+                }
                 WindowEvent::KeyboardInput { event, .. }
                     if self.screen == Screen::Chat && self.title.is_none() =>
                 {

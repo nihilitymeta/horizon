@@ -2,5 +2,7 @@
   "item.parasite_slice.organ": "Parasite Organ",
   "parasite_slice.screen.title": "Parasite status",
   "parasite_slice.screen.infection": "Infection",
-  "parasite_slice.screen.close": "Close"
+  "parasite_slice.screen.close": "Close",
+  "parasite_slice.screen.name_title": "Name your parasite",
+  "parasite_slice.screen.name_hint": "type a name"
 }
