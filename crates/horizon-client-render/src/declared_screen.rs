@@ -1,54 +1,190 @@
 //! A mod-declared UI screen ([`horizon_mod_package::content::Screen`]) turned into data: [`layout`]
 //! places every node, [`draw`] gives the GUI calls that paint it and [`click`] finds the button
 //! under the mouse. Nothing here reaches the game or the renderer. Rects are in the screen's own
-//! pixels, and the root is centred in the area it is laid out in. Every colour and spacing comes
-//! from [`Theme`]; the sizes of the controls are fixed here.
+//! pixels, and the root is centred in the area it is laid out in. Every colour, spacing and
+//! control size comes from [`Theme`], with a node's own `style` laid over it; only the text
+//! metrics are fixed here.
 
 use crate::{
     screen_draw::{self as d, Draw, Measure},
     text::Text,
 };
-use horizon_mod_package::content::{Node, NodeKind, Screen};
+use horizon_mod_package::content::{Node, NodeKind, Screen, ThemeDef, style::StyleValue};
 
 /// The height of a line of text, as the font draws it.
 const LINE_H: i32 = 9;
-/// A button is this tall, and at least this wide, with its label padded on both sides.
-const BUTTON_H: i32 = 20;
-const BUTTON_MIN_W: i32 = 60;
 const BUTTON_TEXT_PAD: i32 = 16;
-/// A bar is this wide and tall.
-const BAR_W: i32 = 100;
-const BAR_H: i32 = 8;
 /// A label that shows a bound value has this width, whatever the value is.
 const BOUND_LABEL_W: i32 = 40;
+/// How many themes a theme may build on, counting itself.
+const MAX_THEME_DEPTH: usize = 8;
+const BUILTIN_VANILLA: &str = "minecraft:vanilla";
+const BUILTIN_HORIZON: &str = "horizon:default";
+const WHITE: i32 = 0xFFFF_FFFFu32 as i32;
 
-/// The look of a screen: colours, the gap between siblings and the padding inside a panel.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Theme {
-    pub panel_fill: i32,
-    pub panel_border: i32,
-    pub text_color: i32,
-    pub text_shadow: bool,
-    pub bar_back: i32,
-    pub bar_fill: i32,
-    pub gap: i32,
+/// The look of a panel.
+#[derive(Clone, Debug, PartialEq)]
+pub struct PanelStyle {
+    pub fill: i32,
+    pub border: i32,
+    pub sprite: Option<String>,
     pub padding: i32,
+    pub gap: i32,
+}
+
+/// The look of a label.
+#[derive(Clone, Debug, PartialEq)]
+pub struct LabelStyle {
+    pub color: i32,
+    pub shadow: bool,
+}
+
+/// The look of a button. Without a `sprite` or a `fill` it is drawn as vanilla's button.
+#[derive(Clone, Debug, PartialEq)]
+pub struct ButtonStyle {
+    pub sprite: Option<String>,
+    pub sprite_hover: Option<String>,
+    pub fill: Option<i32>,
+    pub fill_hover: Option<i32>,
+    pub border: Option<i32>,
+    pub color: Option<i32>,
+    pub min_width: i32,
+    pub height: i32,
+}
+
+/// The look of a bar.
+#[derive(Clone, Debug, PartialEq)]
+pub struct BarStyle {
+    pub back: i32,
+    pub fill: i32,
+    pub width: i32,
+    pub height: i32,
+}
+
+/// The look of a screen: each element's style, and the gap between the children of a row and of
+/// a column (a panel's gap is in its panel style).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Theme {
+    pub panel: PanelStyle,
+    pub row_gap: i32,
+    pub column_gap: i32,
+    pub label: LabelStyle,
+    pub button: ButtonStyle,
+    pub bar: BarStyle,
 }
 
 impl Theme {
     /// The vanilla look: a dark translucent panel, white shadowed text and green bars.
     pub fn vanilla() -> Self {
         Self {
-            panel_fill: 0xC010_1010u32 as i32,
-            panel_border: 0xFF00_0000u32 as i32,
-            text_color: 0xFFFF_FFFFu32 as i32,
-            text_shadow: true,
-            bar_back: 0xFF40_4040u32 as i32,
-            bar_fill: 0xFF55_FF55u32 as i32,
-            gap: 4,
-            padding: 6,
+            panel: PanelStyle {
+                fill: 0xC010_1010u32 as i32,
+                border: 0xFF00_0000u32 as i32,
+                sprite: None,
+                padding: 6,
+                gap: 4,
+            },
+            row_gap: 4,
+            column_gap: 4,
+            label: LabelStyle {
+                color: WHITE,
+                shadow: true,
+            },
+            button: ButtonStyle {
+                sprite: None,
+                sprite_hover: None,
+                fill: None,
+                fill_hover: None,
+                border: None,
+                color: None,
+                min_width: 60,
+                height: 20,
+            },
+            bar: BarStyle {
+                back: 0xFF40_4040u32 as i32,
+                fill: 0xFF55_FF55u32 as i32,
+                width: 100,
+                height: 8,
+            },
         }
     }
+
+    /// Horizon's design system, the light look: lavender panels, violet buttons.
+    pub fn horizon() -> Self {
+        Self {
+            panel: PanelStyle {
+                fill: 0xFFF8_F6FDu32 as i32,
+                border: 0xFF2B_2244u32 as i32,
+                sprite: None,
+                padding: 8,
+                gap: 6,
+            },
+            row_gap: 6,
+            column_gap: 6,
+            label: LabelStyle {
+                color: 0xFF1B_1530u32 as i32,
+                shadow: false,
+            },
+            button: ButtonStyle {
+                sprite: None,
+                sprite_hover: None,
+                fill: Some(0xFF5B_3FD6u32 as i32),
+                fill_hover: Some(0xFF80_69EFu32 as i32),
+                border: Some(0xFF3A_2694u32 as i32),
+                color: Some(WHITE),
+                min_width: 60,
+                height: 20,
+            },
+            bar: BarStyle {
+                back: 0xFFE4_DDF4u32 as i32,
+                fill: 0xFF53_33C9u32 as i32,
+                width: 100,
+                height: 8,
+            },
+        }
+    }
+
+    /// Sets one property, `element` and `prop` as the style file names them. A value of the wrong
+    /// type, or an unknown property, is ignored.
+    pub fn apply(&mut self, element: &str, prop: &str, value: &StyleValue) {
+        match (element, prop, value) {
+            ("panel", "fill", StyleValue::Color(c)) => self.panel.fill = *c as i32,
+            ("panel", "border", StyleValue::Color(c)) => self.panel.border = *c as i32,
+            ("panel", "sprite", StyleValue::Sprite(s)) => self.panel.sprite = Some(s.clone()),
+            ("panel", "padding", StyleValue::Int(v)) => self.panel.padding = *v,
+            ("panel", "gap", StyleValue::Int(v)) => self.panel.gap = *v,
+            ("row", "gap", StyleValue::Int(v)) => self.row_gap = *v,
+            ("column", "gap", StyleValue::Int(v)) => self.column_gap = *v,
+            ("label", "color", StyleValue::Color(c)) => self.label.color = *c as i32,
+            ("label", "shadow", StyleValue::Bool(b)) => self.label.shadow = *b,
+            ("button", "sprite", StyleValue::Sprite(s)) => self.button.sprite = Some(s.clone()),
+            ("button", "sprite_hover", StyleValue::Sprite(s)) => {
+                self.button.sprite_hover = Some(s.clone());
+            }
+            ("button", "fill", StyleValue::Color(c)) => self.button.fill = Some(*c as i32),
+            ("button", "fill_hover", StyleValue::Color(c)) => {
+                self.button.fill_hover = Some(*c as i32);
+            }
+            ("button", "border", StyleValue::Color(c)) => self.button.border = Some(*c as i32),
+            ("button", "color", StyleValue::Color(c)) => self.button.color = Some(*c as i32),
+            ("button", "min_width", StyleValue::Int(v)) => self.button.min_width = *v,
+            ("button", "height", StyleValue::Int(v)) => self.button.height = *v,
+            ("bar", "back", StyleValue::Color(c)) => self.bar.back = *c as i32,
+            ("bar", "fill", StyleValue::Color(c)) => self.bar.fill = *c as i32,
+            ("bar", "width", StyleValue::Int(v)) => self.bar.width = *v,
+            ("bar", "height", StyleValue::Int(v)) => self.bar.height = *v,
+            _ => {}
+        }
+    }
+}
+
+/// The theme `node` is drawn and laid out with: the screen's theme with the node's own style on top.
+fn styled(theme: &Theme, node: &Node) -> Theme {
+    let mut t = theme.clone();
+    for (key, value) in &node.style {
+        t.apply(node.kind.name(), key, value);
+    }
+    t
 }
 
 /// A rectangle in the screen's pixels: its top left corner and its size.
@@ -105,17 +241,18 @@ fn size(node: &Node, m: &Measure, translate: &dyn Fn(&str) -> String, theme: &Th
         .iter()
         .map(|c| size(c, m, translate, theme))
         .collect();
+    let t = styled(theme, node);
     let (w, h) = match node.kind {
         NodeKind::Panel => {
-            let (w, h) = stack_down(&children, theme.gap);
-            let pad = theme.padding.saturating_mul(2);
+            let (w, h) = stack_down(&children, t.panel.gap);
+            let pad = t.panel.padding.saturating_mul(2);
             (w.saturating_add(pad), h.saturating_add(pad))
         }
-        NodeKind::Column => stack_down(&children, theme.gap),
-        NodeKind::Row => stack_across(&children, theme.gap),
+        NodeKind::Column => stack_down(&children, t.column_gap),
+        NodeKind::Row => stack_across(&children, t.row_gap),
         NodeKind::Label => (label_width(node, m, translate), LINE_H),
-        NodeKind::Button => (button_width(node, m, translate), BUTTON_H),
-        NodeKind::Bar => (BAR_W, BAR_H),
+        NodeKind::Button => (button_width(node, &t.button, m, translate), t.button.height),
+        NodeKind::Bar => (t.bar.width, t.bar.height),
     };
     Sized { w, h, children }
 }
@@ -149,23 +286,25 @@ fn place(node: &Node, s: &Sized, x: i32, y: i32, theme: &Theme, out: &mut Vec<Re
         w: s.w,
         h: s.h,
     });
+    let t = styled(theme, node);
     match node.kind {
         NodeKind::Panel | NodeKind::Column => {
-            let (ix, iy, iw) = if node.kind == NodeKind::Panel {
-                let pad = theme.padding;
+            let (ix, iy, iw, gap) = if node.kind == NodeKind::Panel {
+                let pad = t.panel.padding;
                 (
                     x.saturating_add(pad),
                     y.saturating_add(pad),
                     s.w.saturating_sub(pad.saturating_mul(2)),
+                    t.panel.gap,
                 )
             } else {
-                (x, y, s.w)
+                (x, y, s.w, t.column_gap)
             };
             let mut cy = iy;
             for (child, cs) in node.children.iter().zip(&s.children) {
                 let cx = ix.saturating_add(iw.saturating_sub(cs.w) / 2);
                 place(child, cs, cx, cy, theme, out);
-                cy = cy.saturating_add(cs.h).saturating_add(theme.gap);
+                cy = cy.saturating_add(cs.h).saturating_add(gap);
             }
         }
         NodeKind::Row => {
@@ -173,7 +312,7 @@ fn place(node: &Node, s: &Sized, x: i32, y: i32, theme: &Theme, out: &mut Vec<Re
             for (child, cs) in node.children.iter().zip(&s.children) {
                 let cy = y.saturating_add(s.h.saturating_sub(cs.h) / 2);
                 place(child, cs, cx, cy, theme, out);
-                cx = cx.saturating_add(cs.w).saturating_add(theme.gap);
+                cx = cx.saturating_add(cs.w).saturating_add(t.row_gap);
             }
         }
         NodeKind::Label | NodeKind::Button | NodeKind::Bar => {
@@ -196,9 +335,14 @@ fn button_label(node: &Node, translate: &dyn Fn(&str) -> String) -> String {
     node.text.as_deref().map(translate).unwrap_or_default()
 }
 
-fn button_width(node: &Node, m: &Measure, translate: &dyn Fn(&str) -> String) -> i32 {
+fn button_width(
+    node: &Node,
+    b: &ButtonStyle,
+    m: &Measure,
+    translate: &dyn Fn(&str) -> String,
+) -> i32 {
     let text = m.width(&Text::literal(button_label(node, translate)));
-    BUTTON_MIN_W.max(text.saturating_add(BUTTON_TEXT_PAD))
+    b.min_width.max(text.saturating_add(BUTTON_TEXT_PAD))
 }
 
 /// The text a label shows: its translation, else its bound value as a plain number, or `?`
@@ -244,6 +388,96 @@ fn contains(r: &Rect, (x, y): (i32, i32)) -> bool {
     x >= r.x && y >= r.y && x < right(r) && y < bottom(r)
 }
 
+/// Whether an ARGB colour has any alpha at all.
+fn visible(argb: i32) -> bool {
+    (argb as u32) >> 24 != 0
+}
+
+/// A panel: its border (when visible), then its fill inside the border, then its sprite on top.
+fn draw_panel(out: &mut Vec<Draw>, p: &PanelStyle, r: &Rect) {
+    let inset = if visible(p.border) {
+        d::fill(out, r.x, r.y, right(r), bottom(r), p.border);
+        1
+    } else {
+        0
+    };
+    d::fill(
+        out,
+        r.x.saturating_add(inset),
+        r.y.saturating_add(inset),
+        right(r).saturating_sub(inset),
+        bottom(r).saturating_sub(inset),
+        p.fill,
+    );
+    if let Some(sprite) = &p.sprite {
+        out.push(Draw::Sprite {
+            sprite: sprite.clone(),
+            x: r.x,
+            y: r.y,
+            w: r.w,
+            h: r.h,
+            color: -1,
+        });
+    }
+}
+
+/// A button drawn from its sprite, or from its fill and border, or else as vanilla draws one.
+#[allow(clippy::too_many_arguments)]
+fn draw_button(
+    out: &mut Vec<Draw>,
+    m: &Measure,
+    node: &Node,
+    b: &ButtonStyle,
+    r: &Rect,
+    translate: &dyn Fn(&str) -> String,
+    mouse: (i32, i32),
+    now_ms: i64,
+) {
+    let label = Text::literal(button_label(node, translate));
+    let hovered = contains(r, mouse);
+    let sprite = if hovered {
+        b.sprite_hover.as_ref().or(b.sprite.as_ref())
+    } else {
+        b.sprite.as_ref()
+    };
+    if let Some(sprite) = sprite {
+        out.push(Draw::Sprite {
+            sprite: sprite.clone(),
+            x: r.x,
+            y: r.y,
+            w: r.w,
+            h: r.h,
+            color: -1,
+        });
+    } else if let Some(fill) = b.fill {
+        let fill = if hovered {
+            b.fill_hover.unwrap_or(fill)
+        } else {
+            fill
+        };
+        let inset = if let Some(border) = b.border {
+            d::fill(out, r.x, r.y, right(r), bottom(r), border);
+            1
+        } else {
+            0
+        };
+        d::fill(
+            out,
+            r.x.saturating_add(inset),
+            r.y.saturating_add(inset),
+            right(r).saturating_sub(inset),
+            bottom(r).saturating_sub(inset),
+            fill,
+        );
+    } else {
+        d::button(out, m, &label, r.x, r.y, r.w, r.h, true, hovered, now_ms);
+        return;
+    }
+    let x = r.x.saturating_add(r.w.saturating_sub(m.width(&label)) / 2);
+    let y = r.y.saturating_add(r.h.saturating_sub(LINE_H) / 2);
+    d::text(out, label, x, y, b.color.unwrap_or(WHITE), true);
+}
+
 /// The GUI calls that paint `screen` at `laid`. A button is highlighted when the mouse is over
 /// it; a bar shows its bound value as a fraction from 0 to 1 (an unknown value is empty).
 #[allow(clippy::too_many_arguments)]
@@ -259,40 +493,19 @@ pub fn draw(
 ) -> Vec<Draw> {
     let mut out = Vec::new();
     for (node, r) in preorder(&screen.root).into_iter().zip(&laid.rects) {
+        let t = styled(theme, node);
         match node.kind {
-            NodeKind::Panel => {
-                d::fill(&mut out, r.x, r.y, right(r), bottom(r), theme.panel_border);
-                d::fill(
-                    &mut out,
-                    r.x.saturating_add(1),
-                    r.y.saturating_add(1),
-                    right(r).saturating_sub(1),
-                    bottom(r).saturating_sub(1),
-                    theme.panel_fill,
-                );
-            }
+            NodeKind::Panel => draw_panel(&mut out, &t.panel, r),
             NodeKind::Label => d::text(
                 &mut out,
                 Text::literal(label_string(node, translate, values)),
                 r.x,
                 r.y,
-                theme.text_color,
-                theme.text_shadow,
+                t.label.color,
+                t.label.shadow,
             ),
             NodeKind::Button => {
-                let label = Text::literal(button_label(node, translate));
-                d::button(
-                    &mut out,
-                    m,
-                    &label,
-                    r.x,
-                    r.y,
-                    r.w,
-                    r.h,
-                    true,
-                    contains(r, mouse),
-                    now_ms,
-                );
+                draw_button(&mut out, m, node, &t.button, r, translate, mouse, now_ms)
             }
             NodeKind::Bar => {
                 let frac = node
@@ -302,14 +515,14 @@ pub fn draw(
                     .unwrap_or(0.0)
                     .clamp(0.0, 1.0);
                 let fill_w = ((r.w as f64) * frac) as i32;
-                d::fill(&mut out, r.x, r.y, right(r), bottom(r), theme.bar_back);
+                d::fill(&mut out, r.x, r.y, right(r), bottom(r), t.bar.back);
                 d::fill(
                     &mut out,
                     r.x,
                     r.y,
                     r.x.saturating_add(fill_w),
                     bottom(r),
-                    theme.bar_fill,
+                    t.bar.fill,
                 );
             }
             NodeKind::Row | NodeKind::Column => {}
@@ -350,11 +563,83 @@ pub fn registered_screen(id: &str) -> Option<&'static Screen> {
     registered_screens().iter().find(|s| s.id == id)
 }
 
+/// The mod themes of the loaded mods, set once at startup (a change needs a restart).
+static THEMES: std::sync::OnceLock<Vec<ThemeDef>> = std::sync::OnceLock::new();
+
+/// Registers the content mods' themes, a list set once per process (false when it already was).
+pub fn register_themes(themes: impl IntoIterator<Item = ThemeDef>) -> bool {
+    if THEMES.get().is_some() {
+        return false;
+    }
+    THEMES.set(themes.into_iter().collect()).is_ok()
+}
+
+/// The registered themes, in registry order.
+pub fn registered_themes() -> &'static [ThemeDef] {
+    THEMES.get().map_or(&[], Vec::as_slice)
+}
+
+/// The registered theme with the id `<namespace>:<name>`.
+pub fn registered_theme(id: &str) -> Option<&'static ThemeDef> {
+    registered_themes().iter().find(|t| t.id == id)
+}
+
+/// Resolves the theme `id` with the registry's mod themes.
+pub fn resolve_theme(id: &str) -> Result<Theme, String> {
+    resolve_theme_with(id, &registered_theme)
+}
+
+/// Resolves the theme `id`: the built-in themes, or a mod theme looked up with `lookup`. A
+/// theme builds on its `parent` (a theme without one builds on vanilla): the ancestors' props
+/// apply first, then its own, each in the order the file gives them. A cycle, or a chain
+/// longer than [`MAX_THEME_DEPTH`] themes, is an error.
+pub fn resolve_theme_with<'a>(
+    id: &str,
+    lookup: &dyn Fn(&str) -> Option<&'a ThemeDef>,
+) -> Result<Theme, String> {
+    let mut chain: Vec<&'a ThemeDef> = Vec::new();
+    let mut seen: Vec<String> = Vec::new();
+    let mut cur = id.to_owned();
+    let base = loop {
+        match cur.as_str() {
+            BUILTIN_VANILLA => break Theme::vanilla(),
+            BUILTIN_HORIZON => break Theme::horizon(),
+            _ => {}
+        }
+        if seen.contains(&cur) {
+            return Err(format!("theme {id} builds on itself through {cur}"));
+        }
+        let def = lookup(&cur).ok_or_else(|| format!("unknown theme {cur}"))?;
+        seen.push(cur.clone());
+        chain.push(def);
+        if chain.len() > MAX_THEME_DEPTH {
+            return Err(format!(
+                "theme {id} builds on more than {MAX_THEME_DEPTH} themes"
+            ));
+        }
+        match &def.parent {
+            Some(parent) => cur = parent.clone(),
+            None => break Theme::vanilla(),
+        }
+    };
+    let mut theme = base;
+    for def in chain.iter().rev() {
+        for (key, value) in &def.props {
+            if let Some((element, prop)) = key.split_once('.') {
+                theme.apply(element, prop, value);
+            }
+        }
+    }
+    Ok(theme)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::hud::HudAtlas;
-    use std::path::PathBuf;
+    use std::{collections::BTreeMap, path::PathBuf};
+
+    const BAR_W: i32 = 100;
 
     fn atlas() -> HudAtlas {
         HudAtlas::build(&horizon_assets::resource_source::ResourceSource::directory(
@@ -375,8 +660,15 @@ mod tests {
             id: id.map(str::to_owned),
             text: text.map(str::to_owned),
             bind: bind.map(str::to_owned),
+            style: BTreeMap::new(),
             children,
         }
+    }
+
+    /// The node with its own style overrides, keys without the element name.
+    fn with_style(mut n: Node, style: Vec<(&str, StyleValue)>) -> Node {
+        n.style = style.into_iter().map(|(k, v)| (k.to_owned(), v)).collect();
+        n
     }
 
     fn label(key: &str) -> Node {
@@ -426,6 +718,39 @@ mod tests {
                 _ => None,
             })
             .collect()
+    }
+
+    fn fill_colors(out: &[Draw]) -> Vec<i32> {
+        out.iter()
+            .filter_map(|draw| match draw {
+                Draw::Fill { color, .. } => Some(*color),
+                _ => None,
+            })
+            .collect()
+    }
+
+    fn sprites(out: &[Draw]) -> Vec<String> {
+        out.iter()
+            .filter_map(|draw| match draw {
+                Draw::Sprite { sprite, .. } => Some(sprite.clone()),
+                _ => None,
+            })
+            .collect()
+    }
+
+    fn def(id: &str, parent: Option<&str>, props: &[(&str, StyleValue)]) -> ThemeDef {
+        ThemeDef {
+            id: id.to_owned(),
+            parent: parent.map(str::to_owned),
+            props: props
+                .iter()
+                .map(|(k, v)| ((*k).to_owned(), v.clone()))
+                .collect(),
+        }
+    }
+
+    fn resolve(id: &str, defs: &[ThemeDef]) -> Result<Theme, String> {
+        resolve_theme_with(id, &|want: &str| defs.iter().find(|d| d.id == want))
     }
 
     #[test]
@@ -503,7 +828,7 @@ mod tests {
         ));
         let laid = layout(&s, &m, &key_text, &theme, (320, 240));
         let (panel, child) = (laid.rects()[0], laid.rects()[1]);
-        let p = theme.padding;
+        let p = theme.panel.padding;
         assert_eq!(child.w, m.width(&Text::literal("ui.title")));
         assert_eq!(child.h, LINE_H);
         assert_eq!(panel.w, child.w + 2 * p);
@@ -594,5 +919,194 @@ mod tests {
         assert_eq!(laid.rects().len(), 256);
         let out = draw(&s, &laid, &m, &translated, &no_values, &theme, (0, 0), 0);
         assert!(!out.is_empty());
+    }
+
+    #[test]
+    fn declared_screen_vanilla_numbers_are_unchanged() {
+        let atlas = atlas();
+        let m = Measure(&atlas.font);
+        let s = screen(node(
+            NodeKind::Panel,
+            None,
+            None,
+            None,
+            vec![button("ok", "ui.ok")],
+        ));
+        let laid = layout(&s, &m, &key_text, &Theme::vanilla(), (320, 240));
+        let (panel, btn) = (laid.rects()[0], laid.rects()[1]);
+        assert_eq!((panel.w, panel.h), (60 + 12, 20 + 12));
+        assert_eq!((btn.w, btn.h), (60, 20));
+        assert_eq!((btn.x - panel.x, btn.y - panel.y), (6, 6));
+    }
+
+    #[test]
+    fn declared_screen_horizon_draws_its_own_colours() {
+        let atlas = atlas();
+        let m = Measure(&atlas.font);
+        let theme = Theme::horizon();
+        let s = screen(node(
+            NodeKind::Panel,
+            None,
+            None,
+            None,
+            vec![button("ok", "ui.ok")],
+        ));
+        let laid = layout(&s, &m, &key_text, &theme, (320, 240));
+        let out = draw(&s, &laid, &m, &key_text, &no_values, &theme, (-1, -1), 0);
+        assert_eq!(
+            fill_colors(&out),
+            vec![
+                0xFF2B_2244u32 as i32, // panel border
+                0xFFF8_F6FDu32 as i32, // panel fill
+                0xFF3A_2694u32 as i32, // button border
+                0xFF5B_3FD6u32 as i32, // button fill
+            ]
+        );
+    }
+
+    #[test]
+    fn declared_screen_node_style_overrides_the_theme() {
+        let atlas = atlas();
+        let m = Measure(&atlas.font);
+        let theme = Theme::vanilla();
+        let plain = screen(node(
+            NodeKind::Panel,
+            None,
+            None,
+            None,
+            vec![label("ui.title")],
+        ));
+        let overridden = screen(with_style(
+            node(NodeKind::Panel, None, None, None, vec![label("ui.title")]),
+            vec![
+                ("padding", StyleValue::Int(10)),
+                ("fill", StyleValue::Color(0xFF33_6699u32)),
+            ],
+        ));
+        let base = layout(&plain, &m, &key_text, &theme, (320, 240)).rects()[0];
+        let laid = layout(&overridden, &m, &key_text, &theme, (320, 240));
+        let r = laid.rects()[0];
+        assert_eq!((r.w, r.h), (base.w + 8, base.h + 8));
+        let out = draw(
+            &overridden,
+            &laid,
+            &m,
+            &key_text,
+            &no_values,
+            &theme,
+            (-1, -1),
+            0,
+        );
+        let fills = fill_colors(&out);
+        assert!(fills.contains(&(0xFF33_6699u32 as i32)), "{fills:x?}");
+        assert!(!fills.contains(&theme.panel.fill), "{fills:x?}");
+    }
+
+    #[test]
+    fn declared_screen_builtin_themes_resolve() {
+        assert_eq!(resolve("minecraft:vanilla", &[]), Ok(Theme::vanilla()));
+        assert_eq!(resolve("horizon:default", &[]), Ok(Theme::horizon()));
+    }
+
+    #[test]
+    fn declared_screen_mod_theme_overrides_one_value_over_vanilla() {
+        let defs = [def(
+            "ruby:dark",
+            Some("minecraft:vanilla"),
+            &[("label.color", StyleValue::Color(0xFFFF_0000))],
+        )];
+        let mut want = Theme::vanilla();
+        want.label.color = 0xFFFF_0000u32 as i32;
+        assert_eq!(resolve("ruby:dark", &defs), Ok(want));
+    }
+
+    #[test]
+    fn declared_screen_theme_without_parent_builds_on_vanilla() {
+        let defs = [def(
+            "ruby:plain",
+            None,
+            &[("bar.fill", StyleValue::Color(0xFF00_00FF))],
+        )];
+        let mut want = Theme::vanilla();
+        want.bar.fill = 0xFF00_00FFu32 as i32;
+        assert_eq!(resolve("ruby:plain", &defs), Ok(want));
+    }
+
+    #[test]
+    fn declared_screen_unknown_theme_is_an_error() {
+        let err = resolve("ruby:missing", &[]).unwrap_err();
+        assert!(err.contains("ruby:missing"), "{err}");
+    }
+
+    #[test]
+    fn declared_screen_theme_cycle_is_an_error() {
+        let defs = [
+            def("ruby:a", Some("ruby:b"), &[]),
+            def("ruby:b", Some("ruby:a"), &[]),
+        ];
+        assert!(resolve("ruby:a", &defs).is_err());
+    }
+
+    #[test]
+    fn declared_screen_theme_chain_is_capped_at_eight() {
+        // `n` themes, each building on the next; the last one builds on vanilla.
+        let chain = |n: usize| -> Vec<ThemeDef> {
+            (0..n)
+                .map(|i| {
+                    let parent = (i + 1 < n).then(|| format!("ruby:t{}", i + 1));
+                    ThemeDef {
+                        id: format!("ruby:t{i}"),
+                        parent,
+                        props: BTreeMap::new(),
+                    }
+                })
+                .collect()
+        };
+        assert!(resolve("ruby:t0", &chain(8)).is_ok());
+        assert!(resolve("ruby:t0", &chain(9)).is_err());
+    }
+
+    #[test]
+    fn declared_screen_sprite_button_draws_the_hover_sprite() {
+        let atlas = atlas();
+        let m = Measure(&atlas.font);
+        let mut theme = Theme::vanilla();
+        theme.apply(
+            "button",
+            "sprite",
+            &StyleValue::Sprite("ruby:btn".to_owned()),
+        );
+        theme.apply(
+            "button",
+            "sprite_hover",
+            &StyleValue::Sprite("ruby:btn_hover".to_owned()),
+        );
+        let s = screen(button("ok", "ui.ok"));
+        let laid = layout(&s, &m, &key_text, &theme, (320, 240));
+        let r = laid.rects()[0];
+        let idle = draw(&s, &laid, &m, &key_text, &no_values, &theme, (-1, -1), 0);
+        assert_eq!(sprites(&idle), vec!["ruby:btn".to_owned()]);
+        let hover = draw(&s, &laid, &m, &key_text, &no_values, &theme, (r.x, r.y), 0);
+        assert_eq!(sprites(&hover), vec!["ruby:btn_hover".to_owned()]);
+    }
+
+    #[test]
+    fn declared_screen_fill_button_draws_the_hover_fill() {
+        let atlas = atlas();
+        let m = Measure(&atlas.font);
+        let theme = Theme::horizon();
+        let s = screen(button("ok", "ui.ok"));
+        let laid = layout(&s, &m, &key_text, &theme, (320, 240));
+        let r = laid.rects()[0];
+        let idle = draw(&s, &laid, &m, &key_text, &no_values, &theme, (-1, -1), 0);
+        assert_eq!(
+            fill_colors(&idle),
+            vec![0xFF3A_2694u32 as i32, 0xFF5B_3FD6u32 as i32]
+        );
+        let hover = draw(&s, &laid, &m, &key_text, &no_values, &theme, (r.x, r.y), 0);
+        assert_eq!(
+            fill_colors(&hover),
+            vec![0xFF3A_2694u32 as i32, 0xFF80_69EFu32 as i32]
+        );
     }
 }
