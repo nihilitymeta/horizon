@@ -14,6 +14,7 @@ mod artifact;
 mod avoidance;
 mod cache;
 mod formation;
+mod graph;
 mod group;
 mod intent;
 mod profile;
@@ -29,6 +30,7 @@ pub use formation::{
     Formation, FormationError, FormationShape, MAX_FORMATION_MEMBERS, SlotCommand, SlotFollow,
     slot_position,
 };
+pub use graph::{Body, Face, NONE as NO_COMPONENT, Portal, SectionGraph, link as link_sections};
 pub use group::{
     CELL_SIZE, GroupMembers, JoinError, MAX_CANDIDATES, MAX_GROUP_MEMBERS, MAX_NEIGHBOR_RADIUS,
     MAX_NEIGHBORS, Neighbor, NeighborGrid, NeighborResult,

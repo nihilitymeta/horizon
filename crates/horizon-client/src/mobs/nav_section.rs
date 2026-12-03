@@ -163,6 +163,37 @@ mod tests {
     }
 
     #[test]
+    fn the_portal_graph_of_a_real_section_walks_around_a_pillar_and_links_to_its_neighbour() {
+        use horizon_navigation::{Body, Face, NO_COMPONENT, SectionGraph, link_sections};
+        let ground = NavigationProfile::builder("ns:g", EvaluatorKind::Ground)
+            .build()
+            .unwrap();
+        with_built_test_world(&[], shelf, |w, _| {
+            let mut standable = vec![false; PATH_TYPES];
+            standable[PathType::Walkable as usize] = true;
+            let body = Body {
+                standable: &standable,
+                height: 2,
+                max_step: 1,
+            };
+            let graph = |x: i32| {
+                let a = build_section(w, &ground, SectionPos::new(x, 4, 0)).expect("loaded");
+                SectionGraph::build(&a, body)
+            };
+            let (g0, g1) = (graph(0), graph(1));
+            // The floor around the pillar is one region. The pillar's own cells are walls, and its top, two blocks
+            // above the floor and out of a one-block step, is an island of its own.
+            assert_eq!(g0.component_count(), 2);
+            assert_eq!(g0.component(5, 0, 5), NO_COMPONENT);
+            assert_eq!(g0.component(5, 1, 5), NO_COMPONENT);
+            assert_eq!(g0.component(8, 0, 8), 0);
+            assert_ne!(g0.component(5, 2, 5), NO_COMPONENT);
+            assert_ne!(g0.component(5, 2, 5), g0.component(8, 0, 8));
+            assert_eq!(link_sections(&g0, Face::East, &g1, 0, 1), [(0, 0)]);
+        });
+    }
+
+    #[test]
     fn an_unloaded_section_builds_nothing() {
         let ground = NavigationProfile::builder("ns:g", EvaluatorKind::Ground)
             .build()
