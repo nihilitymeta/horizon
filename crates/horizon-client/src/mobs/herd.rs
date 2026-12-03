@@ -19,9 +19,9 @@ use super::nav_intent::VanillaNavigation;
 use super::{Mob, Seen};
 use horizon_core::geometry::{Aabb, Vec3};
 use horizon_navigation::{
-    EvaluatorKind, GroupKey, LeaderState, MAX_NEIGHBOR_RADIUS, NavigationIntent, NavigationProfile,
-    NavigationProfileId, NavigationService, NeighborGrid, NeighborState, ProfileRegistry, Steering,
-    SteeringParams, drift_target, steer,
+    AlarmParams, EvaluatorKind, GroupKey, LeaderState, MAX_NEIGHBOR_RADIUS, NavigationIntent,
+    NavigationProfile, NavigationProfileId, NavigationService, NeighborGrid, NeighborState,
+    ProfileRegistry, Steering, SteeringParams, drift_target, steer,
 };
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicU8, Ordering};
@@ -228,6 +228,137 @@ impl Goal for HerdMovement {
     }
 }
 
+/// How far an alarmed mob runs, in blocks.
+const FLEE_DISTANCE: f64 = 10.0;
+/// Speed modifier of a flight: faster than a walk, short of vanilla's own panic.
+const FLEE_SPEED: f64 = 1.4;
+/// A flight ends after this many ticks at most.
+const FLEE_TICKS: i32 = 80;
+/// Looks (one per `ALARM_PERIOD` goal checks) a mob ignores alarms for after a flight, so an alarm cannot ping-pong
+/// through a herd for ever.
+const REFRACTORY_LOOKS: i32 = 12;
+/// Goal checks between two looks for a frightened neighbour.
+const ALARM_PERIOD: i32 = 3;
+
+/// A scare spreading through a herd: a mob that sees a panicking herd-mate runs away from it, and while it runs it is
+/// itself panicking, so its own neighbours may catch the alarm in turn.
+///
+/// The rule is `horizon_navigation::AlarmGroup`'s, one mob at a time: a neighbour within `radius` that the mob can
+/// see adds a dose that falls off with distance, and at the threshold the mob bolts, away from the source. Mobs tick
+/// in parallel islands with no level-wide owner, so the engine evaluates the rule from each mob's own view (the
+/// snapshot's `panicking` flag) instead of stepping one shared `AlarmGroup`. A mob is deaf to alarms for a while after
+/// it stops running, which is what makes a stampede settle. Off with the rest of herd movement.
+#[derive(Clone, Debug)]
+pub struct HerdAlarm {
+    wait: i32,
+    forced: bool,
+    target: Option<[f64; 3]>,
+    ticks: i32,
+    refractory: i32,
+}
+
+impl HerdAlarm {
+    pub fn new(mob_id: u32) -> Self {
+        Self {
+            wait: (mob_id % ALARM_PERIOD as u32) as i32,
+            forced: false,
+            target: None,
+            ticks: 0,
+            refractory: 0,
+        }
+    }
+
+    /// The point to run to, if the visible panicking herd-mates add up to an alarm.
+    fn evaluate(&self, m: &Mob, cx: &Cx) -> Option<[f64; 3]> {
+        let p = AlarmParams::HERD;
+        let pos = m.position;
+        let area = Aabb::new(
+            Vec3::new(pos.x - p.radius, pos.y - VERTICAL, pos.z - p.radius),
+            Vec3::new(pos.x + p.radius, pos.y + VERTICAL, pos.z + p.radius),
+        );
+        let eye = Vec3::new(pos.x, m.eye_y(), pos.z);
+        let mut dose = 0.0;
+        let mut away = [0.0_f64; 2];
+        // Herd-mates arrive in the snapshot's order, which is the entity order, so the sums are reproducible.
+        for s in cx.w.others_near(area) {
+            if !(s.alive && !s.removed && s.species == m.species() && s.panicking) {
+                continue;
+            }
+            let d = (pos.x - s.position.x).hypot(pos.z - s.position.z);
+            if d > p.radius
+                || !cx
+                    .w
+                    .line_of_sight(eye, Vec3::new(s.position.x, s.eye_y, s.position.z))
+            {
+                continue;
+            }
+            let share = p.transfer * (1.0 - d / p.radius);
+            dose += share;
+            away[0] += (pos.x - s.position.x) * share;
+            away[1] += (pos.z - s.position.z) * share;
+        }
+        let len = away[0].hypot(away[1]);
+        (dose >= p.threshold && len > 1e-9).then(|| {
+            [
+                pos.x + away[0] / len * FLEE_DISTANCE,
+                pos.y,
+                pos.z + away[1] / len * FLEE_DISTANCE,
+            ]
+        })
+    }
+}
+
+impl Goal for HerdAlarm {
+    goal_clone!();
+    fn flags(&self) -> u8 {
+        MOVE
+    }
+    fn can_use(&mut self, m: &mut Mob, cx: &mut Cx) -> bool {
+        // A mob already panicking runs vanilla's own panic, and a tame one never joins a herd.
+        if !(self.forced || enabled())
+            || m.extra.age < 0
+            || m.extra.tame
+            || !m.alive()
+            || m.ai.panicking
+        {
+            return false;
+        }
+        self.wait -= 1;
+        if self.wait > 0 {
+            return false;
+        }
+        self.wait = ALARM_PERIOD;
+        if self.refractory > 0 {
+            self.refractory -= 1;
+            return false;
+        }
+        self.target = self.evaluate(m, cx);
+        self.target.is_some()
+    }
+    fn can_continue(&mut self, m: &mut Mob, _: &mut Cx) -> bool {
+        self.ticks < FLEE_TICKS && m.ai.nav.is_in_progress()
+    }
+    fn start(&mut self, m: &mut Mob, cx: &mut Cx) {
+        self.ticks = 0;
+        let Some(at) = self.target else { return };
+        let (registry, profile) = registry();
+        let intent = NavigationIntent::to_position(*profile, at, FLEE_SPEED);
+        let mut service = VanillaNavigation::new(m, cx.w, registry);
+        service.navigate(&intent);
+        // Running mobs are what their neighbours see as panicking.
+        m.ai.panicking = true;
+    }
+    fn stop(&mut self, m: &mut Mob, _: &mut Cx) {
+        self.target = None;
+        m.nav_stop();
+        m.ai.panicking = false;
+        self.refractory = REFRACTORY_LOOKS;
+    }
+    fn tick(&mut self, _: &mut Mob, _: &mut Cx) {
+        self.ticks += 1;
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -361,5 +492,126 @@ mod tests {
         // The process-wide switch is off by default, and a goal that is not forced reads it.
         assert!(!enabled());
         assert_eq!(walk(5, &[(1, 12.5, 0.5)], false), Some(None));
+    }
+
+    /// The block a sheep with id 5 at (0.5, 64, 0.5) runs to when `others` (id, x, z, panicking) are around, and
+    /// whether it then counts as panicking; `wall` puts a stone wall between it and anything at +x.
+    fn flight(others: &[(u32, f64, f64, bool)], wall: bool) -> Option<(Option<[i32; 3]>, bool)> {
+        let mut kind = None;
+        with_built_test_world(&[], shelf, |_, types| {
+            kind = Some(Arc::new(types.types["minecraft:sheep"].clone()));
+        });
+        let kind = kind?;
+        let seen: Vec<Seen> = others
+            .iter()
+            .map(|&(i, x, z, panicking)| {
+                let mut o = Mob::new(i, kind.clone(), Vec3::new(x, 64.0, z), 0.0);
+                o.ai.panicking = panicking;
+                o.seen(None, &crate::items::Items::empty())
+            })
+            .collect();
+        let mut out = None;
+        let build = move |world: &mut crate::world::World,
+                          registry: &horizon_world::registry::BlockRegistry| {
+            shelf(world, registry);
+            if wall {
+                let stone = registry.default_state("minecraft:stone").unwrap();
+                for z in -4..=4 {
+                    for y in 64..=68 {
+                        world.set(3, y, z, stone).unwrap();
+                    }
+                }
+            }
+        };
+        with_built_test_world(&seen, build, |w, _| {
+            let mut m = Mob::new(5, kind.clone(), Vec3::new(0.5, 64.0, 0.5), 0.0);
+            m.on_ground = true;
+            let mut goal = HerdAlarm::new(5);
+            goal.forced = true;
+            goal.wait = 0;
+            let mut damage = crate::health::TestLevel::new(0);
+            let mut events = Vec::new();
+            let mut cx = Cx {
+                w,
+                level: &mut damage.level(),
+                events: &mut events,
+            };
+            if goal.can_use(&mut m, &mut cx) {
+                goal.start(&mut m, &mut cx);
+            }
+            out = Some((m.ai.nav.target_pos, m.ai.panicking));
+        });
+        out
+    }
+
+    #[test]
+    fn a_visible_panicking_neighbour_makes_a_mob_bolt_away_from_it() {
+        let Some((target, panicking)) = flight(&[(9, 5.5, 0.5, true)], false) else {
+            return;
+        };
+        let target = target.expect("it runs");
+        assert!(target[0] < 0, "away from the scare at +x: {target:?}");
+        assert!(
+            panicking,
+            "a running mob is what its neighbours see as panicking"
+        );
+    }
+
+    #[test]
+    fn calm_far_or_hidden_neighbours_cause_no_alarm() {
+        assert_eq!(
+            flight(&[(9, 5.5, 0.5, false)], false),
+            Some((None, false)),
+            "not panicking"
+        );
+        assert_eq!(
+            flight(&[(9, 30.5, 0.5, true)], false),
+            Some((None, false)),
+            "beyond twelve blocks"
+        );
+        assert_eq!(
+            flight(&[(9, 6.5, 0.5, true)], true),
+            Some((None, false)),
+            "behind a wall"
+        );
+    }
+
+    #[test]
+    fn a_mob_deaf_after_its_flight_ignores_a_new_alarm() {
+        let mut kind = None;
+        with_built_test_world(&[], shelf, |_, types| {
+            kind = Some(Arc::new(types.types["minecraft:sheep"].clone()));
+        });
+        let Some(kind) = kind else { return };
+        let mut o = Mob::new(9, kind.clone(), Vec3::new(5.5, 64.0, 0.5), 0.0);
+        o.ai.panicking = true;
+        let seen = vec![o.seen(None, &crate::items::Items::empty())];
+        with_built_test_world(&seen, shelf, |w, _| {
+            let mut m = Mob::new(5, kind.clone(), Vec3::new(0.5, 64.0, 0.5), 0.0);
+            m.on_ground = true;
+            let mut goal = HerdAlarm::new(5);
+            goal.forced = true;
+            goal.refractory = REFRACTORY_LOOKS;
+            let mut damage = crate::health::TestLevel::new(0);
+            let mut events = Vec::new();
+            let mut cx = Cx {
+                w,
+                level: &mut damage.level(),
+                events: &mut events,
+            };
+            let mut ran = 0;
+            for _ in 0..REFRACTORY_LOOKS {
+                goal.wait = 0;
+                if goal.can_use(&mut m, &mut cx) {
+                    ran += 1;
+                }
+            }
+            assert_eq!(ran, 0, "still deaf for the refractory looks");
+            goal.wait = 0;
+            assert!(
+                goal.can_use(&mut m, &mut cx),
+                "and alarmed once they are over"
+            );
+        });
     }
 }

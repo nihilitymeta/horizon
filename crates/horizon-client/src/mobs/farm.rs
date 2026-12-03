@@ -5,7 +5,7 @@ use super::{
     goals::{
         Breed, EatBlock, Float, FollowParent, LookAtPlayer, Panic, RandomLookAround, Stroll, Tempt,
     },
-    herd::HerdMovement,
+    herd::{HerdAlarm, HerdMovement},
 };
 use horizon_core::random::RandomSource;
 use std::sync::Arc;
@@ -37,6 +37,7 @@ pub fn register(m: &mut Mob) {
         Species::Cow | Species::Mooshroom => {
             g.add(0, Float);
             g.add(1, Panic::new(2.0));
+            g.add(2, HerdAlarm::new(id));
             g.add(2, Breed::new(1.0));
             g.add(3, Tempt::new(1.25, food, false));
             g.add(4, FollowParent::new(1.25));
@@ -48,6 +49,7 @@ pub fn register(m: &mut Mob) {
         Species::Sheep => {
             g.add(0, Float);
             g.add(1, Panic::new(1.25));
+            g.add(2, HerdAlarm::new(id));
             g.add(2, Breed::new(1.0));
             g.add(3, Tempt::new(1.1, food, false));
             g.add(4, FollowParent::new(1.1));
