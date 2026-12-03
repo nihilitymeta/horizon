@@ -9,6 +9,7 @@ use super::{
         Breed, Cx, Float, FollowParent, Goal, LookAtPlayer, MOVE, Panic, RandomLookAround, Stroll,
         Tempt, goal_clone, reduced,
     },
+    herd::HerdMovement,
 };
 use horizon_core::geometry::Vec3;
 use horizon_core::geometry::trig::Mth;
@@ -215,10 +216,12 @@ pub fn register(m: &mut Mob) {
     let species = m.species();
     let rears = can_rear(species);
     let stand_interval = m.kind.ambient_interval;
+    let id = m.id;
     let g = &mut m.ai.goals;
     g.add(1, RunAroundLikeCrazy::new());
     g.add(2, Breed::new(1.0));
     g.add(4, FollowParent::new(1.0));
+    g.add(6, HerdMovement::new(id));
     g.add(6, Stroll::avoiding_water(0.7));
     g.add(7, LookAtPlayer::new(6.0));
     g.add(8, RandomLookAround::default());
