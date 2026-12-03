@@ -10,6 +10,7 @@
 //! This crate holds data only. It has no game state and no dependencies beyond the standard library.
 
 mod alarm;
+mod avoidance;
 mod cache;
 mod formation;
 mod group;
@@ -20,6 +21,7 @@ mod revision;
 mod steering;
 
 pub use alarm::{AlarmGroup, AlarmParams, Alarmed, StepReport};
+pub use avoidance::{Agent, AvoidParams, avoid, reactive_push};
 pub use cache::ProfileCache;
 pub use formation::{
     Formation, FormationError, FormationShape, MAX_FORMATION_MEMBERS, SlotCommand, SlotFollow,
