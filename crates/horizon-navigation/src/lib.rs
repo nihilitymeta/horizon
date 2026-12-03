@@ -13,6 +13,7 @@ mod alarm;
 mod artifact;
 mod avoidance;
 mod cache;
+mod corridor;
 mod formation;
 mod graph;
 mod group;
@@ -26,6 +27,10 @@ pub use alarm::{AlarmGroup, AlarmParams, Alarmed, StepReport};
 pub use artifact::{CELLS, EDGE, SectionArtifact, index as cell_index};
 pub use avoidance::{Agent, AvoidParams, avoid, reactive_push};
 pub use cache::ProfileCache;
+pub use corridor::{
+    Corridor, CorridorError, HOP_COST, LAYER_COST, Node as CorridorNode, SectionSource,
+    plan_corridor,
+};
 pub use formation::{
     Formation, FormationError, FormationShape, MAX_FORMATION_MEMBERS, SlotCommand, SlotFollow,
     slot_position,
