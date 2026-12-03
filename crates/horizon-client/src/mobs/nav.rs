@@ -335,7 +335,7 @@ impl Mob {
         let pm = self.path_mob();
         let max_visited =
             (self.ai.nav.max_visited_nodes as f32 * self.ai.nav.max_visited_multiplier) as i32;
-        let finder = Finder::new(w, &pm, self.ai.nav.evaluator());
+        let mut finder = Finder::new(w, &pm, self.ai.nav.evaluator());
         let path = finder.find(targets, max_len, reach, max_visited);
         if let Some(p) = &path {
             self.ai.nav.target_pos = Some(p.target);

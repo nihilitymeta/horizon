@@ -451,6 +451,18 @@ struct Target {
     pos: [i32; 3],
 }
 
+/// Counters for the most recent `Finder::find`. Plain integer increments only:
+/// they never feed back into the search, so paths and RNG use are unchanged.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct FinderStats {
+    /// Nodes popped from the open set and closed.
+    pub expanded: u32,
+    /// Nodes inserted into the open set (the start node included).
+    pub pushed: u32,
+    /// Largest open-set size seen during the search.
+    pub peak_open: u32,
+}
+
 /// Reusable allocation buffers for pathfinding queries.
 #[derive(Default)]
 pub struct FinderBuffers {
@@ -472,6 +484,19 @@ impl FinderBuffers {
             statics: std::cell::RefCell::new(FxHashMap::default()),
             collisions: FxHashMap::default(),
         }
+    }
+
+    /// Approximate heap bytes held by the buffers: element capacity times
+    /// element size. Hash-table control bytes and bucket slack are not counted.
+    pub fn heap_bytes(&self) -> usize {
+        use std::mem::size_of;
+        type Key = (i32, i32, i32);
+        self.nodes.capacity() * size_of::<Node>()
+            + self.index.capacity() * size_of::<(Key, u32)>()
+            + self.heap.capacity() * size_of::<u32>()
+            + self.types.capacity() * size_of::<(Key, PathType)>()
+            + self.statics.borrow().capacity() * size_of::<(Key, PathType)>()
+            + self.collisions.capacity() * size_of::<([u64; 6], bool)>()
     }
 
     pub fn clear(&mut self) {
@@ -508,6 +533,7 @@ pub struct Finder<'a, 'w> {
     fire_tag: FireTag<'w>,
     last_chunk: Cell<Option<CachedChunk<'w>>>,
     mob_on_rail: Cell<Option<bool>>,
+    stats: FinderStats,
 }
 
 impl<'a, 'w> Drop for Finder<'a, 'w> {
@@ -641,6 +667,7 @@ impl<'a, 'w> Finder<'a, 'w> {
             fire_tag: FireTag::of(w.block_tags),
             last_chunk: Cell::new(None),
             mob_on_rail: Cell::new(None),
+            stats: FinderStats::default(),
         }
     }
     /// Mob.getPathfindingMalus; AmphibiousNodeEvaluator.prepare overrides three
@@ -1541,6 +1568,8 @@ impl<'a, 'w> Finder<'a, 'w> {
     fn heap_insert(&mut self, n: u32) {
         let i = self.heap.len();
         self.heap.push(n);
+        self.stats.pushed += 1;
+        self.stats.peak_open = self.stats.peak_open.max(self.heap.len() as u32);
         self.nodes[n as usize].heap = i as i32;
         self.up_heap(i);
     }
@@ -1634,9 +1663,15 @@ impl<'a, 'w> Finder<'a, 'w> {
         }
         best
     }
-    /// PathFinder.findPath over several target positions.
+    /// Counters for the search run by the last `find` call.
+    pub fn stats(&self) -> FinderStats {
+        self.stats
+    }
+
+    /// PathFinder.findPath over several target positions. Takes `&mut self` so
+    /// the caller can read `stats()` afterwards.
     pub fn find(
-        mut self,
+        &mut self,
         positions: &[[i32; 3]],
         max_path_length: f32,
         reach_range: i32,
@@ -1678,6 +1713,7 @@ impl<'a, 'w> Finder<'a, 'w> {
                 break;
             }
             let current = self.heap_pop();
+            self.stats.expanded += 1;
             self.nodes[current as usize].closed = true;
             let mut any = false;
             for t in targets.iter_mut() {
@@ -1749,12 +1785,12 @@ impl<'a, 'w> Finder<'a, 'w> {
             targets
                 .iter()
                 .filter(|t| t.reached)
-                .filter_map(|t| build(&self, t, true))
+                .filter_map(|t| build(&*self, t, true))
                 .min_by_key(|p| p.nodes.len())
         } else {
             targets
                 .iter()
-                .filter_map(|t| build(&self, t, false))
+                .filter_map(|t| build(&*self, t, false))
                 .min_by(|a, b| {
                     a.dist_to_target
                         .total_cmp(&b.dist_to_target)
@@ -1762,6 +1798,12 @@ impl<'a, 'w> Finder<'a, 'w> {
                 })
         }
     }
+}
+
+/// Bytes held by this thread's pooled search buffers (test-only probe).
+#[cfg(test)]
+pub(crate) fn thread_buffers_heap_bytes() -> usize {
+    TLS_BUFFERS.with(|cell| cell.borrow().heap_bytes())
 }
 
 // The smallest natural mob mean size (baby bee: 0.2666...) at minimum
