@@ -169,7 +169,7 @@ impl HerdMovement {
         if !calm {
             return step;
         }
-        if (self.epoch + u64::from(m.id)) % DRIFT_EVERY != 0 {
+        if !(self.epoch + u64::from(m.id)).is_multiple_of(DRIFT_EVERY) {
             return None;
         }
         let n = states.len().max(1) as f64;
