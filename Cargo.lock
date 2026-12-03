@@ -3063,6 +3063,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "horizon-navigation"
+version = "0.1.0"
+
+[[package]]
 name = "horizon-official"
 version = "0.1.0"
 dependencies = [
