@@ -71,6 +71,7 @@ mod type_attributes;
 pub use neutral_anger::{
     adopt_anger_end, anger_left, persistent_anger, resume_anger, settle_anger_end,
 };
+pub mod herd;
 mod hit_attempt;
 mod knockback;
 pub mod nav;
