@@ -10,12 +10,17 @@
 //! This crate holds data only. It has no game state and no dependencies beyond the standard library.
 
 mod cache;
+mod group;
 mod intent;
 mod profile;
 mod registry;
 mod revision;
 
 pub use cache::ProfileCache;
+pub use group::{
+    CELL_SIZE, GroupMembers, JoinError, MAX_CANDIDATES, MAX_GROUP_MEMBERS, MAX_NEIGHBOR_RADIUS,
+    MAX_NEIGHBORS, Neighbor, NeighborGrid, NeighborResult,
+};
 pub use intent::{
     GroupKey, IntentError, MAX_COORD, MAX_ENTITY_REACH, MAX_INTENT_SPEED, NavigationIntent,
     NavigationService, NavigationStatus, NavigationTarget, PlannerPolicy,
