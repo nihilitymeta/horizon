@@ -3,11 +3,18 @@
 //! and the per-path-type maluses that price walking. `RequestKey` is the comparable identity of a profile, optionally
 //! overlaid with one mob's own maluses, and `ProfileRegistry` holds a fixed set of profiles with stable handles.
 //!
+//! `SectionRevisions` and `ProfileCache` say when a per-section artifact built for a profile is still valid: a block
+//! change bumps the sections within body reach, and a level with an unrestricted path-type hook falls back to bumping
+//! one level-wide generation on every write.
+//!
 //! This crate holds data only. It has no game state and no dependencies beyond the standard library.
 
+mod cache;
 mod profile;
 mod registry;
+mod revision;
 
+pub use cache::ProfileCache;
 pub use profile::{
     Abilities, EvaluatorKind, MAX_MALUSES, NavigationProfile, NavigationProfileBuilder,
     PathMaluses, ProfileError, ProfileFlags, RequestKey,
@@ -15,3 +22,4 @@ pub use profile::{
 pub use registry::{
     MAX_PROFILES, NavigationProfileId, ProfileRegistry, ProfileRegistryBuilder, RegistryError,
 };
+pub use revision::{MAX_REACH, PathRulesMode, SECTION_SIZE, SectionPos, SectionRevisions, Stamp};
