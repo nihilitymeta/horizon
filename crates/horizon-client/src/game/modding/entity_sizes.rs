@@ -268,7 +268,7 @@ mod tests {
                     assert!(world.no_collision(mob.bounds()));
                     use horizon_client::mobs::path::{Evaluator, Finder};
                     for evaluator in [Evaluator::Walk, Evaluator::Swim { breach: true }] {
-                        let finder = Finder::new(&world, &path_mob, evaluator);
+                        let mut finder = Finder::new(&world, &path_mob, evaluator);
                         let _ = finder.walk_path_type(1, 70, 3);
                         let _ = finder.find(&[[3, 70, 3]], 8.0, 0, 32);
                     }
@@ -326,7 +326,7 @@ mod tests {
                         let mut mob = game.mobs[i].path_mob();
                         mob.on_ground = true;
                         let world = game.mob_world_base(&[]);
-                        let finder = Finder::new(&world, &mob, Evaluator::Walk);
+                        let mut finder = Finder::new(&world, &mob, Evaluator::Walk);
                         assert_eq!(finder.walk_path_type(0, 70, 0), PathType::Fence);
                         let path = finder.find(&[[2, 70, 0]], 8.0, 0, 32);
                         assert!(path.is_some(), "{answer:?}");
@@ -347,7 +347,7 @@ mod tests {
                     assert!((mob.width - 0.025).abs() < 1e-8);
                     assert!((mob.height - 0.01875).abs() < 1e-8);
                     let world = game.mob_world_base(&[]);
-                    let finder = Finder::new(&world, &mob, Evaluator::Walk);
+                    let mut finder = Finder::new(&world, &mob, Evaluator::Walk);
                     assert_eq!(finder.walk_path_type(0, 70, 0), PathType::Fence);
                     assert!(finder.find(&[[-1, 70, 0]], 8.0, 0, 32).is_some());
                 });
