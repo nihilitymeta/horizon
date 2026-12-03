@@ -12,8 +12,7 @@
 //! A settled follower also grazes: now and then (staggered by id) it wanders to a spot within a few blocks of the
 //! herd's centre, so the herd spreads and regroups instead of standing in a knot.
 //!
-//! Left out for now: alignment (`Seen` carries no velocity yet, so the engine sets its weight to zero), schooling
-//! fish, and a settings screen switch (the toggle belongs to the Horizon layer, which cannot call the engine).
+//! Left out for now: schooling fish, and a settings screen switch (the toggle belongs to the Horizon layer, which cannot call the engine).
 use super::goals::{Cx, Goal, MOVE, goal_clone};
 use super::nav_intent::VanillaNavigation;
 use super::{Mob, Seen};
@@ -63,10 +62,7 @@ const DRIFT_EVERY: u64 = 3;
 const DRIFT_RADIUS: f64 = 6.0;
 
 fn params() -> SteeringParams {
-    let mut p = SteeringParams::GRAZING;
-    // `Seen` has no velocity, so alignment would pull every herd to a standstill.
-    p.alignment_weight = 0.0;
-    p
+    SteeringParams::GRAZING
 }
 
 fn registry() -> &'static (ProfileRegistry, NavigationProfileId) {
@@ -148,16 +144,22 @@ impl HerdMovement {
                 Some(NeighborState {
                     neighbor: *n,
                     pos: [s.position.x, s.position.y, s.position.z],
-                    velocity: [0.0; 3],
+                    velocity: [s.velocity.x, s.velocity.y, s.velocity.z],
                 })
             })
             .collect();
         let leader_state = herd.iter().find(|s| s.id == leader).map(|s| LeaderState {
             pos: [s.position.x, s.position.y, s.position.z],
-            velocity: [0.0; 3],
+            velocity: [s.velocity.x, s.velocity.y, s.velocity.z],
         });
         self.epoch += 1;
-        let step = match steer(&params(), own, [0.0; 3], &states, leader_state) {
+        let step = match steer(
+            &params(),
+            own,
+            [m.velocity.x, m.velocity.y, m.velocity.z],
+            &states,
+            leader_state,
+        ) {
             Steering::Go { target } => Some(target),
             Steering::Settled => None,
             Steering::Detached => return None,
