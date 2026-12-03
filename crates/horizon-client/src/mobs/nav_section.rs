@@ -7,9 +7,12 @@ use super::MobWorld;
 use super::path::{Evaluator, Finder, PATH_TYPES, PathMob, PathType};
 use horizon_core::geometry::Vec3;
 use horizon_navigation::{
-    Abilities, CELLS, EDGE, EvaluatorKind, NavigationProfile, ProfileFlags, SectionArtifact,
-    SectionPos, cell_index,
+    Abilities, Body, CELLS, CorridorError, CorridorNode, EDGE, EvaluatorKind, NO_COMPONENT,
+    NavigationProfile, ProfileFlags, SectionArtifact, SectionGraph, SectionPos, SectionSource,
+    cell_index, plan_corridor,
 };
+use std::collections::HashMap;
+use std::sync::Arc;
 
 /// The vanilla evaluator that serves a profile's kind.
 fn evaluator(kind: EvaluatorKind) -> Evaluator {
@@ -90,14 +93,130 @@ pub fn build_section(
     Some(SectionArtifact::build(types, &passable))
 }
 
+/// The kinds a ground body stands in: the evaluator's `Walkable`.
+fn standable_table() -> Vec<bool> {
+    let mut table = vec![false; PATH_TYPES];
+    table[PathType::Walkable as usize] = true;
+    table
+}
+
+/// Section graphs of the loaded world for one profile, built on first use and kept for the length of one plan.
+pub struct WorldSections<'a, 'w> {
+    w: &'a MobWorld<'w>,
+    profile: &'a NavigationProfile,
+    standable: Vec<bool>,
+    graphs: HashMap<SectionPos, Option<Arc<SectionGraph>>>,
+}
+
+impl<'a, 'w> WorldSections<'a, 'w> {
+    pub fn new(w: &'a MobWorld<'w>, profile: &'a NavigationProfile) -> Self {
+        Self {
+            w,
+            profile,
+            standable: standable_table(),
+            graphs: HashMap::new(),
+        }
+    }
+
+    fn body(&self) -> Body<'_> {
+        Body {
+            standable: &self.standable,
+            height: (self.profile.height().ceil() as u8).max(1),
+            max_step: self.profile.max_step().ceil() as u8,
+        }
+    }
+
+    /// The corridor node of the standing cell at or just below/above `block`, if it is standable.
+    pub fn node_at(&mut self, block: [i32; 3]) -> Option<CorridorNode> {
+        for dy in [0, -1, 1] {
+            let y = block[1] + dy;
+            let section = SectionPos::from_block(block[0], y, block[2]);
+            let graph = self.graph(section)?;
+            let (x, ly, z) = (
+                (block[0] & 15) as usize,
+                (y & 15) as usize,
+                (block[2] & 15) as usize,
+            );
+            let component = graph.component(x, ly, z);
+            if component != NO_COMPONENT {
+                return Some(CorridorNode { section, component });
+            }
+        }
+        None
+    }
+
+    /// A block in `node`'s component nearest the section's centre: a place to head for that the evaluator can walk to.
+    pub fn waypoint(&mut self, node: CorridorNode) -> Option<[i32; 3]> {
+        let graph = self.graph(node.section)?;
+        let mut best: Option<(i32, [usize; 3])> = None;
+        for y in 0..EDGE {
+            for z in 0..EDGE {
+                for x in 0..EDGE {
+                    if graph.component(x, y, z) != node.component {
+                        continue;
+                    }
+                    let d = (x as i32 - 8).pow(2) + (z as i32 - 8).pow(2);
+                    if best.is_none_or(|(b, _)| d < b) {
+                        best = Some((d, [x, y, z]));
+                    }
+                }
+            }
+        }
+        let (_, [x, y, z]) = best?;
+        Some([
+            node.section.x * 16 + x as i32,
+            node.section.y * 16 + y as i32,
+            node.section.z * 16 + z as i32,
+        ])
+    }
+}
+
+impl SectionSource for WorldSections<'_, '_> {
+    fn graph(&mut self, section: SectionPos) -> Option<Arc<SectionGraph>> {
+        if let Some(known) = self.graphs.get(&section) {
+            return known.clone();
+        }
+        let built = build_section(self.w, self.profile, section)
+            .map(|a| Arc::new(SectionGraph::build(&a, self.body())));
+        self.graphs.insert(section, built.clone());
+        built
+    }
+}
+
+/// The block to head for next on a long route from `from` to `to`: the waypoint `lookahead` sections down the planned
+/// corridor (or the goal's own section when that is nearer). The caller walks there with the ordinary navigation,
+/// which refines the route at block level, and asks again on arrival. `Err` says why no corridor exists, so the caller can
+/// fall back to vanilla's single A*.
+pub fn next_waypoint(
+    w: &MobWorld,
+    profile: &NavigationProfile,
+    from: [i32; 3],
+    to: [i32; 3],
+    lookahead: usize,
+    max_expansions: usize,
+) -> Result<[i32; 3], CorridorError> {
+    let mut sections = WorldSections::new(w, profile);
+    let (Some(start), Some(goal)) = (sections.node_at(from), sections.node_at(to)) else {
+        return Err(CorridorError::Unloaded);
+    };
+    let step = profile.max_step().ceil() as u8;
+    let corridor = plan_corridor(&mut sections, start, goal, step, max_expansions)?;
+    let index = lookahead.clamp(1, corridor.nodes.len().saturating_sub(1).max(1));
+    let node = corridor.nodes[index.min(corridor.nodes.len() - 1)];
+    sections.waypoint(node).ok_or(CorridorError::Unloaded)
+}
+
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
     use crate::mobs::world::with_built_test_world;
     use horizon_navigation::NavigationProfile;
     use std::sync::Arc;
 
-    fn shelf(world: &mut crate::world::World, registry: &horizon_world::registry::BlockRegistry) {
+    pub(in crate::mobs) fn shelf(
+        world: &mut crate::world::World,
+        registry: &horizon_world::registry::BlockRegistry,
+    ) {
         let grass = registry.default_state("minecraft:grass_block").unwrap();
         let stone = registry.default_state("minecraft:stone").unwrap();
         for cx in -1..2 {
@@ -115,6 +234,26 @@ mod tests {
         // A two-block pillar, so the section holds a wall as well as a floor.
         for y in 64..66 {
             world.set(5, y, 5, stone).unwrap();
+        }
+    }
+
+    /// A floor 112 blocks long (sections -1 to 5) and one section wide, for routes that need several hops.
+    pub(in crate::mobs) fn wide_shelf(
+        world: &mut crate::world::World,
+        registry: &horizon_world::registry::BlockRegistry,
+    ) {
+        let grass = registry.default_state("minecraft:grass_block").unwrap();
+        for cx in -1..6 {
+            for cz in -1..2 {
+                world
+                    .chunks
+                    .insert((cx, cz), Arc::new(crate::chunk::Chunk::empty(cx, cz)));
+            }
+        }
+        for x in -16..96 {
+            for z in -16..32 {
+                world.set(x, 63, z, grass).unwrap();
+            }
         }
     }
 
@@ -200,6 +339,38 @@ mod tests {
             .unwrap();
         with_built_test_world(&[], shelf, |w, _| {
             assert!(build_section(w, &ground, SectionPos::new(40, 4, 40)).is_none());
+        });
+    }
+
+    #[test]
+    fn a_long_route_heads_for_a_waypoint_a_section_down_the_corridor() {
+        let ground = NavigationProfile::builder("ns:g", EvaluatorKind::Ground)
+            .build()
+            .unwrap();
+        with_built_test_world(&[], shelf, |w, _| {
+            // From the west edge of the loaded shelf to its east edge: sections x -1, 0, 1 on the standing layer.
+            let from = [-14, 64, 8];
+            let to = [28, 64, 8];
+            let one = next_waypoint(w, &ground, from, to, 1, 200).expect("a corridor");
+            assert!(
+                (0..16).contains(&one[0]),
+                "one section on is section 0: {one:?}"
+            );
+            assert_eq!(one[1], 64, "at standing height");
+            let far = next_waypoint(w, &ground, from, to, 9, 200).expect("a corridor");
+            assert!(
+                (16..32).contains(&far[0]),
+                "a long lookahead stops at the goal's section: {far:?}"
+            );
+            // An unloaded goal, and a search with no budget, are refused with their own reasons.
+            assert_eq!(
+                next_waypoint(w, &ground, from, [900, 64, 8], 1, 200),
+                Err(CorridorError::Unloaded)
+            );
+            assert_eq!(
+                next_waypoint(w, &ground, from, to, 1, 0),
+                Err(CorridorError::OutOfBudget)
+            );
         });
     }
 }
