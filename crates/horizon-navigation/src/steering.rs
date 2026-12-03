@@ -160,6 +160,34 @@ pub fn steer(
     }
 }
 
+/// One step of splitmix64: a fixed, portable integer hash (no `std` hasher, whose output may change).
+fn mix(mut x: u64) -> u64 {
+    x = x.wrapping_add(0x9E37_79B9_7F4A_7C15);
+    x = (x ^ (x >> 30)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+    x = (x ^ (x >> 27)).wrapping_mul(0x94D0_49BB_1331_11EB);
+    x ^ (x >> 31)
+}
+
+/// A grazing spot for a calm herd member: a point within `radius` blocks of `anchor`, chosen from the entity id and a
+/// per-entity `epoch` counter only. The same pair always gives the same spot, different ids or epochs give different
+/// spots, and the spots are spread evenly over the disc, so members spread out while grazing without moving in step.
+/// `anchor` is usually the herd's centroid. A non-finite anchor or radius returns the anchor unchanged.
+pub fn drift_target(entity: u64, epoch: u64, anchor: [f64; 3], radius: f64) -> [f64; 3] {
+    if !radius.is_finite() || radius <= 0.0 || anchor.iter().any(|v| !v.is_finite()) {
+        return anchor;
+    }
+    let h = mix(entity.wrapping_mul(0xD6E8_FEB8_6659_FD93) ^ mix(epoch));
+    let angle = (h & 0xFFFF) as f64 / 65536.0 * std::f64::consts::TAU;
+    // The square root makes the spots uniform over the disc rather than bunched at the centre.
+    let r = ((h >> 16) & 0xFFFF) as f64 / 65536.0;
+    let r = r.sqrt() * radius;
+    [
+        anchor[0] + angle.cos() * r,
+        anchor[1],
+        anchor[2] + angle.sin() * r,
+    ]
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -306,5 +334,43 @@ mod tests {
             steer(&P, [0.0; 3], [0.0; 3], &ns, None),
             steer(&P, [0.0; 3], [0.0; 3], &ns, None)
         );
+    }
+
+    #[test]
+    fn a_grazing_spot_is_deterministic_bounded_and_varied() {
+        let anchor = [100.0, 64.0, -50.0];
+        assert_eq!(
+            drift_target(7, 3, anchor, 6.0),
+            drift_target(7, 3, anchor, 6.0)
+        );
+        let mut spots = Vec::new();
+        for id in 0..8u64 {
+            for epoch in 0..8u64 {
+                let s = drift_target(id, epoch, anchor, 6.0);
+                let d = ((s[0] - anchor[0]).powi(2) + (s[2] - anchor[2]).powi(2)).sqrt();
+                assert!(d <= 6.0 + 1e-9, "inside the radius: {d}");
+                assert_eq!(s[1], anchor[1]);
+                spots.push(s);
+            }
+        }
+        // 64 spots, none repeated, and they reach into every quadrant of the disc.
+        for (i, a) in spots.iter().enumerate() {
+            assert!(spots[i + 1..].iter().all(|b| a != b));
+        }
+        for (sx, sz) in [(1.0, 1.0), (1.0, -1.0), (-1.0, 1.0), (-1.0, -1.0)] {
+            assert!(
+                spots
+                    .iter()
+                    .any(|s| (s[0] - anchor[0]) * sx > 1.0 && (s[2] - anchor[2]) * sz > 1.0)
+            );
+        }
+    }
+
+    #[test]
+    fn a_bad_radius_or_anchor_leaves_the_anchor() {
+        let a = [1.0, 2.0, 3.0];
+        assert_eq!(drift_target(1, 1, a, 0.0), a);
+        assert_eq!(drift_target(1, 1, a, f64::NAN), a);
+        assert_eq!(drift_target(1, 1, [f64::NAN, 0.0, 0.0], 5.0)[1], 0.0);
     }
 }
