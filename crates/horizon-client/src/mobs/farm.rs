@@ -5,6 +5,7 @@ use super::{
     goals::{
         Breed, EatBlock, Float, FollowParent, LookAtPlayer, Panic, RandomLookAround, Stroll, Tempt,
     },
+    herd::HerdMovement,
 };
 use horizon_core::random::RandomSource;
 use std::sync::Arc;
@@ -12,6 +13,7 @@ use std::sync::Arc;
 pub fn register(m: &mut Mob) {
     let food = m.kind.food.clone();
     let tempt = m.kind.tempt.clone();
+    let id = m.id;
     let g = &mut m.ai.goals;
     match m.kind.species {
         Species::Pig => {
@@ -38,6 +40,7 @@ pub fn register(m: &mut Mob) {
             g.add(2, Breed::new(1.0));
             g.add(3, Tempt::new(1.25, food, false));
             g.add(4, FollowParent::new(1.25));
+            g.add(5, HerdMovement::new(id));
             g.add(5, Stroll::avoiding_water(1.0));
             g.add(6, LookAtPlayer::new(6.0));
             g.add(7, RandomLookAround::default());
@@ -48,6 +51,7 @@ pub fn register(m: &mut Mob) {
             g.add(2, Breed::new(1.0));
             g.add(3, Tempt::new(1.1, food, false));
             g.add(4, FollowParent::new(1.1));
+            g.add(5, HerdMovement::new(id));
             g.add(5, EatBlock::default());
             g.add(6, Stroll::avoiding_water(1.0));
             g.add(7, LookAtPlayer::new(6.0));
