@@ -509,6 +509,20 @@ pub trait LevelsBackend {
         kind: BlockShapeKind,
     ) -> Option<Vec<[f64; 6]>>;
     /// Side: both.
+    /// Each column's height on `heightmap` in `level`, one answer per asked column in order (a repeated column
+    /// answers again): `available` is false for a column whose chunk is not loaded, which is never loaded for the
+    /// read. The heights are the game's cached ones (`Heightmap.Types`; `MotionBlockingNoLeaves` and `OceanFloor`
+    /// refine downward from the motion-blocking one), so a block edit shows at once. A column is `[x, z]` in blocks.
+    /// None for a stale level or more than 4,096 columns (`MAX_HEIGHT_COLUMNS`), as one read runs on the tick. On a
+    /// client, the level it shows or a viewed one, each through its own world.
+    #[access(WorldOnly)]
+    fn level_heights(
+        &self,
+        level: LevelRef,
+        columns: &[[i32; 2]],
+        heightmap: Heightmap,
+    ) -> Option<Vec<ColumnHeight>>;
+    /// Side: both.
     /// Clip an empty-context ray against collider or outline shapes, without fluids.
     /// None on failed reads, dynamic shapes, invalid rays or traversal limits, and for a ray
     /// that enters a column the level doesn't hold. On a client, the level it shows or a

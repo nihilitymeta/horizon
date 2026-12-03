@@ -1065,3 +1065,14 @@ Mod practice:
 - [SwarmFlyers](https://github.com/anobss/SwarmFlyers) and its
   [published version history](https://modrinth.com/mod/swarm-flyers): a relevant server-side boid project whose
   public description says flow-field pathfinding was replaced by waypoints.
+
+## Built (#58, #59), 2026-12-02
+- **#58:** no new runtime API, as the note says. A test (`a_goal_reads_clip_line_of_sight_and_heights_through_its_host`)
+  and a real-game run show a Lua goal on a real zombie calling `has_line_of_sight`, `clip` and `heights` through its goal
+  host. Line of sight from the ticking mob itself works (the unit test's stub could not show that).
+- **#59:** `LevelRef:heights(columns, heightmap)`: columns are `{x, y}` with y the world Z; the answer is an array of
+  `{available, y}` in order, repeats included, `available = false` for a column whose chunk is not loaded (never loaded for
+  the read); nil for a stale level. One heavy read (100 units). The cap is 4,096 columns, not the 256 proposed above: one
+  read runs on the tick, and an ungated read has no per-call argument guard to hold a smaller one. Delegates to
+  the cached heightmaps (a block edit shows at once: a pillar raised a column from 69 to 75 in a real game).
+  Sample: `lua-samples/vertical-sight`.

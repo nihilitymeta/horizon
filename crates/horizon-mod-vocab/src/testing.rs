@@ -229,6 +229,20 @@ pub struct FakeHost {
     pub game_events: Vec<FakeGameEvent>,
     /// The holders' attachments: a lone map answers for any holder.
     pub attachments: horizon_mod_runtime::attachments::Attachments,
+    /// The canned answers to the level and living reads a test asks for; a read with none refuses.
+    pub reads: FakeReads,
+}
+
+/// Canned answers to the reads of the level and of living entities, for the tests that ask them. A
+/// read without an answer here refuses, as the fake's other unmodelled reads do.
+#[derive(Clone, Debug, Default)]
+pub struct FakeReads {
+    /// The answer to `level_clip` for each ray, keyed by its `from` and `to`; a ray not listed refuses.
+    pub clip: Vec<([f64; 3], [f64; 3], crate::ClipHit)>,
+    /// The answer to `level_heights`, the same for every call: one entry per asked column, in order.
+    pub heights: Option<Vec<crate::ColumnHeight>>,
+    /// The answer to `living_has_line_of_sight`, the same for every call.
+    pub line_of_sight: Option<bool>,
 }
 
 impl FakeHost {
@@ -465,7 +479,39 @@ impl ClientHost for FakeHost {}
 crate::impl_client_host_areas!(FakeHost);
 
 impl Backend for FakeHost {}
+impl crate::prelude::LivingBackend for FakeHost {
+    fn living_has_line_of_sight(
+        &self,
+        _living: crate::LivingRef,
+        _target: EntityRef,
+    ) -> Option<bool> {
+        self.reads.line_of_sight
+    }
+}
+impl crate::prelude::LivingClientBackend for FakeHost {}
 impl crate::prelude::LevelsBackend for FakeHost {
+    fn level_clip(
+        &self,
+        _level: LevelRef,
+        from: [f64; 3],
+        to: [f64; 3],
+        _blocks: crate::ClipBlock,
+        _fluids: crate::ClipFluid,
+    ) -> Option<crate::ClipHit> {
+        self.reads
+            .clip
+            .iter()
+            .find(|(ray_from, ray_to, _)| *ray_from == from && *ray_to == to)
+            .map(|(_, _, hit)| *hit)
+    }
+    fn level_heights(
+        &self,
+        _level: LevelRef,
+        _columns: &[[i32; 2]],
+        _heightmap: crate::Heightmap,
+    ) -> Option<Vec<crate::ColumnHeight>> {
+        self.reads.heights.clone()
+    }
     fn level_in_place(&self, level: LevelRef) -> bool {
         level == self.level.level()
     }
@@ -651,6 +697,7 @@ crate::impl_backend_areas!(
         items,
         keys,
         levels,
+        living,
         players
     )
 );

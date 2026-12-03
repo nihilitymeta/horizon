@@ -1,6 +1,6 @@
 # Lua sample mods
 
-Six small Event Horizon Lua mods, each a folder with its `lua-mod.toml` and `main.luau`.
+Seven small Event Horizon Lua mods, each a folder with its `lua-mod.toml` and `main.luau`.
 They are checked with `event-horizon-lua-check check <folder>`.
 
 To install one, copy its folder to `lua-mods/<id>/` in the game folder, where `<id>` is the
@@ -46,3 +46,7 @@ Known and accepted in the sample (checked in a real game on 2026-12-01):
   (`organ_box:box`, 2 slots) and a screen for it; `main.luau` opens it with `/organ_box` and does everything a click
   does in a `menu_clicked` handler: take and drop a stack with the cursor, and shift-click between the box and the
   inventory. It needs the `players` and `inventory` powers (the owner grants them in `lua-mods/enabled.toml`).
+
+- `vertical-sight/`: the reads a tactical mob needs (#58, #59): `LevelRef:heights` for a ring of columns in one call,
+  `LevelRef:clip` to each column top and `LivingRef:has_line_of_sight`, with the policy (dy, pitch, what counts as high
+  ground) in Lua. The command `vertical_sight` prints the scores.

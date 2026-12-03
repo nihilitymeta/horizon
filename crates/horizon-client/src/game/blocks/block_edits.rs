@@ -103,7 +103,26 @@ impl Game<'_> {
         columns: &[(i32, i32)],
         h: Heightmap,
     ) -> Vec<Option<i32>> {
-        loaded_heights(&self.world, columns, |x, z| self.edit_height(h, x, z))
+        self.loaded_column_heights_in(&self.world, columns, h)
+    }
+
+    /// `loaded_column_heights` read from `world` (a level other than the one shown, say) rather than `self.world`.
+    pub(super) fn loaded_column_heights_in(
+        &self,
+        world: &World,
+        columns: &[(i32, i32)],
+        h: Heightmap,
+    ) -> Vec<Option<i32>> {
+        let properties = &self.pack.assets.properties;
+        loaded_heights(world, columns, |x, z| {
+            column_height(
+                world,
+                h,
+                (x, z),
+                |s| self.res.facts().is_air(s),
+                |t, s| t.is_opaque(properties.heightmap_state(s)),
+            )
+        })
     }
 
     pub(super) fn loaded_column_height(&self, chunk: &Chunk, h: Heightmap, x: i32, z: i32) -> i32 {
