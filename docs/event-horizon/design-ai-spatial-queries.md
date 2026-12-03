@@ -1076,3 +1076,22 @@ Mod practice:
   read runs on the tick, and an ungated read has no per-call argument guard to hold a smaller one. Delegates to
   the cached heightmaps (a block edit shows at once: a pillar raised a column from 69 to 75 in a real game).
   Sample: `lua-samples/vertical-sight`.
+
+## Decisions taken for the open questions (2026-12-02)
+The owner said to go with sane answers and revise later if one becomes a problem. These are the answers the work follows;
+change them here first.
+- **First realism kinds:** herd land animals (sheep, cows, horses), then schooling fish. Flying and packs come after.
+- **Realism switch:** one official `horizon-extras` switch (off by default) plus a per-kind data setting; parity mode
+  registers nothing.
+- **First smart mob and its actions:** the parasite mod's leech. Jump, climb and open doors only. Dig, bridge, pillar and
+  break-door edges are not built until a mob needs them.
+- **Destructive edges:** never considered without a declared capability and a mod hook that can veto (claims and
+  protection), checked again when the edge is followed.
+- **Determinism:** one server process, the same inputs and seed give the same choices (fixed iteration and tie order, no
+  wall-clock input). No cross-platform floating-point guarantee; the predictive local solver (ORCA) is not built first, plain
+  separation is.
+- **Prediction and knowledge:** player motion is extrapolated linearly for at most 10 ticks; an AI knows what it can see
+  (line of sight) or hear within a fixed radius, nothing else.
+- **Group identity:** not saved. Groups are rebuilt deterministically from nearby compatible members after a load.
+- **Flight workload for the SVO decision:** all three (open Nether/Elytra-scale flight, caves, oceans); the 4B fixture
+  runs each and picks per workload.
