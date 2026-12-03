@@ -11,6 +11,7 @@
 
 mod alarm;
 mod cache;
+mod formation;
 mod group;
 mod intent;
 mod profile;
@@ -20,6 +21,10 @@ mod steering;
 
 pub use alarm::{AlarmGroup, AlarmParams, Alarmed, StepReport};
 pub use cache::ProfileCache;
+pub use formation::{
+    Formation, FormationError, FormationShape, MAX_FORMATION_MEMBERS, SlotCommand, SlotFollow,
+    slot_position,
+};
 pub use group::{
     CELL_SIZE, GroupMembers, JoinError, MAX_CANDIDATES, MAX_GROUP_MEMBERS, MAX_NEIGHBOR_RADIUS,
     MAX_NEIGHBORS, Neighbor, NeighborGrid, NeighborResult,
