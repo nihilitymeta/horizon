@@ -9,6 +9,7 @@
 //!
 //! This crate holds data only. It has no game state and no dependencies beyond the standard library.
 
+mod alarm;
 mod cache;
 mod group;
 mod intent;
@@ -17,6 +18,7 @@ mod registry;
 mod revision;
 mod steering;
 
+pub use alarm::{AlarmGroup, AlarmParams, Alarmed, StepReport};
 pub use cache::ProfileCache;
 pub use group::{
     CELL_SIZE, GroupMembers, JoinError, MAX_CANDIDATES, MAX_GROUP_MEMBERS, MAX_NEIGHBOR_RADIUS,
