@@ -1,4 +1,4 @@
-# Handle coverage (issue 74, H2) from surface 8d02a2aaf3e325b8ed340dcaa6ea4f24, by event-horizon-lua-gen: do not edit.
+# Handle coverage (issue 74, H2) from surface 2da293eaa9b472b4d6129d41a312cb7f, by event-horizon-lua-gen: do not edit.
 # families: BlockEntityRef, BossBarRef, ChunkRef, DisplayRef, DragonRef, EntityRef, FishingHookRef, ItemEntityRef, LevelRef, LivingRef, MenuRef, MerchantRef, MinecartRef, MobRef, OriginalPlayerRef, PlayerRef, ProjectileRef, RaidRef, UnspawnedMobRef
 # not generated (no member binds): InstanceGroupRef, SoundRef
 
@@ -269,7 +269,7 @@ ItemEntityRef: 12 members
   handle:ItemEntityRef::stack skipped: unconvertible return: Option<item::item_stack::ItemStack>
   handle:ItemEntityRef::target bound, cost 1
 
-LevelRef: 158 members
+LevelRef: 159 members
   handle:LevelRef::add_water_ticket skipped: powerful (needs manifest power): name contains `ticket`
   handle:LevelRef::all_entities bound, cost 100
   handle:LevelRef::award_experience bound, cost 10, gated: spawn
@@ -351,6 +351,7 @@ LevelRef: 158 members
   handle:LevelRef::has_neighbor_signal bound, cost 1
   handle:LevelRef::has_water_ticket bound, cost 1
   handle:LevelRef::height skipped: unconvertible return: Option<(i32, i32)>
+  handle:LevelRef::heights bound, cost 100
   handle:LevelRef::in_place bound, cost 1
   handle:LevelRef::in_spawnable_bounds bound, cost 1
   handle:LevelRef::in_world_bounds bound, cost 1
@@ -845,7 +846,7 @@ SoundRef: 4 members, not generated: no member binds
   handle:SoundRef::state skipped: other: host kind &dyn ClientHost
   handle:SoundRef::stop skipped: other: host kind &dyn ClientHost
 
-summary: bound 611 of 801; heavy 34
+summary: bound 612 of 802; heavy 35
   skipped, client write: 6
   skipped, generics: 4
   skipped, other: 16
@@ -860,4 +861,4 @@ summary: bound 611 of 801; heavy 34
   gated: players 8
   gated: spawn 7
   gated: world 25
-heavy (cost 100): handle:BlockEntityRef::data_slots, handle:BlockEntityRef::viewers, handle:BossBarRef::players, handle:ChunkRef::tickets, handle:ChunkRef::watchers, handle:EntityRef::indirect_passengers, handle:EntityRef::parts, handle:EntityRef::passengers, handle:EntityRef::tags, handle:EntityRef::trackers, handle:LevelRef::all_entities, handle:LevelRef::block_entities, handle:LevelRef::block_shape, handle:LevelRef::clip, handle:LevelRef::datapack_entries, handle:LevelRef::entities_in, handle:LevelRef::fluid_shape, handle:LevelRef::forced_chunks, handle:LevelRef::loaded_chunks, handle:LevelRef::online_players, handle:LevelRef::raids, handle:LevelRef::ray_trace_entities, handle:LevelRef::structures_at, handle:LivingRef::attribute_modifiers, handle:LivingRef::attributes, handle:PlayerRef::announced_channels, handle:PlayerRef::discovered_recipes, handle:PlayerRef::item_cooldowns, handle:PlayerRef::select_entities, handle:PlayerRef::take_packet_counts, handle:RaidRef::heroes, handle:RaidRef::raiders, handle:RaidRef::wave_raiders, handle:UnspawnedMobRef::tags
+heavy (cost 100): handle:BlockEntityRef::data_slots, handle:BlockEntityRef::viewers, handle:BossBarRef::players, handle:ChunkRef::tickets, handle:ChunkRef::watchers, handle:EntityRef::indirect_passengers, handle:EntityRef::parts, handle:EntityRef::passengers, handle:EntityRef::tags, handle:EntityRef::trackers, handle:LevelRef::all_entities, handle:LevelRef::block_entities, handle:LevelRef::block_shape, handle:LevelRef::clip, handle:LevelRef::datapack_entries, handle:LevelRef::entities_in, handle:LevelRef::fluid_shape, handle:LevelRef::forced_chunks, handle:LevelRef::heights, handle:LevelRef::loaded_chunks, handle:LevelRef::online_players, handle:LevelRef::raids, handle:LevelRef::ray_trace_entities, handle:LevelRef::structures_at, handle:LivingRef::attribute_modifiers, handle:LivingRef::attributes, handle:PlayerRef::announced_channels, handle:PlayerRef::discovered_recipes, handle:PlayerRef::item_cooldowns, handle:PlayerRef::select_entities, handle:PlayerRef::take_packet_counts, handle:RaidRef::heroes, handle:RaidRef::raiders, handle:RaidRef::wave_raiders, handle:UnspawnedMobRef::tags

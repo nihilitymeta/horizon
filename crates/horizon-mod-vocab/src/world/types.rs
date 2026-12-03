@@ -1139,6 +1139,18 @@ pub enum ClipFluid {
     None,
 }
 
+/// One column's height from [`LevelRef::heights`]: `y` is the height when `available`, and 0 for a
+/// column whose chunk is not loaded (a read never loads one).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+// exhaustive: the game builds it with a literal; mods only read it
+#[derive(horizon_mod_api_macros::Wire)]
+pub struct ColumnHeight {
+    /// Whether the column's chunk is loaded, so `y` is its height.
+    pub available: bool,
+    /// The column's height on the asked heightmap (`Heightmap`), 0 when not `available`.
+    pub y: i32,
+}
+
 /// Result of a block ray, including the vanilla miss result.
 #[derive(Clone, Copy, Debug, PartialEq)]
 // exhaustive: the game builds it with a literal; mods only read it

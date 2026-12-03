@@ -84,6 +84,9 @@ fn entity_ray_hits(
     hits
 }
 
+/// The most columns one `level_heights` reads: it runs on the tick, and a Lua mod pays one heavy read for it.
+pub(super) const MAX_HEIGHT_COLUMNS: usize = 4096;
+
 impl Game<'_> {
     /// An entity tracked by the remote client but absent from local entity lists.
     pub(super) fn native_client_tracked(&self, entity: EntityRef) -> Option<(&str, [f64; 3])> {
@@ -896,6 +899,33 @@ impl Game<'_> {
         })
     }
 
+    /// Each column's height on `heightmap` in `level`, one answer per asked column in order. `available` is false
+    /// (and `y` 0) for a column whose chunk is not loaded; never loads one. None for a stale or unavailable level,
+    /// or more than `MAX_HEIGHT_COLUMNS` columns. Reads the world `native_level_view_world` gives, not `self.world`.
+    pub(super) fn level_heights(
+        &self,
+        level: LevelRef,
+        columns: &[[i32; 2]],
+        heightmap: mod_api::Heightmap,
+    ) -> Option<Vec<mod_api::ColumnHeight>> {
+        if columns.len() > MAX_HEIGHT_COLUMNS {
+            return None;
+        }
+        let world = self.native_level_view_world(level)?;
+        let columns: Vec<(i32, i32)> = columns.iter().map(|&[x, z]| (x, z)).collect();
+        Some(
+            self.loaded_column_heights_in(world, &columns, heightmap)
+                .into_iter()
+                .map(|height| match height {
+                    Some(y) => mod_api::ColumnHeight { available: true, y },
+                    None => mod_api::ColumnHeight {
+                        available: false,
+                        y: 0,
+                    },
+                })
+                .collect(),
+        )
+    }
     /// Clip an empty-context ray against collider or outline shapes, without fluids, in the
     /// world `native_level_view_world` reads. None on failed reads, dynamic shapes, invalid
     /// rays or traversal limits.
@@ -4035,6 +4065,50 @@ pub(super) mod tests {
                 stale.block_face_sturdy(game, [0, 64, 0], Face::Down, Support::Full),
                 None
             );
+        });
+    }
+
+    #[test]
+    #[ignore = "daily"]
+    fn level_heights_reads_loaded_columns_and_refuses_unloaded() {
+        use horizon_client::chunk::Chunk;
+        use mod_api::{ColumnHeight, Heightmap};
+        use std::sync::Arc;
+        with_game(|game| {
+            game.world
+                .chunks
+                .insert((0, 0), Arc::new(Chunk::empty(0, 0)));
+            let level = game.level(game.dim.id()).unwrap();
+            let stone = game
+                .pack
+                .assets
+                .registry
+                .default_state("minecraft:stone")
+                .unwrap();
+            game.world.set(1, 64, 0, stone).unwrap();
+            // (0, 0) and (1, 0) are in the loaded chunk, (20, 0) is in an unloaded one; (1, 0) repeats.
+            let columns = [[0, 0], [1, 0], [20, 0], [1, 0]];
+            let pairs: Vec<(i32, i32)> = columns.iter().map(|&[x, z]| (x, z)).collect();
+            for h in [
+                Heightmap::WorldSurface,
+                Heightmap::MotionBlocking,
+                Heightmap::MotionBlockingNoLeaves,
+                Heightmap::OceanFloor,
+            ] {
+                let expected = game.loaded_column_heights(&pairs, h);
+                let got = level.heights(game, &columns, h).unwrap();
+                assert_eq!(got.len(), columns.len());
+                for (i, (got, want)) in got.iter().zip(&expected).enumerate() {
+                    match want {
+                        Some(y) => assert_eq!(*got, ColumnHeight { available: true, y: *y }, "column {i}"),
+                        None => assert_eq!(*got, ColumnHeight { available: false, y: 0 }, "column {i}"),
+                    }
+                }
+                assert_eq!(got[1], got[3]);
+                assert!(!got[2].available);
+            }
+            let many = vec![[0, 0]; super::MAX_HEIGHT_COLUMNS + 1];
+            assert!(level.heights(game, &many, Heightmap::WorldSurface).is_none());
         });
     }
 
