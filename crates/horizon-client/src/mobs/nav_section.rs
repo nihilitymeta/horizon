@@ -1,0 +1,174 @@
+//! Builds the dense per-section navigation artifact (`horizon_navigation::SectionArtifact`) from the loaded world.
+//!
+//! Every cell is classified by the vanilla `Finder` for a body built from the profile, so the artifact and the local
+//! evaluator share one source of truth for what is a wall. Only a section whose chunk is loaded is built: nothing here
+//! loads terrain. The passable table is the profile's own: a kind with a negative malus is a kind it cannot occupy.
+use super::MobWorld;
+use super::path::{Evaluator, Finder, PATH_TYPES, PathMob, PathType};
+use horizon_core::geometry::Vec3;
+use horizon_navigation::{
+    Abilities, CELLS, EDGE, EvaluatorKind, NavigationProfile, ProfileFlags, SectionArtifact,
+    SectionPos, cell_index,
+};
+
+/// The vanilla evaluator that serves a profile's kind.
+fn evaluator(kind: EvaluatorKind) -> Evaluator {
+    match kind {
+        EvaluatorKind::Ground | EvaluatorKind::WallClimber => Evaluator::Walk,
+        EvaluatorKind::Water => Evaluator::Swim { breach: false },
+        EvaluatorKind::Flying => Evaluator::Fly,
+        EvaluatorKind::Amphibious => Evaluator::Amphibious {
+            prefers_shallow: false,
+        },
+        // `EvaluatorKind` is non-exhaustive: a kind added later is served by the ground evaluator until it has one.
+        _ => Evaluator::Walk,
+    }
+}
+
+/// A body for the profile, standing nowhere: classification depends on its flags and size, not its position.
+fn body(profile: &NavigationProfile) -> PathMob {
+    let flags = profile.flags();
+    let mut malus = [None; PATH_TYPES];
+    for (name, value) in profile.maluses().iter() {
+        // The profile names kinds as vanilla does (`"WATER"`); a name `from_name` does not know is ignored.
+        let kind = PathType::from_name(name);
+        if kind != PathType::Blocked {
+            malus[kind as usize] = Some(value);
+        }
+    }
+    PathMob {
+        position: Vec3::ZERO,
+        width: profile.width(),
+        height: profile.height(),
+        on_ground: true,
+        in_water: false,
+        max_up_step: profile.max_step(),
+        max_fall_distance: profile.max_drop() as i32,
+        malus,
+        can_float: flags.contains(ProfileFlags::CAN_FLOAT),
+        can_open_doors: profile.abilities().contains(Abilities::OPEN_DOORS),
+        can_pass_doors: true,
+        can_walk_over_fences: flags.contains(ProfileFlags::FENCE_WALKING),
+        stands_on_lava: flags.contains(ProfileFlags::STAND_ON_LAVA),
+    }
+}
+
+/// True when a mod's positional path-type hook is active in this world. A hook may read any block, so an artifact
+/// built under one is not safe to reuse after an unrelated block change: such a level must run in
+/// `PathRulesMode::Conservative` (see `SectionRevisions`), and `build_section` refuses to build for it.
+pub fn positional_hooks_active(w: &MobWorld) -> bool {
+    w.mob_hooks.is_some()
+}
+
+/// The artifact of `section` for `profile`, or `None` when its chunk is not loaded or a positional path-type hook is
+/// active (`positional_hooks_active`): only cache-safe classification becomes a reusable artifact.
+pub fn build_section(
+    w: &MobWorld,
+    profile: &NavigationProfile,
+    section: SectionPos,
+) -> Option<SectionArtifact> {
+    if positional_hooks_active(w) {
+        return None;
+    }
+    w.world.chunks.get_chunk(section.x, section.z)?;
+    let mob = body(profile);
+    let finder = Finder::new(w, &mob, evaluator(profile.evaluator()));
+    let mut types = Box::new([0u8; CELLS]);
+    for y in 0..EDGE {
+        for z in 0..EDGE {
+            for x in 0..EDGE {
+                let at = finder.path_type_at(
+                    section.x * 16 + x as i32,
+                    section.y * 16 + y as i32,
+                    section.z * 16 + z as i32,
+                );
+                types[cell_index(x, y, z)] = at as u8;
+            }
+        }
+    }
+    let passable: Vec<bool> = PathType::ALL.iter().map(|t| mob.malus(*t) >= 0.0).collect();
+    Some(SectionArtifact::build(types, &passable))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::mobs::world::with_built_test_world;
+    use horizon_navigation::NavigationProfile;
+    use std::sync::Arc;
+
+    fn shelf(world: &mut crate::world::World, registry: &horizon_world::registry::BlockRegistry) {
+        let grass = registry.default_state("minecraft:grass_block").unwrap();
+        let stone = registry.default_state("minecraft:stone").unwrap();
+        for cx in -1..2 {
+            for cz in -1..2 {
+                world
+                    .chunks
+                    .insert((cx, cz), Arc::new(crate::chunk::Chunk::empty(cx, cz)));
+            }
+        }
+        for x in -16..32 {
+            for z in -16..32 {
+                world.set(x, 63, z, grass).unwrap();
+            }
+        }
+        // A two-block pillar, so the section holds a wall as well as a floor.
+        for y in 64..66 {
+            world.set(5, y, 5, stone).unwrap();
+        }
+    }
+
+    #[test]
+    fn the_artifact_agrees_with_the_evaluator_cell_by_cell() {
+        let ground = NavigationProfile::builder("ns:g", EvaluatorKind::Ground)
+            .build()
+            .unwrap();
+        let mut checked = false;
+        with_built_test_world(&[], shelf, |w, _| {
+            let section = SectionPos::new(0, 3, 0); // y 48..63: stone-free floor level at local y 15
+            let upper = SectionPos::new(0, 4, 0); // y 64..79: the pillar and the air above the floor
+            let (a, b) = (
+                build_section(w, &ground, section).expect("loaded"),
+                build_section(w, &ground, upper).expect("loaded"),
+            );
+            let mob = body(&ground);
+            let finder = Finder::new(w, &mob, Evaluator::Walk);
+            for (artifact, sy) in [(&a, 3), (&b, 4)] {
+                for y in 0..16usize {
+                    for z in 0..16usize {
+                        for x in 0..16usize {
+                            let kind = finder.path_type_at(x as i32, sy * 16 + y as i32, z as i32);
+                            assert_eq!(
+                                artifact.kind(x, y, z),
+                                kind as u8,
+                                "cell {x},{y},{z} of section y {sy}"
+                            );
+                        }
+                    }
+                }
+            }
+            // Spot checks that are independent of the evaluator: the pillar is a wall, the floor above grass walks.
+            assert!(
+                b.is_blocked(5, 0, 5) && b.is_blocked(5, 1, 5),
+                "pillar cells"
+            );
+            assert_eq!(b.kind(8, 0, 8), PathType::Walkable as u8, "air over grass");
+            assert!(!b.is_blocked(8, 0, 8));
+            assert_eq!(b.clearance(8, 0, 8), 16);
+            assert!(b.clearance_is_open_topped(8, 0, 8));
+            assert_eq!(b.clearance(5, 2, 5), 14, "above the pillar");
+            checked = true;
+        });
+        let _ = checked;
+    }
+
+    #[test]
+    fn an_unloaded_section_builds_nothing() {
+        let ground = NavigationProfile::builder("ns:g", EvaluatorKind::Ground)
+            .build()
+            .unwrap();
+        with_built_test_world(&[], shelf, |w, _| {
+            assert!(build_section(w, &ground, SectionPos::new(40, 4, 40)).is_none());
+        });
+    }
+}

@@ -76,6 +76,7 @@ mod hit_attempt;
 mod knockback;
 pub mod nav;
 pub mod nav_intent;
+pub mod nav_section;
 pub mod nether;
 pub mod observe;
 pub mod observe_wire;
