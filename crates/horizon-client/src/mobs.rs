@@ -74,6 +74,7 @@ pub use neutral_anger::{
 mod hit_attempt;
 mod knockback;
 pub mod nav;
+pub mod nav_intent;
 pub mod nether;
 pub mod observe;
 pub mod observe_wire;

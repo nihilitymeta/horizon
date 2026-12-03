@@ -2487,6 +2487,7 @@ dependencies = [
  "horizon-mod-vocab",
  "horizon-mod-wasm",
  "horizon-narrator",
+ "horizon-navigation",
  "horizon-optifine",
  "horizon-perf",
  "horizon-perf-format",
