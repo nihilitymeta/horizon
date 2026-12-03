@@ -9,6 +9,9 @@
 //! `HORIZON_HERD_MOVEMENT=1` or [`set_enabled`]. The lowest-id adult of a herd is its leader and keeps vanilla's
 //! behaviour; the others follow it and keep apart. A mob with no herd in range falls back to vanilla's goals.
 //!
+//! A settled follower also grazes: now and then (staggered by id) it wanders to a spot within a few blocks of the
+//! herd's centre, so the herd spreads and regroups instead of standing in a knot.
+//!
 //! Left out for now: alignment (`Seen` carries no velocity yet, so the engine sets its weight to zero), schooling
 //! fish, and a settings screen switch (the toggle belongs to the Horizon layer, which cannot call the engine).
 use super::goals::{Cx, Goal, MOVE, goal_clone};
@@ -18,7 +21,7 @@ use horizon_core::geometry::{Aabb, Vec3};
 use horizon_navigation::{
     EvaluatorKind, GroupKey, LeaderState, MAX_NEIGHBOR_RADIUS, NavigationIntent, NavigationProfile,
     NavigationProfileId, NavigationService, NeighborGrid, NeighborState, ProfileRegistry, Steering,
-    SteeringParams, steer,
+    SteeringParams, drift_target, steer,
 };
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicU8, Ordering};
@@ -52,6 +55,12 @@ const VERTICAL: f64 = 6.0;
 const SPEED: f64 = 0.9;
 /// A step stops being followed after this many ticks.
 const MAX_TICKS: i32 = 100;
+/// A step shorter than this (blocks) counts as calm: the member grazes instead.
+const CALM_STEP: f64 = 4.0;
+/// A calm follower grazes on one look in this many.
+const DRIFT_EVERY: u64 = 3;
+/// How far from the herd's centre a grazing spot may be, in blocks.
+const DRIFT_RADIUS: f64 = 6.0;
 
 fn params() -> SteeringParams {
     let mut p = SteeringParams::GRAZING;
@@ -84,6 +93,8 @@ pub struct HerdMovement {
     forced: bool,
     target: Option<[f64; 3]>,
     ticks: i32,
+    /// Looks taken so far: with the mob's id it picks the grazing spot, so no two mobs drift in step.
+    epoch: u64,
 }
 
 impl HerdMovement {
@@ -94,10 +105,11 @@ impl HerdMovement {
             forced: false,
             target: None,
             ticks: 0,
+            epoch: 0,
         }
     }
 
-    fn evaluate(&self, m: &Mob, cx: &Cx) -> Option<[f64; 3]> {
+    fn evaluate(&mut self, m: &Mob, cx: &Cx) -> Option<[f64; 3]> {
         let species = m.species();
         let pos = m.position;
         let reach = MAX_NEIGHBOR_RADIUS;
@@ -144,10 +156,38 @@ impl HerdMovement {
             pos: [s.position.x, s.position.y, s.position.z],
             velocity: [0.0; 3],
         });
-        match steer(&params(), own, [0.0; 3], &states, leader_state) {
+        self.epoch += 1;
+        let step = match steer(&params(), own, [0.0; 3], &states, leader_state) {
             Steering::Go { target } => Some(target),
-            Steering::Settled | Steering::Detached => None,
+            Steering::Settled => None,
+            Steering::Detached => return None,
+        };
+        // A calm member (settled, or only a short way from where the herd wants it) grazes: one look in
+        // `DRIFT_EVERY`, staggered by id, it wanders to a spot around the herd's centre instead of creeping or
+        // standing in a knot. A member far from the herd keeps its steering step.
+        let calm = step.is_none_or(|t| (t[0] - own[0]).hypot(t[2] - own[2]) < CALM_STEP);
+        if !calm {
+            return step;
         }
+        if (self.epoch + u64::from(m.id)) % DRIFT_EVERY != 0 {
+            return None;
+        }
+        let n = states.len().max(1) as f64;
+        let mut centre = [0.0_f64; 3];
+        for s in &states {
+            for (c, p) in centre.iter_mut().zip(s.pos) {
+                *c += p / n;
+            }
+        }
+        if states.is_empty() {
+            centre = own;
+        }
+        Some(drift_target(
+            u64::from(m.id),
+            self.epoch,
+            centre,
+            DRIFT_RADIUS,
+        ))
     }
 }
 
@@ -263,6 +303,57 @@ mod tests {
         };
         assert_eq!(leader, None, "the lowest id leads and does not follow");
         assert_eq!(walk(5, &[], true), Some(None), "no herd, no herd step");
+    }
+
+    #[test]
+    fn a_calm_follower_grazes_around_the_herd_on_its_own_cadence() {
+        // A leader two blocks away: the steering step is short, so the follower grazes rather than creeping.
+        let mut kind = None;
+        with_built_test_world(&[], shelf, |_, types| {
+            kind = Some(Arc::new(types.types["minecraft:cow"].clone()));
+        });
+        let Some(kind) = kind else { return };
+        let seen = vec![
+            Mob::new(1, kind.clone(), Vec3::new(2.5, 64.0, 0.5), 0.0)
+                .seen(None, &crate::items::Items::empty()),
+        ];
+        with_built_test_world(&seen, shelf, |w, _| {
+            let mut m = Mob::new(5, kind.clone(), Vec3::new(0.5, 64.0, 0.5), 0.0);
+            m.on_ground = true;
+            let mut goal = HerdMovement::new(5);
+            goal.forced = true;
+            let mut damage = crate::health::TestLevel::new(0);
+            let mut events = Vec::new();
+            let mut cx = Cx {
+                w,
+                level: &mut damage.level(),
+                events: &mut events,
+            };
+            let mut spots = Vec::new();
+            let mut idle = 0;
+            for _ in 0..12 {
+                goal.wait = 0;
+                if goal.can_use(&mut m, &mut cx) {
+                    spots.push(goal.target.expect("a started goal has a target"));
+                } else {
+                    idle += 1;
+                }
+            }
+            // One look in three grazes, and the rest stand still.
+            assert_eq!(spots.len(), 4, "{spots:?}");
+            assert_eq!(idle, 8);
+            for s in &spots {
+                let d = (s[0] - 2.5).hypot(s[2] - 0.5);
+                assert!(
+                    d <= DRIFT_RADIUS + 1e-9,
+                    "a spot stays within the radius of the herd: {s:?}"
+                );
+            }
+            assert!(
+                spots.windows(2).all(|p| p[0] != p[1]),
+                "each look picks another spot"
+            );
+        });
     }
 
     #[test]
