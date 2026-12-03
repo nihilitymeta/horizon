@@ -1,4 +1,4 @@
-//! Opt-in herd movement for grazing land animals (cows and sheep first).
+//! Opt-in herd movement for grazing land animals (cows, sheep and wild horses). A tamed animal never joins a herd.
 //!
 //! `HerdMovement` is a goal that lets an adult follow its herd: it gathers the capped set of nearby adults of its
 //! species, asks `horizon_navigation::steer` for a step and submits it as a navigation intent, which the vanilla
@@ -107,7 +107,7 @@ impl HerdMovement {
         );
         let herd: Vec<&Seen> =
             cx.w.others_near(area)
-                .filter(|s| s.alive && !s.removed && s.species == species && !s.baby)
+                .filter(|s| s.alive && !s.removed && s.species == species && !s.baby && !s.tame)
                 .collect();
         if herd.is_empty() {
             return None;
@@ -157,7 +157,7 @@ impl Goal for HerdMovement {
         MOVE
     }
     fn can_use(&mut self, m: &mut Mob, cx: &mut Cx) -> bool {
-        if !(self.forced || enabled()) || m.extra.age < 0 || !m.alive() {
+        if !(self.forced || enabled()) || m.extra.age < 0 || m.extra.tame || !m.alive() {
             return false;
         }
         self.wait -= 1;
