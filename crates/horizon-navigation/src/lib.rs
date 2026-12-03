@@ -15,6 +15,7 @@ mod intent;
 mod profile;
 mod registry;
 mod revision;
+mod steering;
 
 pub use cache::ProfileCache;
 pub use group::{
@@ -33,3 +34,4 @@ pub use registry::{
     MAX_PROFILES, NavigationProfileId, ProfileRegistry, ProfileRegistryBuilder, RegistryError,
 };
 pub use revision::{MAX_REACH, PathRulesMode, SECTION_SIZE, SectionPos, SectionRevisions, Stamp};
+pub use steering::{LeaderState, NeighborState, Steering, SteeringParams, steer};
