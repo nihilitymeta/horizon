@@ -21,6 +21,7 @@ fn a_living_mod_types_row_is_its_templates_with_its_attributes() {
         width: None,
         height: None,
         eye_height: None,
+        body_rotation: None,
     };
     let modded = ghoul(&[("minecraft:max_health", 40.0)], &[[0.0, 0.7, -0.1]]);
     let written: serde_json::Value =
@@ -60,6 +61,7 @@ fn a_living_mod_types_row_carries_its_part_scales() {
         width: None,
         height: None,
         eye_height: None,
+        body_rotation: None,
     };
     let plain: serde_json::Value =
         serde_json::from_slice(&mod_entity_row(&row, &ghoul).unwrap()).unwrap();
@@ -103,6 +105,7 @@ fn a_living_mod_types_row_carries_its_box() {
         width,
         height,
         eye_height,
+        body_rotation: None,
     };
     let size = |t: &EntityType| {
         let row: serde_json::Value =
@@ -125,4 +128,29 @@ fn a_living_mod_types_row_carries_its_box() {
     assert_eq!(size(&leech(None, None, Some(1.0))), [0.6, 1.95, 1.0]);
     let e = mod_entity_row(&row, &leech(None, None, Some(2.0))).unwrap_err();
     assert!(e.contains("above minecraft:zombie's height"), "{e}");
+}
+
+/// The row is what the server and every client build the type from: both read the same
+/// `body_rotation` back.
+#[test]
+fn a_living_mod_types_row_carries_its_body_rotation() {
+    use horizon_mod_package::content::BodyRotation;
+    let zombie = r#"{"width":0.6,"height":1.95,"eye_height":1.74,"category":"monster","fire_immune":false,"attributes":{"minecraft:max_health":20.0}}"#;
+    let row = serde_json::value::RawValue::from_string(zombie.to_owned()).unwrap();
+    let mut ghoul: EntityType = serde_json::from_str(r#"{"template":"minecraft:zombie"}"#).unwrap();
+    let plain: serde_json::Value =
+        serde_json::from_slice(&mod_entity_row(&row, &ghoul).unwrap()).unwrap();
+    assert!(plain.get("body_rotation").is_none(), "{plain}");
+    for mode in [
+        BodyRotation::Frozen,
+        BodyRotation::Smooth {
+            degrees_per_tick: 7.5,
+        },
+    ] {
+        ghoul.body_rotation = Some(mode);
+        let written: serde_json::Value =
+            serde_json::from_slice(&mod_entity_row(&row, &ghoul).unwrap()).unwrap();
+        let read: BodyRotation = serde_json::from_value(written["body_rotation"].clone()).unwrap();
+        assert_eq!(read, mode);
+    }
 }

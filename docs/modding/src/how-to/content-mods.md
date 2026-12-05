@@ -707,6 +707,12 @@ admission errors name the file. Radius 0 disables its shadow. Radius follows `mi
 baby age scaling and the template's extra baby factors; cube sizes, pufferfish and dragon retain
 their renderer rules. The usual visibility, 32-block radius cap and distance fade still apply.
 
+A living type may also set `body_rotation`, how its torso follows its head while it stands still:
+`"vanilla"` (the default), `"smooth"` (5 degrees a tick, or `{ "mode": "smooth", "degrees_per_tick": 7 }`
+with a rate from 0.1 to 90; any other rate refuses the package) or `"frozen"` (the torso does not
+turn). The head stays within the template's `getMaxHeadYRot` of the torso, and a walking mob's torso faces
+where it walks, in every mode. Body yaw is not synced, so the server and every client run the type's mode.
+
 A living type copies a mob, the way NeoForge's `EntityType.Builder.of(Zombie::new, ...)` makes a type of a vanilla
 class: `minecraft:zombie`, `minecraft:villager`, `minecraft:wandering_trader`, or one of the tameable mobs
 (`TamableAnimal`), `minecraft:wolf`, `minecraft:cat` and `minecraft:parrot`. A tameable type tames with its template's
