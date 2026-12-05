@@ -56,8 +56,8 @@ Starting in Rust when Lua would have done costs a build for every tweak.
   many.
 - **A new mob is a copy of a template.** `data/<mod>/horizon/entity_type/<name>.json` names one of seven
   templates (snowball, cat, parrot, villager, wandering trader, wolf, zombie) and may override its
-  attributes, sounds, shadow, and passenger points. There is no field for a model, a size, or a new
-  behaviour class (`crates/horizon-mod-package/src/content/entity_type.rs`).
+  attributes, sounds, shadow, passenger points, and box (`width`, `height`, `eye_height`, #113). There is no
+  field for a model or a new behaviour class (`crates/horizon-mod-package/src/content/entity_type.rs`).
 - **Blocks and items are copies of vanilla templates** too (`BlockRecord`, `ItemRecord` in
   `horizon.d.luau`). Their behaviour is added with parts.
 - **Entity parts attach to existing types.** `entity_part` binds handlers to a type; it does not create
@@ -68,6 +68,30 @@ Starting in Rust when Lua would have done costs a build for every tweak.
   mob's `minecraft:movement_speed` went from base 0.25 to 0.5, and `attribute_value` read 0.5 straight after
   (log: `attr_lab: id 2 base 0.25 value 0.25 set_returned true -> base 0.5 value 0.5`). What this does not
   show is how the mob then moves or whether a base change survives a save.
+- **`minecraft:scale` does not resize a mod mob yet (checked 2026-12-05, #114).** Headless dedicated server
+  (`event-horizon` build of `32465cfdfd`, flat world, a force-loaded area, no player), a Lua dev mod with two
+  `zombie` clones: `big` with the template attribute `"minecraft:scale": 2.0`, `plain` without. Measured with
+  `execute if entity @e[...,x=..,y=..,z=..,dx=0,dy=0,dz=0]` slabs 0.01 inside and outside the expected top and
+  side, a marker summoned at `anchored eyes`, `/attribute ... minecraft:scale get`, and the Lua
+  `EntityRef:dimensions()` / `eye_height()` / `LivingRef:attribute_value`. Three findings:
+  1. A content entity type has no `minecraft:scale` at all: `/attribute @e[type=scalecheck:big,limit=1]
+     minecraft:scale get` answers "has no attribute Scale", `LivingRef:set_attribute_base("minecraft:scale", 0.5)`
+     returns false and `attribute_value` nil. `big`'s box stays 0.6 x 1.95 with eyes at 1.74. The type has no row
+     in the attribute catalog (`attributes.json` is not extended for content types; only a native mod's
+     `EntityAttributeCreationEvent` adds one, `game/runtime/resource_load.rs`), so only the attributes a mob keeps itself
+     (`mobs/finalize.rs` `Attr`: `max_health`, `movement_speed`, `follow_range`, ...) exist; the rest are missing,
+     `armor` included (`/attribute ... minecraft:armor get`: "has no attribute Armor", though the zombie
+     template's row has 2).
+  2. The server's box ignores `minecraft:scale` for vanilla mobs as well: a zombie set to 3 with
+     `/attribute ... base set 3` (with and without `NoAI`) kept a 0.6 x 1.95 box and eyes at 1.74 on the server.
+     `Mob::dims_in_pose` multiplies by `extra.model_scale`, which only a client writes, from the attributes
+     packet (`network/remote/remote_attributes.rs`). A client is expected to draw and collide the scaled box, so
+     the two sides disagree; not checked here, as no second client can run on this machine.
+  3. After `stop` and a restart, the zombie's save has `{id:"minecraft:scale",base:3.0d}` and Lua's
+     `attribute_value` reads 3, but `/attribute ... minecraft:scale get` answers 1.0 (the command's map is not
+     seeded from the save). The box was unscaled before and after.
+  Until these are fixed, size a mod type with its `width`, `height` and `eye_height` keys (#113): the server and
+  the clients read them from the type's row.
 - **Writes need a power** the mod asks for and the owner grants (`powers.rs`, `lua-modding.md`). A write
   nobody has reviewed is denied.
 - **Registry content (new types) must reach every client**, so a mod that adds it is side `both`, and a
@@ -76,8 +100,9 @@ Starting in Rust when Lua would have done costs a build for every tweak.
 - **A template mob has the template's model, and its texture unless the mod names one.** A `zombie` clone
   is drawn with the zombie model and, by default, the zombie's texture. An entity type's optional `texture`
   key (`"texture": "lua_<mod id>:entity/leech"`, the file `assets/lua_<mod id>/textures/entity/leech.png`)
-  replaces the texture; checked in a real game on 2026-12-01 with a solid-colour texture. The model, the
-  size, and the behaviour class stay the template's, so a different body needs a Rust change. Attribute
+  replaces the texture; checked in a real game on 2026-12-01 with a solid-colour texture. The model and
+  the behaviour class stay the template's, so a different body needs a Rust change; the box can be set
+  with `width`, `height` and `eye_height`. Attribute
   overrides work too: `max_health` 8 spawns with 8 health.
 - **A mod cannot put files in another namespace.** A texture at `assets/minecraft/...` refuses the whole mod
   (`lua_mod.content.refused`); a mod's files go under its own pack namespace (`lua_<mod id>`).
