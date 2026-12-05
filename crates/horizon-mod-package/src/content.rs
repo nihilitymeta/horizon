@@ -982,7 +982,7 @@ pub const LIVING_TEMPLATES: [&str; 6] = [
 
 pub mod entity_sounds;
 mod entity_type;
-pub use entity_type::{EntityType, PartScale};
+pub use entity_type::{DEFAULT_EYE_HEIGHT, EntityType, PartScale, SIZE_BOUNDS};
 mod screen;
 pub mod style;
 mod theme;
@@ -1693,6 +1693,7 @@ impl Content {
                     check_entity_texture(&name, texture, &self.namespaces, &mut reader)?;
                 }
                 check_part_scales(&name, &file.part_scales, &self.namespaces)?;
+                file.validate_size(&name)?;
                 self.entity_types.push(EntityType { id: kind, ..file });
                 continue;
             }
