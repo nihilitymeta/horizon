@@ -18,6 +18,7 @@
 //! `stop` included, runs under `GOAL_TURN_BUDGET` (1 ms). Budget failures and strikes are settled by
 //! `mob_turn::Handler`, keyed `behavior <name> <hook>`.
 
+use std::borrow::Cow;
 use std::cell::Cell;
 use std::sync::Arc;
 
@@ -30,7 +31,7 @@ use crate::goal_actions;
 use crate::goal_budget::Budget;
 use crate::host::{LuaMod, warn_once};
 use crate::hostcall::TurnHost;
-use crate::mob_turn::{self, Handler, STOP};
+use crate::mob_turn::{self, Handler, Keys, STOP};
 
 /// The message of a behavior turn stopped by its own deadline.
 const BEHAVIOR_TURN_MESSAGE: &str = "the behavior's turn ran over its time budget";
@@ -39,6 +40,9 @@ const CHECK: &str = "check_extra_start_conditions";
 const START: &str = "start";
 const STILL: &str = "can_still_use";
 const TICK: &str = "tick";
+
+/// The hooks a behavior's calls run, whose handler keys each behavior makes once ([`Keys`]).
+const HOOKS: [&str; 5] = [CHECK, START, STILL, TICK, STOP];
 
 /// Adds the behaviors `mods[index]` declared for the entity type `entity` to the brain being built, on the
 /// process's shared budget.
@@ -78,6 +82,7 @@ pub(crate) fn add_declared_on(
                 index,
                 behavior,
                 name: mob_turn::intern(&record.name),
+                keys: Keys::new(&record.name, &HOOKS, behavior_handler_key),
                 budget: Arc::clone(&budget),
                 last: false,
                 skipped: false,
@@ -101,6 +106,8 @@ pub struct LuaBehavior {
     /// The behavior's record, an index into the mod's behavior records.
     behavior: usize,
     name: &'static str,
+    /// The keys of its handlers in the mod's handler table.
+    keys: Keys,
     budget: Arc<Budget>,
     /// The answer `can_still_use` last gave (a check that answered true sets it).
     last: bool,
@@ -129,8 +136,16 @@ impl LuaBehavior {
             label: &record.name,
             noun: "behavior",
             hook,
-            key: behavior_handler_key(&record.name, hook),
+            key: self.keys.get(hook).map_or_else(
+                || Cow::Owned(behavior_handler_key(&record.name, hook)),
+                Cow::Borrowed,
+            ),
         }
+    }
+
+    /// Records a call of `hook` the window budget skipped (see `mob_turn::skipped`).
+    fn count_skip(&self, hook: &str) {
+        mob_turn::skipped(self.module(), hook, self.has(hook));
     }
 
     /// Runs the `check_extra_start_conditions` or `can_still_use` handler as one replace turn on the
@@ -241,13 +256,9 @@ impl Behavior for LuaBehavior {
         }
         if !self.budget.may_start(self.module().id(), self.skipped) {
             self.skipped = true;
-            warn_once(
-                self.module().id(),
-                &format!(
-                    "{}: behaviors: over the shared time budget; some behaviors were skipped",
-                    self.module().id()
-                ),
-            );
+            self.count_skip(CHECK);
+            let module = self.module();
+            mob_turn::warn_skipped(module, &module.skip_warned().behaviors, "behaviors");
             return false;
         }
         self.skipped = false;
@@ -276,6 +287,7 @@ impl Behavior for LuaBehavior {
             return false;
         }
         if !self.budget.may_run(self.module().id()) {
+            self.count_skip(STILL);
             return self.last;
         }
         let started = self.budget.now();
@@ -292,6 +304,8 @@ impl Behavior for LuaBehavior {
     fn tick(&mut self, cx: &mut BehaviorCx<'_>) {
         if self.budget.may_run(self.module().id()) {
             self.run(TICK, cx);
+        } else {
+            self.count_skip(TICK);
         }
     }
 
@@ -300,6 +314,8 @@ impl Behavior for LuaBehavior {
         // and the skipped Lua notification is the only thing lost. A stop that runs is charged.
         if self.budget.may_run(self.module().id()) {
             self.run(STOP, cx);
+        } else {
+            self.count_skip(STOP);
         }
     }
 

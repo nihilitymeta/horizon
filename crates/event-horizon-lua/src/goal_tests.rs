@@ -843,6 +843,35 @@ fn an_overrun_is_warned_once_per_mod_not_per_skip() {
 }
 
 #[test]
+fn each_can_use_the_spent_budget_skips_is_counted_by_the_profiler_and_runs_no_lua() {
+    let _profile = crate::profile::tests::guard();
+    crate::profile::profile_reset();
+    crate::profile::profile_enable(true);
+    let root = tempfile::tempdir().unwrap();
+    let mods = one_goal(
+        root.path(),
+        "skip_counted",
+        &[("can_use", "horizon.log(\"ran\") return true")],
+    );
+    let clock = ManualClock::new();
+    let budget = budget_on(&clock);
+    let mut registrar = mob_goals(&mods, budget.clone());
+    budget.charge("charged", GOAL_WINDOW_BUDGET);
+    let mut cx = Cx::new();
+    for _ in 0..7 {
+        assert!(!can_use(&mut registrar, 0, &mut cx));
+    }
+    let row = crate::profile::profile_snapshot()
+        .into_iter()
+        .find(|row| row.mod_id == "skip_counted" && row.hook == "can_use");
+    crate::profile::profile_enable(false);
+    let row = row.expect("the skipped calls have a row");
+    assert_eq!(row.skipped, 7, "each skipped call is counted");
+    assert_eq!(row.calls, 0, "no handler call ran");
+    assert!(lines(&mods).is_empty(), "no Lua ran");
+}
+
+#[test]
 fn a_thousand_goals_in_one_window_stay_within_the_budget_on_the_real_clock() {
     let root = tempfile::tempdir().unwrap();
     // Some tens of microseconds of Lua per turn, so the window's budget runs out part way.

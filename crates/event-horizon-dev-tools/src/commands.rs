@@ -532,7 +532,8 @@ fn lua(reads: &mut dyn Reads, code: &str) {
 }
 
 /// `/luaprofile`: turns recording on and replies the slowest [`PROFILE_ROWS`] rows by total time, as
-/// `mod.hook: N calls, X ms total, Y ms max, E errors`; `clear` resets the counters, `off` stops recording.
+/// `mod.hook: N calls, X ms total, Y ms max, E errors`, and `, S skipped by the goal budget` on a row
+/// whose calls the budget skipped; `clear` resets the counters, `off` stops recording.
 fn luaprofile(reads: &mut dyn Reads, action: ProfileAction) {
     match action {
         ProfileAction::Usage => reads.reply(tr("horizon.dev_tools.profile.usage", &[])),
@@ -558,7 +559,7 @@ fn luaprofile(reads: &mut dyn Reads, action: ProfileAction) {
                 return;
             }
             for row in rows.iter().take(PROFILE_ROWS) {
-                let args = [
+                let mut args = vec![
                     row.mod_id.clone(),
                     row.hook.clone(),
                     row.calls.to_string(),
@@ -566,7 +567,13 @@ fn luaprofile(reads: &mut dyn Reads, action: ProfileAction) {
                     millis(row.max_ns),
                     row.errors.to_string(),
                 ];
-                reads.reply(tr("horizon.dev_tools.profile.row", &args));
+                let key = if row.skipped == 0 {
+                    "horizon.dev_tools.profile.row"
+                } else {
+                    args.push(row.skipped.to_string());
+                    "horizon.dev_tools.profile.row_skipped"
+                };
+                reads.reply(tr(key, &args));
             }
         }
     }
@@ -1232,6 +1239,7 @@ mod flows {
             total_ns: i * 1_000_000,
             max_ns: 500_000,
             errors: 0,
+            skipped: 0,
         }
     }
 
