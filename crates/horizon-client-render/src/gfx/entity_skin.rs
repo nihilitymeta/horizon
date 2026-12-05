@@ -69,8 +69,8 @@ pub struct SkinJob {
     pub overlay: u32,
     /// 1 when the overlay is the armour glint: the model UV rides in `glint_uv`.
     pub glint: u32,
-    /// How the vertices are finished: [`SkinJob::MODEL`], [`SkinJob::ITEM`] or
-    /// [`SkinJob::FLAT`].
+    /// How the vertices are finished: [`SkinJob::MODEL`], [`SkinJob::ITEM`],
+    /// [`SkinJob::FLAT`] or [`SkinJob::FLAT_MODEL`].
     pub mode: u32,
     /// 1 for a model whose render type culls back faces (`mobs::Polygon::cull_back`):
     /// the normal's w is `mesher::SHADED_CULL_W` instead of -127.
@@ -86,12 +86,30 @@ impl SkinJob {
     /// axis rides in the part's first 6 normal words ([`SkinPart::item`]), shaded on
     /// the CPU, and the normal is `mesher::CULL_BACK`.
     pub const ITEM: u32 = 1;
-    /// A model's polygons with no normal at all (all four bytes 0): the eyes render
-    /// type's layers, which entity.wgsl leaves unshaded.
+    /// Polygons with no normal at all (all four bytes 0) and no texture identity in
+    /// `glint_uv`: a glowing outline of an item's quads.
     pub const FLAT: u32 = 2;
-    // A flattened model outline still copies the model texture identity.
-    const FLAT_MODEL_OUTLINE: u32 = 3;
+    /// A model's polygons with no normal, which entity.wgsl leaves unshaded, keeping
+    /// the model's texture identity in `glint_uv` as [`SkinJob::MODEL`] does: the eyes
+    /// render type's layers, and a glowing outline of a model's draws.
+    pub const FLAT_MODEL: u32 = 3;
+
+    /// Whether the job's vertices tag their source rect in `glint_uv` (signed V), as
+    /// `mobs::render::draw_normals` does for an ordinary overlay. The CPU walk decides
+    /// before the HDR tier (bits 16..24) and `OIT_ENTITY` (bit 24) are added to the
+    /// overlay word, so they are left out here (entity_skin.wgsl does the same).
+    fn core(&self) -> bool {
+        let r = self.rect;
+        matches!(self.mode, SkinJob::MODEL | SkinJob::FLAT_MODEL)
+            && self.scroll == 0.0
+            && matches!(self.overlay & OVERLAY_INDEX, 0 | 1 | 5 | 16..=31)
+            && r[0] < r[2]
+            && r[1] < r[3]
+    }
 }
+
+/// The overlay word's overlay index, below the tags renderers add after the walk.
+const OVERLAY_INDEX: u32 = 0xffff;
 
 const _: () = assert!(std::mem::size_of::<Vertex>() == 44);
 const _: () = assert!(std::mem::size_of::<SkinVertex>() == 7 * 4);
@@ -141,8 +159,8 @@ impl SkinFrame {
             self.outline_jobs.push(SkinJob {
                 dst: self.outline_vertices,
                 color,
-                mode: if job.mode == SkinJob::MODEL {
-                    SkinJob::FLAT_MODEL_OUTLINE
+                mode: if matches!(job.mode, SkinJob::MODEL | SkinJob::FLAT_MODEL) {
+                    SkinJob::FLAT_MODEL
                 } else {
                     SkinJob::FLAT
                 },
@@ -502,11 +520,7 @@ fn expand_jobs(
     let mut out = vec![bytemuck::Zeroable::zeroed(); vertices as usize];
     for job in jobs {
         let r = job.rect;
-        let core = matches!(job.mode, SkinJob::MODEL | SkinJob::FLAT_MODEL_OUTLINE)
-            && job.scroll == 0.0
-            && matches!(job.overlay, 0 | 1 | 5 | 16..=31)
-            && r[0] < r[2]
-            && r[1] < r[3];
+        let core = job.core();
         for k in 0..job.count {
             let v = model[(job.first + k) as usize];
             let part = &frame.parts[(job.part + v.part) as usize];
@@ -524,7 +538,7 @@ fn expand_jobs(
             let (color, normal) = if job.mode == SkinJob::ITEM {
                 let color = part.normal[v.axis as usize].to_bits();
                 (color, crate::mesher::CULL_BACK)
-            } else if matches!(job.mode, SkinJob::FLAT | SkinJob::FLAT_MODEL_OUTLINE) {
+            } else if matches!(job.mode, SkinJob::FLAT | SkinJob::FLAT_MODEL) {
                 (job.color, [0; 4])
             } else {
                 let w = if job.cull != 0 {
@@ -619,6 +633,59 @@ mod tests {
             }
         }
         out
+    }
+
+    /// The tags renderers add to a model layer's overlay word after the walk (the HDR
+    /// tier, `OIT_ENTITY`) and an eyes layer's flat mode keep the source rect's tag the
+    /// CPU walk writes in `glint_uv` (`mobs::render::draw_normals`: `[u0, -v0]` for an
+    /// ordinary overlay), as do their glowing outlines; an item's outline has none (#88).
+    #[test]
+    fn tagged_model_layers_keep_their_source_rect_tag() {
+        let rect = [0.890625, 0.5625, 0.9375, 0.625];
+        let job = |overlay, mode| SkinJob {
+            count: 24,
+            rect,
+            color: u32::MAX,
+            overlay,
+            mode,
+            ..Default::default()
+        };
+        let tags = crate::gfx::OIT_ENTITY | 3 << 16;
+        let mut frame = SkinFrame {
+            parts: vec![part(glam::Mat4::IDENTITY, glam::Mat3::IDENTITY)],
+            jobs: vec![
+                // A translucent body (the allay's), a hurt one with a tier, an eyes layer.
+                job(crate::gfx::OIT_ENTITY, SkinJob::MODEL),
+                job(tags | 1, SkinJob::MODEL),
+                job(tags, SkinJob::FLAT_MODEL),
+                // Tagged, over an overlay index that is not ordinary.
+                job(tags | 7, SkinJob::MODEL),
+                job(0, SkinJob::ITEM),
+            ],
+            ..Default::default()
+        };
+        for (i, job) in frame.jobs.iter_mut().enumerate() {
+            job.dst = 24 * i as u32;
+        }
+        frame.vertices = 120;
+        frame.outline_since(0, 0xff20_c0e0);
+        let tag = [rect[0], -rect[1]];
+        let want = [tag, tag, tag, [0.0, 0.0], [0.0, 0.0]];
+        let model = cube(0);
+        for (name, out) in [
+            ("posed", expand(&model, &frame)),
+            ("outline", expand_outline(&model, &frame)),
+        ] {
+            for (i, want) in want.iter().enumerate() {
+                assert!(
+                    out[24 * i..24 * (i + 1)]
+                        .iter()
+                        .all(|v| v.glint_uv == *want),
+                    "{name} job {i}: {:?} != {want:?}",
+                    out[24 * i].glint_uv
+                );
+            }
+        }
     }
 
     fn part(m: glam::Mat4, normal: glam::Mat3) -> SkinPart {
@@ -719,7 +786,8 @@ mod tests {
                     ..Default::default()
                 },
                 // An eyes layer: no normal, even over a culled model's encoding; the
-                // tier and OIT tag ride in the overlay word.
+                // tier and OIT tag ride in the overlay word, above the ordinary
+                // overlay that keeps its source rect's tag.
                 SkinJob {
                     first: 24,
                     count: 24,
@@ -728,8 +796,8 @@ mod tests {
                     rect: [0.125, 0.75, 0.25, 0.875],
                     color: 0x80ff_ffff,
                     light: 0xf0f0,
-                    overlay: crate::gfx::OIT_ENTITY | 3 << 16 | 7,
-                    mode: SkinJob::FLAT,
+                    overlay: crate::gfx::OIT_ENTITY | 3 << 16,
+                    mode: SkinJob::FLAT_MODEL,
                     cull: 1,
                     ..Default::default()
                 },
