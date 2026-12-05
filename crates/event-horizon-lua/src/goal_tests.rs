@@ -887,6 +887,66 @@ fn a_thousand_goals_in_one_window_stay_within_the_budget_on_the_real_clock() {
     );
 }
 
+/// The fixed work of one empty Lua goal call, with empty and crowded hosts. The current goal event
+/// carries only the mob handle; the host's entity set must not be traversed to build the call.
+///
+/// This is a measurement probe, not a timing assertion. Run it in release mode with
+/// `--ignored --nocapture`.
+#[test]
+#[ignore = "cost probe"]
+fn empty_goal_call_cost_does_not_follow_host_entity_count() {
+    fn measure(mut call: impl FnMut() -> bool, rounds: usize) -> f64 {
+        for _ in 0..rounds / 10 {
+            std::hint::black_box(call());
+        }
+        (0..5)
+            .map(|_| {
+                let started = Instant::now();
+                for _ in 0..rounds {
+                    std::hint::black_box(call());
+                }
+                started.elapsed().as_nanos() as f64 / rounds as f64
+            })
+            .fold(f64::INFINITY, f64::min)
+    }
+
+    struct EmptyNative;
+    impl Goal for EmptyNative {
+        fn flags(&self) -> GoalFlags {
+            GoalFlags::NONE
+        }
+        fn can_use(&mut self, _cx: &mut GoalContext<'_>) -> bool {
+            false
+        }
+    }
+
+    let root = tempfile::tempdir().unwrap();
+    let mods = one_goal(root.path(), "empty_cost", &[("can_use", "return false")]);
+    let clock = ManualClock::new();
+    let budget = budget_on(&clock);
+    let rounds = 10_000;
+    for entities in [0, 114, 4096] {
+        let mut registrar = mob_goals(&mods, budget.clone());
+        let mut cx = Cx::new();
+        for id in 0..entities {
+            cx.host.level.entity(10_000 + id, "minecraft:cow");
+        }
+        let lua_ns = measure(|| can_use(&mut registrar, 0, &mut cx), rounds);
+        let mut native = EmptyNative;
+        let native_ns = measure(
+            || {
+                let mut context = GoalContext::new(&mut cx);
+                native.can_use(&mut context)
+            },
+            rounds,
+        );
+        println!(
+            "{entities} other entities: {lua_ns:.1} ns per empty Lua can_use, \
+             {native_ns:.1} ns per empty native can_use"
+        );
+    }
+}
+
 // --- Quarantine on a panic, at the dispatch level --------------------------------------------
 
 #[test]
