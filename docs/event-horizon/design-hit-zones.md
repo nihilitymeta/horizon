@@ -51,8 +51,8 @@ The only multipart entity is the dragon, and it is bespoke:
   (`attack_dragon`, `game/items/special_attacks.rs:25`; `hit_special`, `dragon.rs:1724`).
 - Damage routing: `EnderDragon.hurt(part, ...)` scales damage on every part but the head and neck to
   `damage / 4 + min(damage, 1)` (`dragon.rs:878`, also `reaches_base_check`, `:848`) before the living-entity
-  hurt. The port treats the neck like the head (`dragon.rs:6`); this note did not recheck that against 26.3,
-  which is not on this machine.
+  hurt. The port treats the neck like the head (`dragon.rs:6`), as 26.3 does: `EnderDragon.hurt` scales only
+  when `part != this.head && part != this.neck` (checked in the decompiled 26.3 source, 2026-12-05).
 - Projectiles target parts through reserved local ids (`SPECIAL = u32::MAX - 4096`, `dragon.rs:118`;
   `special_targets`, `:1691`), which `projectile_targets` appends to the mob boxes
   (`game/mobs/creatures/projectile_targets.rs:136`).
