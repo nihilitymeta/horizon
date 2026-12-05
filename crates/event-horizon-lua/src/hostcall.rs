@@ -31,6 +31,7 @@
 //! not rolled back by a void turn: the host keeps it.
 
 use std::cell::{Cell, RefCell};
+use std::sync::Arc;
 
 use event_horizon_lua_convert::scalar::ToLuaValue;
 use horizon_client::crash::contain;
@@ -262,22 +263,31 @@ pub(crate) fn note_skipped(id: &str, hook: &str) {
 /// What a turn's scope saw: its budget ran out, or a host call panicked (the message of the first).
 /// Either voids the turn, and the scope refuses every later host call of it.
 ///
-/// It also carries who the turn is for: the mod's id and its effective powers (`powers.rs`), which
-/// the scope checks before a gated host call. Every mod turn is opened with [`Void::for_mod`].
+/// It also carries who the turn is for ([`TurnScope`]: the mod's id and its effective powers,
+/// `powers.rs`), which the scope checks before a gated host call. Every mod turn is opened with
+/// [`Void::for_mod`].
 #[cfg_attr(test, derive(Default))]
 pub(crate) struct Void {
     spent: Cell<bool>,
     panic: RefCell<Option<String>>,
     /// Synced attachment writes this turn has made or tried (see `attachments::MAX_SYNC_WRITES`).
     synced: Cell<u32>,
+    /// Who the turn is for, the mod's own, shared by its turns.
+    scope: Arc<TurnScope>,
+}
+
+/// Who a mod's turns are for, the same in each of them: the mod's own (`LuaMod::turn_scope`), so opening
+/// a turn copies none of it.
+#[derive(Clone, Debug, Default)]
+pub(crate) struct TurnScope {
     /// The mod whose turn this is, named in a refusal.
-    owner: String,
+    pub(crate) owner: String,
     /// The powers the mod holds in effect; a gated call needs its power here.
-    powers: Vec<Power>,
+    pub(crate) powers: Vec<Power>,
     /// The owner's limits the guard checks a gated call against (`powers::Limits`).
-    limits: crate::powers::Limits,
+    pub(crate) limits: crate::powers::Limits,
     /// The owner's command rule for the mod, checked by the guard of `run_command` (`command_guard.rs`).
-    commands: crate::command_guard::CommandPolicy,
+    pub(crate) commands: crate::command_guard::CommandPolicy,
 }
 
 impl Void {
@@ -287,13 +297,7 @@ impl Void {
             spent: Cell::new(false),
             panic: RefCell::new(None),
             synced: Cell::new(0),
-            owner: m.id().to_owned(),
-            powers: m.powers().to_vec(),
-            limits: m.limits(),
-            commands: crate::command_guard::CommandPolicy {
-                owner: m.id().to_owned(),
-                allow: m.command_allow(),
-            },
+            scope: Arc::clone(m.turn_scope()),
         }
     }
 
@@ -359,20 +363,24 @@ pub(crate) fn scoped<R>(
                 // refusal is a plain error (the turn is not voided) and costs one unit, not the call's cost;
                 // it still needs that one unit left in the turn's budget.
                 if let Some(power) =
-                    crate::powers::required(&op).filter(|p| !void.powers.contains(p))
+                    crate::powers::required(&op).filter(|p| !void.scope.powers.contains(p))
                 {
                     if spent + 1 > TURN_BUDGET {
                         void.spent.set(true);
                         return Err(Error::runtime(SPENT));
                     }
                     spent += 1;
-                    return Err(crate::powers::refuse(&op, &void.owner, power));
+                    return Err(crate::powers::refuse(&op, &void.scope.owner, power));
                 }
                 // The guard's own rules refuse a call the power check let through, before the host sees it. Like
                 // a power refusal it is a plain error and costs one unit.
-                if let Err(refusal) =
-                    crate::powers::guard(&op, &args, &mut counts, &void.limits, &void.commands)
-                {
+                if let Err(refusal) = crate::powers::guard(
+                    &op,
+                    &args,
+                    &mut counts,
+                    &void.scope.limits,
+                    &void.scope.commands,
+                ) {
                     if spent + 1 > TURN_BUDGET {
                         void.spent.set(true);
                         return Err(Error::runtime(SPENT));
@@ -396,9 +404,9 @@ pub(crate) fn scoped<R>(
                     &this,
                     &args,
                     &turn_host,
-                    &void.owner,
+                    &void.scope.owner,
                     &mut counts,
-                    &void.limits,
+                    &void.scope.limits,
                     lua,
                 ) {
                     Ok(Some(rewritten)) => rewritten,
@@ -3292,10 +3300,10 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let m = gated(root.path(), "pw_void", &[Power::World], &[Power::World]);
         let void = Void::for_mod(&m);
-        assert_eq!(void.owner, "pw_void");
-        assert_eq!(void.powers, [Power::World]);
+        assert_eq!(void.scope.owner, "pw_void");
+        assert_eq!(void.scope.powers, [Power::World]);
         let bare = gated(root.path(), "pw_void_bare", &[Power::World], &[]);
-        assert!(Void::for_mod(&bare).powers.is_empty());
+        assert!(Void::for_mod(&bare).scope.powers.is_empty());
     }
 
     /// Mod `id` whose handler on `HOOK` runs `call` under pcall, with `lv` the entity's level, and logs

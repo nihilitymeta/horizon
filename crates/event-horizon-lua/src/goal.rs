@@ -13,6 +13,7 @@
 //! it. A quarantined goal (see `quarantine`) answers `can_use` false, `can_continue` false and runs no
 //! other handler. `start`, `tick` and `stop` answer nothing.
 
+use std::borrow::Cow;
 use std::cell::Cell;
 use std::sync::Arc;
 
@@ -22,12 +23,15 @@ use crate::declare::{GoalRecord, goal_handler_key};
 use crate::dispatch;
 use crate::goal_actions::{self, GoalCtx};
 use crate::goal_budget::Budget;
-use crate::host::{LuaMod, warn_once};
+use crate::host::LuaMod;
 use crate::hostcall::TurnHost;
-use crate::mob_turn::{self, Handler, STOP};
+use crate::mob_turn::{self, Handler, Keys, STOP};
 
 /// The message of a goal turn stopped by its own deadline.
 const GOAL_TURN_MESSAGE: &str = "the goal's turn ran over its time budget";
+
+/// The hooks a goal's calls run, whose handler keys each goal makes once ([`Keys`]).
+const HOOKS: [&str; 5] = ["can_use", "can_continue", "start", "tick", STOP];
 
 /// Adds the goals `mods[index]` declared for the entity type `entity` to the mob being built, on the
 /// process's shared budget.
@@ -58,6 +62,7 @@ pub(crate) fn add_declared_on(
                     index,
                     goal,
                     name: mob_turn::intern(&record.name),
+                    keys: Keys::new(&record.name, &HOOKS, goal_handler_key),
                     flags: record.flags,
                     budget: Arc::clone(&budget),
                     last: true,
@@ -78,6 +83,8 @@ pub struct LuaGoal {
     goal: usize,
     /// The goal's name in its mod's namespace.
     name: &'static str,
+    /// The keys of its handlers in the mod's handler table.
+    keys: Keys,
     flags: GoalFlags,
     budget: Arc<Budget>,
     /// The answer `can_continue` last gave (`can_use` true sets it).
@@ -107,8 +114,16 @@ impl LuaGoal {
             label: &record.name,
             noun: "goal",
             hook,
-            key: goal_handler_key(&record.name, hook),
+            key: self.keys.get(hook).map_or_else(
+                || Cow::Owned(goal_handler_key(&record.name, hook)),
+                Cow::Borrowed,
+            ),
         }
+    }
+
+    /// Records a call of `hook` the window budget skipped (see `mob_turn::skipped`).
+    fn count_skip(&self, hook: &str) {
+        mob_turn::skipped(self.module(), hook, self.has(hook));
     }
 
     /// Runs the `can_use` or `can_continue` handler as one replace turn on the goal's own deadline, then
@@ -219,13 +234,9 @@ impl Goal for LuaGoal {
     fn can_use(&mut self, cx: &mut GoalContext<'_>) -> bool {
         if !self.budget.may_start(self.module().id(), self.skipped) {
             self.skipped = true;
-            warn_once(
-                self.module().id(),
-                &format!(
-                    "{}: goals: over the shared time budget; some goals were skipped",
-                    self.module().id()
-                ),
-            );
+            self.count_skip("can_use");
+            let module = self.module();
+            mob_turn::warn_skipped(module, &module.skip_warned().goals, "goals");
             return false;
         }
         self.skipped = false;
@@ -249,6 +260,7 @@ impl Goal for LuaGoal {
             return false;
         }
         if !self.budget.may_run(self.module().id()) {
+            self.count_skip("can_continue");
             return self.last;
         }
         let started = self.budget.now();
@@ -270,6 +282,8 @@ impl Goal for LuaGoal {
     fn tick(&mut self, cx: &mut GoalContext<'_>) {
         if self.budget.may_run(self.module().id()) {
             self.run("tick", cx);
+        } else {
+            self.count_skip("tick");
         }
     }
 
@@ -278,6 +292,8 @@ impl Goal for LuaGoal {
         // the skipped Lua notification is the only thing lost. A stop that runs is charged.
         if self.budget.may_run(self.module().id()) {
             self.run(STOP, cx);
+        } else {
+            self.count_skip(STOP);
         }
     }
 

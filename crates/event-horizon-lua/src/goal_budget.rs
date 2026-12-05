@@ -13,6 +13,10 @@
 //! - `stop` is skipped too, like `tick`: a skipped `stop` changes nothing but the mod's Lua
 //!   notification (the goal stops either way). A `stop` that runs is charged like the other turns.
 //!
+//! A skipped call costs the budget check and nothing else: the profiler counts it under its hook
+//! (`profile::skipped`, the `skipped` of `/luaprofile`) while recording is on, and the mod is warned
+//! once, the first time (`mob_turn::warn_skipped`).
+//!
 //! Fairness, in two parts. While less than [`GOAL_RESERVE`] is left, only a goal that was skipped in
 //! the last turn it asked for may start (`can_use` runs for it); the others are skipped. So a goal
 //! skipped in one window gets the reserve in the next one before the goals that were never skipped.
@@ -160,7 +164,13 @@ impl Budget {
     pub fn charge(&self, mod_id: &str, used: Duration) {
         self.with_window(|window, _| {
             window.spent += used;
-            *window.by_mod.entry(mod_id.to_owned()).or_default() += used;
+            // The mod's own entry, made (and its id copied) only by its first charge in the window.
+            match window.by_mod.get_mut(mod_id) {
+                Some(spent) => *spent += used,
+                None => {
+                    window.by_mod.insert(mod_id.to_owned(), used);
+                }
+            }
         });
     }
 
