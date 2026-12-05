@@ -1596,6 +1596,8 @@ impl Def {
                     s,
                     S::Villager | S::WanderingTrader | S::IronGolem | S::SnowGolem | S::CopperGolem
                 ),
+            // A content type's `body_rotation` replaces it at load.
+            body_rotation: Default::default(),
         }
     }
     fn hostile_class(&self) -> bool {

@@ -88,6 +88,12 @@ pub(super) fn mod_entity_row(
             to_raw_value(&t.part_scales).map_err(fail)?,
         );
     }
+    if let Some(body_rotation) = &t.body_rotation {
+        fields.insert(
+            "body_rotation".into(),
+            to_raw_value(body_rotation).map_err(fail)?,
+        );
+    }
     if t.sounds != Default::default() {
         fields.insert("sounds".into(), to_raw_value(&t.sounds).map_err(fail)?);
     }

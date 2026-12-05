@@ -1,4 +1,5 @@
-/// Per-type behaviour switches derived from vanilla classes and tags.
+/// Per-type behaviour switches derived from vanilla classes and tags, and
+/// from a content type's own keys.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct Flags {
     /// WaterAnimal / fish: not affected by fluid physics (swims with its own control).
@@ -24,4 +25,7 @@ pub struct Flags {
     /// Hurt by water (endermen, blazes, striders out of lava, snow golems).
     pub water_sensitive: bool,
     pub animal: bool,
+    /// How the torso follows the head while the mob stands still: a content
+    /// type's `body_rotation`, vanilla's for every other type.
+    pub body_rotation: horizon_mod_package::content::BodyRotation,
 }

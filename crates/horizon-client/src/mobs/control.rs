@@ -2,6 +2,7 @@
 //! variants), `LookControl`, `JumpControl` and `BodyRotationControl`.
 use super::{Mob, MobWorld, Species, living::wrap};
 use horizon_core::geometry::trig;
+use horizon_mod_package::content::BodyRotation as BodyRotationMode;
 
 /// `2.5000003E-7F` widened: the squared distance controls treat as arrived.
 const ARRIVED: f64 = 2.500_000_3e-7_f32 as f64;
@@ -465,7 +466,26 @@ impl Mob {
             self.head_yaw = rotate_if_necessary(self.head_yaw, self.body_yaw, max);
             self.ai.body.last_stable_head = self.head_yaw;
             self.ai.body.head_stable_time = 0;
-        } else if (self.head_yaw - self.ai.body.last_stable_head).abs() > 15.0 {
+            return;
+        }
+        // A content type's `body_rotation` (Event Horizon); vanilla types take
+        // the first arm. The type is the same row on the server and every
+        // client, so both sides turn the unsynced body alike.
+        match self.kind.flags.body_rotation {
+            BodyRotationMode::Vanilla => self.vanilla_standing_body(max),
+            BodyRotationMode::Smooth { degrees_per_tick } => {
+                self.head_yaw = rotate_if_necessary(self.head_yaw, self.body_yaw, max);
+                let d = wrap(self.head_yaw - self.body_yaw);
+                self.body_yaw = self.head_yaw - (d - d.clamp(-degrees_per_tick, degrees_per_tick));
+            }
+            BodyRotationMode::Frozen => {
+                self.head_yaw = rotate_if_necessary(self.head_yaw, self.body_yaw, max);
+            }
+        }
+    }
+    /// The standing half of `BodyRotationControl.clientTick`.
+    fn vanilla_standing_body(&mut self, max: f32) {
+        if (self.head_yaw - self.ai.body.last_stable_head).abs() > 15.0 {
             self.ai.body.head_stable_time = 0;
             self.ai.body.last_stable_head = self.head_yaw;
             self.body_yaw = rotate_if_necessary(self.body_yaw, self.head_yaw, max);
@@ -494,6 +514,10 @@ impl Mob {
         self.fire_ticks = self.fire_ticks.max(0);
     }
 }
+
+#[cfg(test)]
+#[path = "body_rotation_tests.rs"]
+mod body_rotation_tests;
 
 #[cfg(test)]
 mod goat_head_tests {

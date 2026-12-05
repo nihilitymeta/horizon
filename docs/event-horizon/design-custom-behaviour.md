@@ -65,7 +65,7 @@ The #39 text was written against pre-rewrite code. `MobView`, `mob_tick`, `mob_a
 |---|---|---|
 | Yaw, pitch, head yaw writes | `mod-vocab/src/host/entities.rs:864` (`entity_set_rotation`), `:870` (`entity_set_head_yaw`); Lua `EntityRef:set_rotation`, `set_head_yaw` (`handles_coverage.txt:226`, `:217`) | Bound, server only, synced by vanilla's own packets. |
 | Body yaw | `entities.rs:364` (`entity_body_yaw`, read) | Read only. Vanilla does not send body yaw: both sides compute it. |
-| Body rotation | `mobs/control.rs:452` (`body_rotation_tick`), called on the server (`mobs/ai.rs:1297`) and on the client (`game/network/remote/tick_entities.rs:584`) | Vanilla's ramp plus the shulker case. **#38's per-type mode (`vanilla` / `smooth` / `frozen`) is not in this tree**: it landed pre-rewrite (7c956a9c5d) and was not carried over. |
+| Body rotation | `mobs/control.rs:452` (`body_rotation_tick`), called on the server (`mobs/ai.rs:1297`) and on the client (`game/network/remote/tick_entities.rs:584`) | Vanilla's ramp plus the shulker case, and the type's `body_rotation` (`vanilla` / `smooth` / `frozen`, `entity_type.rs`, carried in `Flags`), re-ported from #38 in #112. |
 
 ### Models, animation, size
 

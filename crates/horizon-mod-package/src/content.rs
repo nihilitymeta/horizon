@@ -982,7 +982,7 @@ pub const LIVING_TEMPLATES: [&str; 6] = [
 
 pub mod entity_sounds;
 mod entity_type;
-pub use entity_type::{DEFAULT_EYE_HEIGHT, EntityType, PartScale, SIZE_BOUNDS};
+pub use entity_type::{BodyRotation, DEFAULT_EYE_HEIGHT, EntityType, PartScale, SIZE_BOUNDS};
 mod screen;
 pub mod style;
 mod theme;
