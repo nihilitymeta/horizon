@@ -1,0 +1,2 @@
+# A living mod type's width, height and eye_height reach its mob (#113).
+horizon-client-lib mod_content::tests::content_root_gives_a_mod_living_type_its_box lib daily resources

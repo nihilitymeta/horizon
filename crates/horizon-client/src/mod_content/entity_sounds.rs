@@ -41,6 +41,37 @@ pub(super) fn mod_entity_row(
             fields.insert(key.into(), to_raw_value(&value).map_err(fail)?);
         }
     }
+    if let Some(width) = t.width {
+        fields.insert("width".into(), to_raw_value(&width).map_err(fail)?);
+    }
+    // A height alone takes vanilla's eye height for a sized type, not the template's eyes,
+    // which may stand above the new box.
+    let eye_height = match (t.height, t.eye_height) {
+        (Some(height), eye) => {
+            fields.insert("height".into(), to_raw_value(&height).map_err(fail)?);
+            Some(eye.unwrap_or(height * horizon_mod_package::content::DEFAULT_EYE_HEIGHT))
+        }
+        (None, Some(eye)) => {
+            let height = fields
+                .get("height")
+                .and_then(|h| serde_json::from_str::<f32>(h.get()).ok())
+                .ok_or_else(|| format!("{}: {} has no height", t.id, t.template))?;
+            if eye > height {
+                return Err(format!(
+                    "{}: eye_height {eye} is above {}'s height {height}",
+                    t.id, t.template
+                ));
+            }
+            Some(eye)
+        }
+        (None, None) => None,
+    };
+    if let Some(eye_height) = eye_height {
+        fields.insert(
+            "eye_height".into(),
+            to_raw_value(&eye_height).map_err(fail)?,
+        );
+    }
     fields.insert("template".into(), to_raw_value(&t.template).map_err(fail)?);
     if let Some(texture) = &t.texture {
         fields.insert("texture".into(), to_raw_value(texture).map_err(fail)?);

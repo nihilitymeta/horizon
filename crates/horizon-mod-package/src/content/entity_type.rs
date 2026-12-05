@@ -49,7 +49,24 @@ pub struct EntityType {
     /// scaled by `clamp(base + per_unit * attachment[field], min, max)`; omitted, none are scaled.
     #[serde(default)]
     pub part_scales: BTreeMap<String, PartScale>,
+    /// a living type's box width in blocks ([`SIZE_BOUNDS`]); omitted, the template's.
+    #[serde(default)]
+    pub width: Option<f32>,
+    /// a living type's box height in blocks ([`SIZE_BOUNDS`]); omitted, the template's.
+    #[serde(default)]
+    pub height: Option<f32>,
+    /// a living type's eye height in blocks, from 0 to its height; omitted, the template's, or
+    /// with `height` set, vanilla's default for a sized type (`EntityDimensions.scalable`):
+    /// 0.85 of the height.
+    #[serde(default)]
+    pub eye_height: Option<f32>,
 }
+
+/// the smallest and largest `width` and `height` a living mod type may set, in blocks.
+pub const SIZE_BOUNDS: std::ops::RangeInclusive<f32> = 0.1..=16.0;
+
+/// vanilla's eye height of a type sized without one: `EntityDimensions.defaultEyeHeight`.
+pub const DEFAULT_EYE_HEIGHT: f32 = 0.85;
 
 /// one entry of `part_scales`: a part's scale from an attachment's field.
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq)]
@@ -129,6 +146,30 @@ impl EntityType {
     pub fn is_living(&self) -> bool {
         LIVING_TEMPLATES.contains(&self.template.as_str())
     }
+
+    /// a living type's `width`, `height` and `eye_height` are within bounds. An eye height
+    /// without a height is checked against the template's when the content root builds.
+    pub(super) fn validate_size(&self, name: &str) -> Result<(), String> {
+        let (low, high) = (SIZE_BOUNDS.start(), SIZE_BOUNDS.end());
+        for (key, value) in [("width", self.width), ("height", self.height)] {
+            if let Some(value) = value
+                && !SIZE_BOUNDS.contains(&value)
+            {
+                return Err(format!(
+                    "{name}: {key} {value} is out of bounds ({low} to {high} blocks)"
+                ));
+            }
+        }
+        if let Some(eye) = self.eye_height {
+            let top = self.height.unwrap_or(*high);
+            if !(0.0..=top).contains(&eye) {
+                return Err(format!(
+                    "{name}: eye_height {eye} is out of bounds (0 to the height, {top} blocks)"
+                ));
+            }
+        }
+        Ok(())
+    }
 }
 
 impl EntityType {
@@ -165,6 +206,12 @@ impl EntityType {
         if !self.part_scales.is_empty() {
             return Err(format!(
                 "{name}: only a living type has part_scales (its template is {})",
+                self.template
+            ));
+        }
+        if self.width.is_some() || self.height.is_some() || self.eye_height.is_some() {
+            return Err(format!(
+                "{name}: only a living type has width, height or eye_height (its template is {})",
                 self.template
             ));
         }
@@ -210,6 +257,64 @@ capabilities = ["registries"]
                 let error = Content::read(&path, &package.manifest).unwrap_err();
                 assert!(error.contains(name), "{error}");
             }
+        }
+    }
+
+    /// `width` and `height` from 0.1 to 16 blocks and `eye_height` from 0 to the height are
+    /// read; a value outside refuses the package, naming the file and the key.
+    #[test]
+    fn size_keys_are_read_within_bounds_and_refused_outside() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("leech.hmod");
+        let name = "data/bird/horizon/entity_type/leech.json";
+        let manifest = r#"id = "bird"
+name = "Bird"
+version = "1.0"
+api = "0.2"
+side = "both"
+capabilities = ["registries"]
+"#;
+        let read = |keys: &str| {
+            let file = format!(r#"{{"template":"minecraft:zombie"{keys}}}"#);
+            std::fs::write(
+                &path,
+                Package::write_files(manifest, &[(name, file.as_bytes())]).unwrap(),
+            )
+            .unwrap();
+            let package = Package::read(&path).unwrap();
+            Content::read(&path, &package.manifest)
+        };
+        let content = read(r#","width":0.4,"height":0.3,"eye_height":0.2"#).unwrap();
+        let t = &content.entity_types[0];
+        assert_eq!(
+            (t.width, t.height, t.eye_height),
+            (Some(0.4), Some(0.3), Some(0.2))
+        );
+        let edges = read(r#","width":0.1,"height":16,"eye_height":16"#).unwrap();
+        let t = &edges.entity_types[0];
+        assert_eq!(
+            (t.width, t.height, t.eye_height),
+            (Some(0.1), Some(16.0), Some(16.0))
+        );
+        let plain = read("").unwrap();
+        let t = &plain.entity_types[0];
+        assert_eq!((t.width, t.height, t.eye_height), (None, None, None));
+        for (keys, key) in [
+            (r#","width":0.05"#, "width"),
+            (r#","width":16.5"#, "width"),
+            (r#","height":0"#, "height"),
+            (r#","height":-1"#, "height"),
+            (r#","height":1e100"#, "height"),
+            (r#","eye_height":-0.1"#, "eye_height"),
+            (r#","eye_height":17"#, "eye_height"),
+            (r#","height":0.3,"eye_height":0.4"#, "eye_height"),
+        ] {
+            let error = read(keys).unwrap_err();
+            assert!(
+                error.contains(name) && error.contains(key),
+                "{keys}: {error}"
+            );
+            assert!(error.contains("out of bounds"), "{keys}: {error}");
         }
     }
 }
