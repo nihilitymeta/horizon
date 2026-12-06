@@ -24,6 +24,12 @@ Read [DIRECTION.md](DIRECTION.md) first. This page is only the short rules.
 - Treat engine `lua-samples/` as the real mod. They are samples/tests.
 - Write process docs that say **never rewrite**, **never audit**, or **generate / bind the
   next verb** ahead of a real ask. Those patterns are forbidden; see DIRECTION.
+- Expand emitted hooks or add new hostcall families (**binder freeze**, `EVE-59`) unless a
+  filed "blocked by missing verb" issue from the parasite port (`EVE-9`) cites a script
+  path; skipped hot-path lines in `hooks_coverage.txt` are not a work queue.
+- Open PRs to "optimize Lua goals for swarms" (`EVE-58`, `EVE-27`). Keep Lua goals for a
+  small number of decision/behavior picks per mob; move crowd/swarm ticks into Rust goals
+  registered or named from Lua.
 - Open issue trees from open-ended audits or “hook coverage” drives.
 - Grow `design-*.md` into a roadmap, or implement a design note without a parasite (or
   owner) ask.

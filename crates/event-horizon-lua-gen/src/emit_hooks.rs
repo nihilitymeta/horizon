@@ -136,6 +136,7 @@ pub fn coverage(
     }
     let mut out = format!(
         "# Hook coverage (issue 74, H3) from surface {}, by event-horizon-lua-gen: do not edit.\n\
+         # Note (EVE-59): Skipped hot-path hooks stay skipped; \"needs measurement\" is not a work queue. Binder growth is frozen unless a parasite branch is blocked (EVE-9).\n\
          # hooks: {}, emitted: {count}, skipped: {}\n",
         ir.document_hash,
         hooks.len(),
