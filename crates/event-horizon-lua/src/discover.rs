@@ -38,6 +38,8 @@ pub const MAX_MODS: usize = 1024;
 pub const SKIPPED_CLIENT_ONLY: &str = "lua_mod.skipped.client_only_on_server";
 /// The extension of a `.hlua` archive (case-sensitive).
 pub const ARCHIVE_EXT: &str = "hlua";
+/// The extension of a `.hmod` archive (case-sensitive).
+pub const HMOD_EXT: &str = "hmod";
 
 /// A package that passed: its id, version and side as its manifest states them.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -156,7 +158,7 @@ impl Fault {
                 format!("the id {id:?} is used by an installed mod that is not a Lua mod")
             }
             Fault::DevPathMissing => "the dev path does not exist".into(),
-            Fault::DevPathNotHlua => "a dev file must be a .hlua archive or a folder".into(),
+            Fault::DevPathNotHlua => "a dev file must be a .hmod or .hlua archive, or a folder".into(),
             Fault::DevPathsTooMany { max } => format!("more than {max} dev paths are given"),
             Fault::TooManyMods { max } => format!("more than {max} mods are scanned"),
             Fault::DependencyMissing { id, requirement } => {
@@ -250,30 +252,18 @@ pub fn scan_on(game_dir: &Path, dev_paths: &[PathBuf], dedicated: bool) -> Scan 
     )
 }
 
-/// `scan_on` with the folder of the native packages beside the executable given (`None`: none).
-/// Its installed mods are the ones the id check reads.
-pub(crate) fn scan_with_natives(
+/// Non-Lua mod ids installed in code or content folders, plus non-Lua enabled ids whose
+/// presence satisfies content/native dependencies declared by a `.hmod` `[lua]` mod.
+fn installed_other_mods(
     game_dir: &Path,
-    dev_paths: &[PathBuf],
-    dedicated: bool,
     executable_natives: Option<&Path>,
-) -> Scan {
-    scan_among(
-        game_dir,
-        dev_paths,
-        dedicated,
-        &installed_other_ids(game_dir, executable_natives),
-    )
-}
-
-/// The ids of the installed code mods (native and wasm, compiled in, or packages in the native
-/// folder beside the executable, `executable_natives`, or in `<game_dir>/horizon-native-mods`) and
-/// of the installed content mods (`<game_dir>/horizon-mods`), whether enabled or not. A package
-/// that does not read is not installed for this purpose: it could not load either.
-fn installed_other_ids(game_dir: &Path, executable_natives: Option<&Path>) -> HashSet<String> {
-    let mut ids: HashSet<String> = mod_api::__private::installed_code_ids()
+    mod_list: &horizon_mod_package::mod_list::ModList,
+) -> (HashSet<String>, HashSet<String>) {
+    let compiled: HashSet<String> = mod_api::__private::installed_code_ids()
         .map(str::to_string)
         .collect();
+    let mut ids = compiled.clone();
+    let mut enabled_non_lua = compiled;
     let mut folders: Vec<PathBuf> = executable_natives
         .map(Path::to_path_buf)
         .into_iter()
@@ -282,21 +272,72 @@ fn installed_other_ids(game_dir: &Path, executable_natives: Option<&Path>) -> Ha
     folders.push(game_dir.join(horizon_mod_package::mod_list::DIR));
     for folder in folders {
         for path in horizon_mod_package::find(&folder) {
-            if let Ok(package) = horizon_mod_package::Package::read(&path) {
-                ids.insert(package.manifest.id.clone());
+            if let Ok(package) = horizon_mod_package::Package::read(&path)
+                && package.manifest.lua.is_none()
+            {
+                let id = &package.manifest.id;
+                ids.insert(id.clone());
+                let is_on = if package.is_native() {
+                    !mod_list.disabled.contains(id)
+                } else {
+                    mod_list.enabled.contains(id)
+                };
+                if is_on {
+                    enabled_non_lua.insert(id.clone());
+                }
             }
         }
     }
-    ids
+    (ids, enabled_non_lua)
+}
+
+/// `scan_on` with the folder of the native packages beside the executable given (`None`: none).
+/// Its installed mods are the ones the id check reads.
+pub(crate) fn scan_with_natives(
+    game_dir: &Path,
+    dev_paths: &[PathBuf],
+    dedicated: bool,
+    executable_natives: Option<&Path>,
+) -> Scan {
+    let mod_list = horizon_mod_package::mod_list::ModList::load(game_dir);
+    let (others, enabled_non_lua) = installed_other_mods(game_dir, executable_natives, &mod_list);
+    scan_with_state(
+        game_dir,
+        dev_paths,
+        dedicated,
+        &others,
+        &enabled_non_lua,
+        &mod_list,
+    )
 }
 
 /// `scan_on` with the ids of the other installed mods given (`others`): a Lua mod with one of them
 /// is refused with `Fault::TakenByMod`, and the rest of the scan is unchanged.
+#[cfg(test)]
 pub(crate) fn scan_among(
     game_dir: &Path,
     dev_paths: &[PathBuf],
     dedicated: bool,
     others: &HashSet<String>,
+) -> Scan {
+    let mod_list = horizon_mod_package::mod_list::ModList::load(game_dir);
+    scan_with_state(
+        game_dir,
+        dev_paths,
+        dedicated,
+        others,
+        &HashSet::new(),
+        &mod_list,
+    )
+}
+
+fn scan_with_state(
+    game_dir: &Path,
+    dev_paths: &[PathBuf],
+    dedicated: bool,
+    others: &HashSet<String>,
+    enabled_non_lua: &HashSet<String>,
+    mod_list: &horizon_mod_package::mod_list::ModList,
 ) -> Scan {
     let mut out = Scan::default();
     let states = enabled::read(game_dir);
@@ -323,11 +364,14 @@ pub(crate) fn scan_among(
             }),
         }
     }
+    for path in installed_horizon(game_dir) {
+        candidates.push(Candidate { path, dev: false });
+    }
     for path in installed(game_dir, &mut out.refused) {
         candidates.push(Candidate { path, dev: false });
     }
 
-    // The opened packages, in candidate order: dev paths first, then installed by file name.
+    // The opened packages, in candidate order: dev paths first, then Horizon mods, then lua-mods/.
     let mut kept: Vec<Kept> = Vec::new();
     let mut taken: HashMap<String, String> = HashMap::new();
     let mut dev_ids: HashSet<String> = HashSet::new();
@@ -341,6 +385,7 @@ pub(crate) fn scan_among(
         }
         let package = match open(&candidate.path) {
             Ok(package) => package,
+            Err(Fault::Package(Refusal::NotLuaPackage)) => continue,
             Err(fault) => {
                 out.refused.push(Refused {
                     path: candidate.path,
@@ -401,7 +446,12 @@ pub(crate) fn scan_among(
     let mut presence: HashMap<String, Presence> = HashMap::new();
     for (k, item) in kept.iter().enumerate() {
         let id = &item.found.id;
-        if !item.dev && !states.is_enabled(id) {
+        let is_enabled = if item.package.is_horizon() {
+            item.dev || mod_list.enabled.contains(id)
+        } else {
+            item.dev || states.is_enabled(id)
+        };
+        if !is_enabled {
             out.requested
                 .insert(id.clone(), item.package.manifest().powers.clone());
             out.disabled.push(item.found.clone());
@@ -423,6 +473,7 @@ pub(crate) fn scan_among(
                 .manifest()
                 .dependencies
                 .iter()
+                .filter(|d| !item.package.is_horizon() || !enabled_non_lua.contains(&d.id))
                 .map(|d| Dep {
                     id: d.id.clone(),
                     requirement: d.requirement.clone(),
@@ -454,7 +505,11 @@ pub(crate) fn scan_among(
     for (index, i) in plan.order.into_iter().enumerate() {
         if let Some(item) = slots[entry_kept[i]].take() {
             let requested = item.package.manifest().powers.clone();
-            let granted = states.granted(&item.found.id);
+            let granted = if item.package.is_horizon() {
+                horizon_grants(&item.found.id, mod_list, &states)
+            } else {
+                states.granted(&item.found.id)
+            };
             let powers = powers::effective(&requested, &granted);
             let limits = states.limits;
             let command_allow = states.command_allow(&item.found.id);
@@ -508,12 +563,44 @@ fn installed(game_dir: &Path, refused: &mut Vec<Refused>) -> Vec<PathBuf> {
     out
 }
 
-/// Whether a path ends in `.hlua` (its extension, case-sensitive).
-fn is_archive(path: &Path) -> bool {
-    path.extension().is_some_and(|e| e == ARCHIVE_EXT)
+/// Grants for a Horizon `[lua]` package: `horizon-mods.txt` (`power.<id>.<power>:true`) merged
+/// with any legacy `lua-mods/enabled.toml` `[grants]` entries for transitional tools.
+fn horizon_grants(
+    id: &str,
+    mod_list: &horizon_mod_package::mod_list::ModList,
+    states: &enabled::Enabled,
+) -> Vec<Power> {
+    let mut out = states.granted(id);
+    if let Some(list) = mod_list.powers.get(id) {
+        for name in list {
+            if let Some(power) = Power::from_name(name)
+                && !out.contains(&power)
+            {
+                out.push(power);
+            }
+        }
+    }
+    out.sort_by_key(|p| p.rank());
+    out
 }
 
-/// Opens a folder or a `.hlua` archive as a package. Anything else is refused.
+/// Horizon `.hmod` packages and mod folders under `<game_dir>/horizon-mods/` and
+/// `<game_dir>/horizon-native-mods/`.
+fn installed_horizon(game_dir: &Path) -> Vec<PathBuf> {
+    let mut paths = horizon_mod_package::find(&game_dir.join(horizon_mod_package::mod_list::DIR));
+    paths.extend(horizon_mod_package::find(
+        &game_dir.join(horizon_mod_package::mod_list::NATIVE_DIR),
+    ));
+    paths
+}
+
+/// Whether a path ends in `.hlua` or `.hmod` (its extension, case-sensitive).
+fn is_archive(path: &Path) -> bool {
+    path.extension()
+        .is_some_and(|e| e == ARCHIVE_EXT || e == HMOD_EXT)
+}
+
+/// Opens a folder or a `.hlua` / `.hmod` archive as a package. Anything else is refused.
 fn open(path: &Path) -> Result<Package, Fault> {
     let meta = std::fs::metadata(path).map_err(|_| Fault::Package(Refusal::Unreadable))?;
     if meta.is_dir() {

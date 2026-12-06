@@ -20,9 +20,13 @@ fn main() {
     // attachments a vanilla client cannot read.
     horizon_client::content_identity::require_horizon_clients();
     std::hint::black_box(&horizon_mod_package::holder::CAPABILITY);
-    // Dev mods: `--lua-mod PATH` (repeatable) on the command line, then `EH_LUA_MODS`.
+    // Dev mods: `--dev-mod PATH` and legacy `--lua-mod PATH` (repeatable), then `EH_LUA_MODS`.
+    let mut cli_dev_paths = startup.launch().context.dev_mods.clone();
+    cli_dev_paths.extend(event_horizon_lua::builtin::flag_dev_paths(
+        std::env::args_os().skip(1),
+    ));
     let dev_paths = event_horizon_lua::builtin::dev_paths(
-        event_horizon_lua::builtin::flag_dev_paths(std::env::args_os().skip(1)),
+        cli_dev_paths,
         std::env::var_os("EH_LUA_MODS").as_deref(),
     );
     // A dedicated server is the server installation: a client-only Lua mod is not loaded there.

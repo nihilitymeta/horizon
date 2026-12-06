@@ -137,6 +137,9 @@ pub fn republish_content(id: &str) -> Result<Option<PathBuf>, ReloadError> {
         .iter()
         .find(|s| s.dev && s.found.id == id)
         .ok_or_else(|| ReloadError::Unreadable("its folder no longer loads as a mod".to_owned()))?;
+    if scanned.package.is_horizon() {
+        return Ok(Some(scanned.found.dir.clone()));
+    }
     crate::assets::publish(&context.game_dir, &scanned.package)
         .map_err(|e| ReloadError::Content(e.to_string()))
 }

@@ -132,7 +132,7 @@ impl LuaProvider {
 
 impl Provider for LuaProvider {
     fn entries(&self) -> Vec<Entry> {
-        let loaded = self.mods.iter().map(|m| {
+        let loaded = self.mods.iter().filter(|m| !m.is_horizon()).map(|m| {
             let described = m.described();
             Entry {
                 id: m.id().to_owned(),
@@ -188,6 +188,7 @@ impl Provider for LuaProvider {
         let loaded = self
             .mods
             .iter()
+            .filter(|m| !m.is_horizon())
             .map(|m| (m.id().to_owned(), m.described().name.clone()));
         let disabled = self.disabled.iter().map(|(id, _)| (id.clone(), id.clone()));
         let refused = self.refused.iter().map(|r| (r.id.clone(), r.name.clone()));

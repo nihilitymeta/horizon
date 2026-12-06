@@ -177,6 +177,8 @@ pub enum Refusal {
     AssetsReserved,
     SettingsTooDeep,
     Setting(SettingFault),
+    NotLuaPackage,
+    HorizonManifest { message: String },
 }
 
 impl Refusal {
@@ -238,6 +240,8 @@ impl Refusal {
             Refusal::AssetsReserved => "lua_mod.refused.assets_reserved",
             Refusal::SettingsTooDeep => "lua_mod.refused.settings_too_deep",
             Refusal::Setting(fault) => fault.key(),
+            Refusal::NotLuaPackage => "lua_mod.refused.not_lua_package",
+            Refusal::HorizonManifest { .. } => "lua_mod.refused.horizon_manifest",
         }
     }
 
@@ -282,6 +286,7 @@ impl Refusal {
             }
             Refusal::BadEntry { value } => vec![("value", value.clone())],
             Refusal::Setting(fault) => fault.args(),
+            Refusal::HorizonManifest { message } => vec![("reason", message.clone())],
             _ => Vec::new(),
         }
     }
@@ -356,6 +361,8 @@ impl Refusal {
             Refusal::AssetsReserved => "assets is reserved in this version".into(),
             Refusal::SettingsTooDeep => "settings nests deeper than 4 levels".into(),
             Refusal::Setting(fault) => fault.reason(),
+            Refusal::NotLuaPackage => "the package has no [lua] section".into(),
+            Refusal::HorizonManifest { message } => message.clone(),
         }
     }
 }
@@ -500,17 +507,18 @@ fn put_archive(path: &Path, file: FileId, archive: ZipArchive<File>) {
     drop(evicted);
 }
 
-/// A checked `.hlua` package, or a folder with the same layout.
+/// A checked `.hlua` or Horizon `.hmod` Lua package, or a folder with the same layout.
 pub struct Package {
     manifest: Manifest,
+    horizon: bool,
     entries: Vec<Entry>,
     by_name: HashMap<String, usize>,
     source: Source,
 }
 
 impl Package {
-    /// Opens a folder in the package layout. Symlinks and special files are refused, and the
-    /// folder is walked once, with the same rules as an archive.
+    /// Opens a folder in the package layout (`horizon-mod.toml` with `[lua]`, or `lua-mod.toml`).
+    /// Symlinks and special files are refused, and entries are validated cleanly.
     pub fn open_dir(path: &Path) -> Result<Package, Refusal> {
         let meta = std::fs::symlink_metadata(path).map_err(|_| Refusal::Unreadable)?;
         if meta.file_type().is_symlink() {
@@ -519,15 +527,44 @@ impl Package {
         if !meta.is_dir() {
             return Err(Refusal::NotPlain);
         }
+        let horizon_manifest_path = path.join(horizon_mod_package::manifest::MANIFEST);
+        let legacy_manifest_path = path.join(MANIFEST);
+        if horizon_manifest_path.is_file() {
+            // Check whether `horizon-mod.toml` declares `[lua]`; if it does, load as a unified
+            // Horizon package. If it does not and no legacy `lua-mod.toml` sits beside it, mark as
+            // non-Lua so Horizon mod scans ignore plain content/native/wasm folders silently.
+            let hm = read_horizon_manifest_file(&horizon_manifest_path)?;
+            if hm.lua.is_some() {
+                return open_horizon_dir(path, &hm);
+            }
+            if !legacy_manifest_path.is_file() {
+                return Err(Refusal::NotLuaPackage);
+            }
+        }
         let entries = walk(path)?;
         finish(Source::Folder(path.to_path_buf()), entries)
     }
 
-    /// Opens a `.hlua` archive. The file is opened once, through a handle that must be a plain
-    /// file and the file the path names. Its end record is checked, the central directory is read
-    /// through that handle, every entry's header is checked, and every file is read to its end (its
-    /// CRC is checked by the zip reader) before the package is returned.
+    /// Opens a `.hlua` or `.hmod` archive. For `.hmod`, if `horizon-mod.toml` has no `[lua]`
+    /// section, returns `Refusal::NotLuaPackage` before reading content entries.
     pub fn open_archive(path: &Path) -> Result<Package, Refusal> {
+        if path.extension().is_some_and(|e| e == "hmod") {
+            let text = horizon_mod_package::Package::entry(
+                path,
+                horizon_mod_package::manifest::MANIFEST,
+                horizon_mod_package::manifest::MAX_MANIFEST,
+            )
+            .map_err(|message| Refusal::HorizonManifest { message })?;
+            let Some(bytes) = text else {
+                return Err(Refusal::ManifestMissing);
+            };
+            let toml = std::str::from_utf8(&bytes).map_err(|_| Refusal::ManifestNotUtf8)?;
+            let hm = horizon_mod_package::Manifest::parse(toml)
+                .map_err(|message| Refusal::HorizonManifest { message })?;
+            if hm.lua.is_none() {
+                return Err(Refusal::NotLuaPackage);
+            }
+        }
         let mut file = open_plain(path)?;
         let file_id = file_id(&file)?;
         let len = file_id.len;
@@ -567,6 +604,11 @@ impl Package {
 
     pub fn manifest(&self) -> &Manifest {
         &self.manifest
+    }
+
+    /// Whether this package was loaded from `horizon-mod.toml` (`true`) rather than legacy `lua-mod.toml`.
+    pub fn is_horizon(&self) -> bool {
+        self.horizon
     }
 
     /// The text of a listed script. Only a name in the manifest's `entries` is read.
@@ -668,6 +710,54 @@ fn finish(source: Source, entries: Vec<Entry>) -> Result<Package, Refusal> {
         .enumerate()
         .map(|(i, e)| (e.name.clone(), i))
         .collect();
+    if let Some(hm_entry) = by_name
+        .get(horizon_mod_package::manifest::MANIFEST)
+        .map(|&i| &entries[i])
+        .filter(|e| !e.dir)
+    {
+        let hm_bytes = read_bytes(
+            &source,
+            hm_entry,
+            horizon_mod_package::manifest::MAX_MANIFEST,
+        )
+        .map_err(|e| match e {
+            Refusal::EntryTooLarge { .. } => Refusal::ManifestTooLarge,
+            other => other,
+        })?;
+        let hm_text = std::str::from_utf8(&hm_bytes).map_err(|_| Refusal::ManifestNotUtf8)?;
+        let hm = horizon_mod_package::Manifest::parse(hm_text)
+            .map_err(|message| Refusal::HorizonManifest { message })?;
+        if hm.lua.is_some() {
+            let has_icon = by_name
+                .get("icon.png")
+                .map(|&i| &entries[i])
+                .is_some_and(|e| !e.dir);
+            let manifest = Manifest::from_horizon(&hm, has_icon)?;
+            for entry in &entries {
+                allowed_horizon(&entry.name, entry.dir, &manifest.entries)?;
+            }
+            for listed in &manifest.entries {
+                match by_name.get(listed).map(|&i| &entries[i]) {
+                    Some(e) if !e.dir => {}
+                    _ => {
+                        return Err(Refusal::EntryMissing {
+                            name: listed.clone(),
+                        });
+                    }
+                }
+            }
+            return Ok(Package {
+                manifest,
+                horizon: true,
+                entries,
+                by_name,
+                source,
+            });
+        }
+        if !by_name.contains_key(MANIFEST) {
+            return Err(Refusal::NotLuaPackage);
+        }
+    }
     let manifest_entry = by_name
         .get(MANIFEST)
         .map(|&i| &entries[i])
@@ -700,10 +790,122 @@ fn finish(source: Source, entries: Vec<Entry>) -> Result<Package, Refusal> {
     }
     Ok(Package {
         manifest,
+        horizon: false,
         entries,
         by_name,
         source,
     })
+}
+
+fn read_horizon_manifest_file(
+    path: &Path,
+) -> Result<horizon_mod_package::Manifest, Refusal> {
+    let meta = std::fs::symlink_metadata(path).map_err(|_| Refusal::Unreadable)?;
+    if meta.file_type().is_symlink() {
+        return Err(Refusal::Symlink);
+    }
+    if !meta.is_file() {
+        return Err(Refusal::NotPlain);
+    }
+    let file = open_plain(path)?;
+    let len = file.metadata().map_err(|_| Refusal::Unreadable)?.len();
+    if len > horizon_mod_package::manifest::MAX_MANIFEST {
+        return Err(Refusal::ManifestTooLarge);
+    }
+    let mut text = String::new();
+    file.take(horizon_mod_package::manifest::MAX_MANIFEST + 1)
+        .read_to_string(&mut text)
+        .map_err(|_| Refusal::ManifestNotUtf8)?;
+    horizon_mod_package::Manifest::parse(&text)
+        .map_err(|message| Refusal::HorizonManifest { message })
+}
+
+fn open_horizon_dir(
+    root: &Path,
+    hm: &horizon_mod_package::Manifest,
+) -> Result<Package, Refusal> {
+    horizon_mod_package::Package::read(root)
+        .map_err(|message| Refusal::HorizonManifest { message })?;
+    let has_icon = root.join("icon.png").is_file();
+    let manifest = Manifest::from_horizon(hm, has_icon)?;
+    let mut entries = Vec::new();
+    let mut push_file = |rel: &str| -> Result<(), Refusal> {
+        check_name(rel).map_err(|fault| Refusal::BadName {
+            name: rel.to_owned(),
+            fault,
+        })?;
+        let file = open_within(root, rel)?;
+        let size = file.metadata().map_err(|_| Refusal::Unreadable)?.len();
+        entries.push(Entry {
+            name: rel.to_owned(),
+            dir: false,
+            size,
+            compressed: size,
+            index: 0,
+        });
+        Ok(())
+    };
+    push_file(horizon_mod_package::manifest::MANIFEST)?;
+    if has_icon {
+        push_file("icon.png")?;
+    }
+    for script in &manifest.entries {
+        push_file(script)?;
+    }
+    for sub in FOLDERS {
+        let sub_dir = root.join(sub);
+        if let Ok(meta) = std::fs::symlink_metadata(&sub_dir) {
+            if meta.file_type().is_symlink() {
+                return Err(Refusal::EntrySymlink {
+                    name: format!("{sub}/"),
+                });
+            }
+            if meta.is_dir() {
+                let mut sub_entries = walk_sub(&sub_dir, &format!("{sub}/"))?;
+                entries.append(&mut sub_entries);
+            }
+        }
+    }
+    check_entries(&entries)?;
+    let by_name: HashMap<String, usize> = entries
+        .iter()
+        .enumerate()
+        .map(|(i, e)| (e.name.clone(), i))
+        .collect();
+    Ok(Package {
+        manifest,
+        horizon: true,
+        entries,
+        by_name,
+        source: Source::Folder(root.to_path_buf()),
+    })
+}
+
+fn allowed_horizon(name: &str, dir: bool, listed: &[String]) -> Result<(), Refusal> {
+    let path = name.strip_suffix('/').unwrap_or(name);
+    let first = path.split('/').next().unwrap_or("");
+    let root = !path.contains('/');
+    if FOLDERS.contains(&first) {
+        if root && !dir {
+            return Err(Refusal::NotAllowed { name: name.into() });
+        }
+        return Ok(());
+    }
+    if dir {
+        let prefix = format!("{path}/");
+        if listed.iter().any(|l| l.starts_with(&prefix)) {
+            return Ok(());
+        }
+        return Err(Refusal::NotAllowed { name: name.into() });
+    }
+    let root_file = matches!(
+        path,
+        "horizon-mod.toml" | "icon.png" | "layouts.json"
+    ) || is_document(path);
+    if (root && root_file) || listed.iter().any(|l| l == path) {
+        return Ok(());
+    }
+    Err(Refusal::NotAllowed { name: name.into() })
 }
 
 /// The checks that do not need the manifest: names, duplicates, collisions and sizes.
@@ -842,8 +1044,12 @@ pub fn check_name(name: &str) -> Result<(), NameFault> {
 /// Walks a folder in the package layout. Each name goes through `check_name` before the walk
 /// descends into it, so the recursion is bounded by `MAX_DEPTH`.
 fn walk(root: &Path) -> Result<Vec<Entry>, Refusal> {
+    walk_sub(root, "")
+}
+
+fn walk_sub(start: &Path, initial_prefix: &str) -> Result<Vec<Entry>, Refusal> {
     let mut out: Vec<Entry> = Vec::new();
-    let mut stack: Vec<(PathBuf, String)> = vec![(root.to_path_buf(), String::new())];
+    let mut stack: Vec<(PathBuf, String)> = vec![(start.to_path_buf(), initial_prefix.to_owned())];
     while let Some((dir, prefix)) = stack.pop() {
         // Every child is an entry, so a folder that would pass the limit stops the read at the
         // limit: at most MAX_ENTRIES + 1 - out.len() children are read, not the whole folder.

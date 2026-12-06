@@ -3,7 +3,7 @@
 
 use crate::assets;
 use crate::discover::{self, ScannedMod};
-use crate::host::{LuaHost, LuaMod, both_side_records, collect_load_notices};
+use crate::host::{LuaHost, LuaMod, collect_load_notices};
 use crate::manifest::Power;
 use crate::package;
 use crate::provider::LuaProvider;
@@ -103,12 +103,12 @@ pub fn builtin(game_dir: &Path, dev_paths: &[PathBuf], dedicated: bool) -> Loade
     let loaded = mods.len();
     let refused_lines: Vec<String> = refused.iter().map(|r| r.text.clone()).collect();
     let disabled_ids: Vec<String> = disabled.iter().map(|(id, _)| id.clone()).collect();
-    // The both-side Lua mods are announced on `horizon:mod_list` and recorded in a world beside the
-    // compiled mods. This runs before the game builds its announcement (`content_overlay`).
+    // Legacy `lua-mods/` both-side Lua mods are announced via `runtime::set_declared`.
+    // Horizon `.hmod` (`horizon-mod.toml`) Lua mods are already announced by Horizon's own mod selection.
     let _previous = horizon_mod_package::runtime::set_declared(
-        both_side_records(&mods)
-            .into_iter()
-            .map(|m| (m.id, m.version))
+        mods.iter()
+            .filter(|m| !m.is_horizon() && m.side() == crate::discover::Side::Both)
+            .map(|m| (m.id().to_owned(), m.version().to_owned()))
             .collect(),
     );
     // The content packs of the mods that loaded (`assets::publish`): the game selects them at its
@@ -120,8 +120,9 @@ pub fn builtin(game_dir: &Path, dev_paths: &[PathBuf], dedicated: bool) -> Loade
         .with_skipped(skipped);
     // What `reload` re-reads the dev mods through: the same scan the load made (first call wins).
     crate::reload::publish(host.shared_mods(), game_dir, dev_paths, dedicated);
-    // The Mods screen reads the mods through this provider. The first registration wins, so a
-    // second `builtin` in the same process (tests) is refused and changes nothing.
+    // Horizon `.hmod` Lua mods are managed by Horizon's own Mods selection, while legacy `lua-mods/`
+    // packages keep using `LuaProvider` during Packaging A dual-read (`LuaProvider` filters out
+    // `is_horizon()` rows in `entries`/`lookup` to avoid duplicate rows on the Mods screen).
     let provider: &'static LuaProvider = Box::leak(Box::new(LuaProvider::new(
         host.shared_mods(),
         game_dir,
@@ -218,6 +219,8 @@ pub(crate) fn load_mods(
     let disabled: Vec<(String, String)> = scan
         .disabled
         .iter()
+        .filter(|d| !d.dir.extension().is_some_and(|e| e == discover::HMOD_EXT)
+            && !d.dir.join(horizon_mod_package::manifest::MANIFEST).is_file())
         .map(|d| (d.id.clone(), d.version.clone()))
         .collect();
     let mut mods: Vec<LuaMod> = Vec::new();
@@ -242,18 +245,23 @@ pub(crate) fn load_mods(
                 m.set_command_allow(scanned.command_allow.clone());
                 match grant_namespace(&m) {
                     Ok(()) => {
-                        match assets::publish(game_dir, &scanned.package) {
-                            Ok(Some(pack)) => packs.push(pack),
-                            Ok(None) => {}
-                            Err(error) => m.push_notice(
-                                &scanned.found.id,
-                                format!(
-                                    "{}: its assets, data and lang are not loaded: {} ({})",
-                                    scanned.found.id,
-                                    error.reason(),
-                                    assets::KEY
+                        // Horizon `.hmod` packages mount `assets/` and `data/` directly under their
+                        // own id via Horizon's content overlay; legacy `lua-mods/` packages publish
+                        // a synthesized `lua_<id>` pack into `.horizon-cache/lua-mods/`.
+                        if !scanned.package.is_horizon() {
+                            match assets::publish(game_dir, &scanned.package) {
+                                Ok(Some(pack)) => packs.push(pack),
+                                Ok(None) => {}
+                                Err(error) => m.push_notice(
+                                    &scanned.found.id,
+                                    format!(
+                                        "{}: its assets, data and lang are not loaded: {} ({})",
+                                        scanned.found.id,
+                                        error.reason(),
+                                        assets::KEY
+                                    ),
                                 ),
-                            ),
+                            }
                         }
                         mods.push(m);
                     }
@@ -287,6 +295,7 @@ fn refusal_line(id: &str, reason: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::host::both_side_records;
 
     fn args(list: &[&str]) -> Vec<OsString> {
         list.iter().map(OsString::from).collect()
@@ -1922,5 +1931,52 @@ mod tests {
             "{}",
             line.chars().count()
         );
+    }
+
+    #[test]
+    fn load_mods_runs_enabled_hmod_lua_without_lua_prefix_pack() {
+        let root = tempfile::tempdir().unwrap();
+        let mods_dir = root.path().join(horizon_mod_package::mod_list::DIR);
+        std::fs::create_dir_all(&mods_dir).unwrap();
+        let hmod_toml = "\
+            id = 'hmod_beh'\n\
+            name = 'Hmod Behavior'\n\
+            version = '0.1.0'\n\
+            api = '0.2'\n\
+            side = 'both'\n\
+            capabilities = ['registries']\n\
+            [lua]\n\
+            entries = ['scripts/main.luau']\n\
+            powers = ['commands']\n";
+        let bytes = horizon_mod_package::Package::write_files(
+            hmod_toml,
+            &[
+                (
+                    "scripts/main.luau",
+                    b"horizon.item({id = 'hmod_beh:stick', template = 'minecraft:stick'})\n",
+                ),
+                ("assets/hmod_beh/lang/en_us.json", b"{}"),
+            ],
+        )
+        .unwrap();
+        std::fs::write(mods_dir.join("hmod_beh.hmod"), bytes).unwrap();
+        std::fs::write(
+            root.path().join(horizon_mod_package::mod_list::FILE),
+            "mod.hmod_beh:true\npower.hmod_beh.commands:true\n",
+        )
+        .unwrap();
+
+        let (mods, refused, disabled, _notices, skipped, packs, _) =
+            load_mods(root.path(), &[], false);
+        assert!(refused.is_empty(), "{refused:?}");
+        assert!(disabled.is_empty(), "{disabled:?}");
+        assert!(skipped.is_empty(), "{skipped:?}");
+        assert_eq!(mods.len(), 1);
+        assert_eq!(mods[0].id(), "hmod_beh");
+        assert!(mods[0].is_horizon());
+        assert_eq!(mods[0].powers(), &[crate::manifest::Power::Commands]);
+        // Horizon's own selection mounts .hmod assets/data under `hmod_beh` directly,
+        // so no synthetic `lua_hmod_beh` cache pack is published.
+        assert!(packs.is_empty(), "{packs:?}");
     }
 }

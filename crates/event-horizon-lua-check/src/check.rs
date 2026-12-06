@@ -27,11 +27,12 @@ pub fn run(path: &Path, strict: bool) -> ExitCode {
     let folder = path.is_dir();
     let archive = path
         .extension()
-        .is_some_and(|ext| ext == discover::ARCHIVE_EXT);
+        .is_some_and(|ext| ext == discover::ARCHIVE_EXT || ext == discover::HMOD_EXT);
     if !folder && !archive {
         eprintln!(
-            "event-horizon-lua-check: {} is neither a mod folder nor a .{} archive",
+            "event-horizon-lua-check: {} is neither a mod folder nor a .{} / .{} archive",
             path.display(),
+            discover::HMOD_EXT,
             discover::ARCHIVE_EXT
         );
         return ExitCode::from(2);

@@ -105,6 +105,9 @@ pub struct Manifest {
     pub native: Option<Native>,
     /// A wasm mod's `mod.wasm`, its toolchain and what it was linked against.
     pub wasm: Option<Wasm>,
+    /// Lua scripting declaration (`[lua]`): entries, requested write powers, and settings.
+    #[serde(default)]
+    pub lua: Option<Lua>,
     /// The linear memory, in MiB (1 to [`MAX_WASM_MEMORY_MIB`]), this wasm mod or library expects
     /// its dependency group to have. The group gets the largest any member declares, up to the
     /// instance's cap; with none declared it gets 1 GiB. Native mods are not wasm groups: they
@@ -309,6 +312,71 @@ pub struct Module {
     pub visibility: Option<String>,
 }
 
+pub const MAX_LUA_ENTRIES: usize = 16;
+pub const MAX_LUA_POWERS: usize = 16;
+pub const DEFAULT_LUA_ENTRY: &str = "main.luau";
+
+/// A Horizon mod's `[lua]` section (`horizon-mod.toml`), opting the package into the built-in
+/// Luau host (`docs/event-horizon/packaging.md`, Phase A).
+#[derive(Clone, Debug, Default, Deserialize, PartialEq)]
+#[serde(deny_unknown_fields)]
+pub struct Lua {
+    /// Entry scripts in load order (`main.luau` when omitted). Empty list is refused.
+    #[serde(default)]
+    pub entries: Option<Vec<String>>,
+    /// Write powers requested by the mod (`commands`, `inventory`, ...).
+    #[serde(default)]
+    pub powers: Vec<String>,
+    /// Settings schema rows (`[[lua.settings]]`), validated by `event-horizon-lua`.
+    #[serde(default)]
+    pub settings: Vec<toml::Table>,
+}
+
+impl Lua {
+    /// The script paths this mod loads, in order (`main.luau` when `entries` is omitted).
+    pub fn script_entries(&self) -> Vec<&str> {
+        match &self.entries {
+            Some(entries) => entries.iter().map(String::as_str).collect(),
+            None => vec![DEFAULT_LUA_ENTRY],
+        }
+    }
+
+    fn check(&self) -> Result<(), String> {
+        if let Some(entries) = &self.entries {
+            if entries.is_empty() {
+                return Err(format!("{MANIFEST}: [lua].entries must list at least one script"));
+            }
+            if entries.len() > MAX_LUA_ENTRIES {
+                return Err(format!(
+                    "{MANIFEST}: [lua].entries holds at most {MAX_LUA_ENTRIES} scripts"
+                ));
+            }
+            let mut seen = std::collections::HashSet::new();
+            for entry in entries {
+                if !entry.ends_with(".luau") || !plain_path(entry) || !seen.insert(entry.as_str()) {
+                    return Err(format!(
+                        "{MANIFEST}: [lua].entries item {entry:?} must be a unique relative .luau path"
+                    ));
+                }
+            }
+        }
+        if self.powers.len() > MAX_LUA_POWERS {
+            return Err(format!(
+                "{MANIFEST}: [lua].powers holds at most {MAX_LUA_POWERS} entries"
+            ));
+        }
+        let mut seen_powers = std::collections::HashSet::new();
+        for power in &self.powers {
+            if power.is_empty() || !power.is_ascii() || !seen_powers.insert(power.as_str()) {
+                return Err(format!(
+                    "{MANIFEST}: [lua].powers item {power:?} must be a unique non-empty ASCII name"
+                ));
+            }
+        }
+        Ok(())
+    }
+}
+
 pub use mod_vocab::Side;
 
 /// What a content mod adds; the player sees it before turning the mod on.
@@ -497,6 +565,14 @@ impl Manifest {
             return Err(format!(
                 "{MANIFEST}: a mod is [native] or [wasm], not both; only [native] tables compile game code, so a wasm mod has no mixin, bridge, state or module"
             ));
+        }
+        if let Some(lua) = &m.lua {
+            if m.native.is_some() || m.wasm.is_some() {
+                return Err(format!(
+                    "{MANIFEST}: a mod is [native], [wasm] or [lua], not combined"
+                ));
+            }
+            lua.check()?;
         }
         mixin::Mixin::check_all(
             m.native
@@ -944,6 +1020,11 @@ impl Package {
             let bytes = std::fs::read(path.join(WASM)).map_err(|e| format!("{WASM}: {e}"))?;
             wasm.check(&bytes).map_err(|e| e.to_string())?;
         }
+        if let Some(lua) = &package.manifest.lua {
+            for script in lua.script_entries() {
+                check_folder_file(path, script)?;
+            }
+        }
         Ok(package)
     }
 
@@ -1058,6 +1139,13 @@ impl Package {
                 .read_to_end(&mut bytes)
                 .map_err(|e| format!("{WASM}: {e}"))?;
             wasm.check(&bytes).map_err(|e| e.to_string())?;
+        }
+        if let Some(lua) = &package.manifest.lua {
+            for script in lua.script_entries() {
+                if !entries.iter().any(|(name, _, dir)| !dir && name == script) {
+                    return Err(format!("{script}: missing declared Lua entry script"));
+                }
+            }
         }
         package.layouts = layouts.unwrap_or_default();
         if package.has_source() || package.manifest.wasm.is_some() {
@@ -1181,6 +1269,13 @@ impl Package {
             let bytes = std::fs::read(root.join(WASM)).map_err(|e| format!("{WASM}: {e}"))?;
             wasm.check(&bytes).map_err(|e| e.to_string())?;
             files.insert(WASM.to_owned(), bytes);
+        }
+        if let Some(lua) = &self.manifest.lua {
+            for script in lua.script_entries() {
+                check_folder_file(root, script)?;
+                let bytes = std::fs::read(root.join(script)).map_err(|e| format!("{script}: {e}"))?;
+                files.insert(script.to_owned(), bytes);
+            }
         }
         if self.has_source() {
             fn walk(
@@ -1317,7 +1412,13 @@ impl Package {
                 put(name, bytes)?;
                 continue;
             }
-            if *name != "icon.png" && !source {
+            if *name != "icon.png"
+                && !source
+                && !manifest
+                    .lua
+                    .as_ref()
+                    .is_some_and(|lua| lua.script_entries().contains(name))
+            {
                 crate::content::check_path(name)?;
             }
             check_file(name, 0, || Ok(*bytes)).map_err(|e| e.to_string())?;
@@ -2387,5 +2488,41 @@ issues = \"http://example.org/issues\"
         let error = Package::read(&link).err().unwrap();
         assert!(error.contains("unsupported file type"), "{error}");
         std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn lua_section_validates_and_packs_into_hmod() {
+        let toml = "\
+            id = 'lua_pack'\n\
+            name = 'Lua Pack'\n\
+            version = '0.1.0'\n\
+            api = '0.2'\n\
+            side = 'both'\n\
+            capabilities = ['registries']\n\
+            [lua]\n\
+            entries = ['scripts/init.luau']\n\
+            powers = ['commands']\n";
+        let manifest = Manifest::parse(toml).unwrap();
+        let lua = manifest.lua.as_ref().unwrap();
+        assert_eq!(lua.script_entries(), ["scripts/init.luau"]);
+        assert_eq!(lua.powers, ["commands"]);
+
+        let archive = Package::write_files(
+            toml,
+            &[
+                ("scripts/init.luau", b"horizon.command{usage = 'hi'}\n"),
+                ("assets/lua_pack/lang/en_us.json", b"{}"),
+            ],
+        )
+        .unwrap();
+        let pkg = Package::read_stream(std::io::Cursor::new(archive)).unwrap();
+        assert_eq!(pkg.manifest.id, "lua_pack");
+        assert!(pkg.manifest.lua.is_some());
+
+        let combined = format!("{toml}[wasm]\ntarget='wasm32-unknown-unknown'\nhash='{}'\n", "a".repeat(64));
+        assert!(Manifest::parse(&combined).is_err());
+
+        let empty_entries = toml.replace("entries = ['scripts/init.luau']", "entries = []");
+        assert!(Manifest::parse(&empty_entries).is_err());
     }
 }

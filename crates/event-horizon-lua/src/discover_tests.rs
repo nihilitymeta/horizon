@@ -612,7 +612,9 @@ fn every_key() -> Vec<&'static str> {
             | Refusal::BadIcon
             | Refusal::AssetsReserved
             | Refusal::SettingsTooDeep
-            | Refusal::Setting(_) => {}
+            | Refusal::Setting(_)
+            | Refusal::NotLuaPackage
+            | Refusal::HorizonManifest { .. } => {}
         }
     }
     fn listed_fault(fault: &Fault) {
@@ -1071,4 +1073,57 @@ fn a_lua_mod_with_the_id_of_a_content_mod_in_the_game_folder_is_refused() {
             id: "content_clash".into()
         })
     );
+}
+
+#[test]
+fn a_horizon_hmod_declaring_lua_follows_horizon_mods_selection_and_grants() {
+    let root = tempfile::tempdir().unwrap();
+    let mods_dir = root.path().join(horizon_mod_package::mod_list::DIR);
+    std::fs::create_dir_all(&mods_dir).unwrap();
+
+    // A plain content mod in horizon-mods/ (no [lua]) must be ignored cleanly by Lua discovery.
+    content_mod_folder(&mods_dir.join("plain_content"), "plain_content");
+
+    // A .hmod archive in horizon-mods/ with [lua], scripts, and a power request.
+    let lua_hmod_toml = "\
+        id = 'hmod_lua'\n\
+        name = 'Hmod Lua'\n\
+        version = '0.2.0'\n\
+        api = '0.2'\n\
+        side = 'both'\n\
+        capabilities = ['registries']\n\
+        [lua]\n\
+        entries = ['scripts/init.luau']\n\
+        powers = ['commands']\n";
+    let bytes = horizon_mod_package::Package::write_files(
+        lua_hmod_toml,
+        &[("scripts/init.luau", b"horizon.command{usage = 'hi'}\n")],
+    )
+    .unwrap();
+    std::fs::write(mods_dir.join("hmod_lua.hmod"), bytes).unwrap();
+
+    // Off until turned on in horizon-mods.txt.
+    let scan_off = scan_with_natives(root.path(), &[], false, None);
+    assert!(scan_off.loaded.is_empty(), "{:?}", loaded_ids(&scan_off));
+    assert!(scan_off.refused.is_empty(), "{:?}", refused_keys(&scan_off));
+    assert_eq!(
+        scan_off.disabled.iter().map(|d| d.id.as_str()).collect::<Vec<_>>(),
+        ["hmod_lua"]
+    );
+
+    // Turned on + granted commands in horizon-mods.txt alongside a dual-read legacy lua-mods/ mod.
+    folder(root.path(), "legacy", "legacy_lua", "");
+    std::fs::write(
+        root.path().join(horizon_mod_package::mod_list::FILE),
+        "mod.hmod_lua:true\npower.hmod_lua.commands:true\n",
+    )
+    .unwrap();
+    let scan_on = scan_with_natives(root.path(), &[], false, None);
+    assert!(scan_on.refused.is_empty(), "{:?}", refused_keys(&scan_on));
+    let ids = loaded_ids(&scan_on);
+    assert!(ids.contains(&"hmod_lua".to_string()), "{ids:?}");
+    assert!(ids.contains(&"legacy_lua".to_string()), "{ids:?}");
+    let hmod_scanned = scan_on.loaded.iter().find(|s| s.found.id == "hmod_lua").unwrap();
+    assert!(hmod_scanned.package.is_horizon());
+    assert_eq!(hmod_scanned.powers, [crate::manifest::Power::Commands]);
 }
