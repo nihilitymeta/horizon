@@ -18,6 +18,9 @@ Read [DIRECTION.md](DIRECTION.md) first. This page is only the short rules.
 
 - Depend on **horizon-modkit** (`@modkit`, modkit docs as truth). That path is obsolete;
   Event Horizon's Lua host is the authoring surface.
+- Add features or docs that **entrench a separate Lua storefront** (`.hlua` / `lua-mods/`
+  as the long-term player story). Target is one Mods list and `.hmod`; see
+  [packaging.md](packaging.md).
 - Treat engine `lua-samples/` as the real mod. They are samples/tests.
 - Write process docs that say **never rewrite**, **never audit**, or **generate / bind the
   next verb** ahead of a real ask. Those patterns are forbidden; see DIRECTION.

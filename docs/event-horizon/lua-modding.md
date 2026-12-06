@@ -7,10 +7,10 @@ files, start processes or read the environment. It reaches the game only through
 format, how mods are found and ordered, the limits on what a script may use, the
 write powers the owner grants, and the Mods screen.
 
-Direction (packaging goals, modkit obsolete, how API work is chosen):
-[DIRECTION.md](DIRECTION.md). This page is the runtime reference as implemented today;
-`.hlua` and the Lua rows on the Mods screen are the current shape, not a promise that
-a separate Lua universe stays forever.
+Direction: [DIRECTION.md](DIRECTION.md). **Decided packaging:** drop the separate Lua
+identity — migration plan [packaging.md](packaging.md). This page is the runtime
+reference for the code as it still runs today (`lua-mods/`, `.hlua`, Lua rows on the
+Mods screen). Do not treat that storefront as the end state.
 
 Everything here is read from the code in `crates/event-horizon-lua`. Where a number
 matters, the source constant is named so you can check it.
