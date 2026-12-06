@@ -60,6 +60,7 @@ fn kind() -> Arc<MobType> {
         food: Arc::default(),
         tempt: Arc::default(),
         passenger_attachments: Vec::new(),
+        part_scales: Vec::new(),
     })
 }
 
