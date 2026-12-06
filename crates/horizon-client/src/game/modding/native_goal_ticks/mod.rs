@@ -370,6 +370,16 @@ impl GoalCxBackend for GoalCx<'_, '_> {
         self.m.nav_move_to(self.w, at, speed)
     }
 
+    fn move_toward(&mut self, at: [f64; 3], speed: f64) -> bool {
+        if !at.iter().all(|v| v.is_finite())
+            || !(0.0..=super::native_mob_navigation::MAX_MOB_SPEED).contains(&speed)
+        {
+            return false;
+        }
+        self.m.ai.mov.set_wanted(at[0], at[1], at[2], speed);
+        true
+    }
+
     fn move_to_path(
         &mut self,
         path: Vec<mod_api::PathNode>,

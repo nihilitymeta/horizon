@@ -144,12 +144,14 @@ export type EntityGoalSpec = {
 	stop: ((event: GoalEvent) -> ())?,
 }
 
--- The goal actions of one goal call (goal_actions.rs). Each returns nothing. `move_to` takes a
--- finite position and a finite speed from 0.0 to 3.0; `look_at` a finite position; `set_target` a
--- MobRef, an EntityRef or nil (no target). A value outside these is an error naming it, and the
+-- The goal actions of one goal call (goal_actions.rs). Each returns nothing. `move_to` and
+-- `move_toward` take a finite position and a finite speed from 0.0 to 3.0 (`move_toward` sets direct
+-- move-control steering without running the pathfinder); `look_at` takes a finite position; `set_target`
+-- takes a MobRef, an EntityRef or nil (no target). A value outside these is an error naming it, and the
 -- action is not made. A `GoalCtx` kept past its call raises "not available outside this goal call".
 export type GoalCtx = {
 	move_to: (self: GoalCtx, x: number, y: number, z: number, speed: number) -> (),
+	move_toward: (self: GoalCtx, x: number, y: number, z: number, speed: number) -> (),
 	stop_navigation: (self: GoalCtx) -> (),
 	look_at: (self: GoalCtx, x: number, y: number, z: number) -> (),
 	set_target: (self: GoalCtx, target: MobRef | EntityRef | nil) -> (),

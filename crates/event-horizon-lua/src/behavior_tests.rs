@@ -995,6 +995,9 @@ impl GoalCxBackend for GoalCx {
     fn move_to(&mut self, _at: [f64; 3], _speed: f64) -> bool {
         false
     }
+    fn move_toward(&mut self, _at: [f64; 3], _speed: f64) -> bool {
+        false
+    }
     fn move_to_path(&mut self, _path: Vec<PathNode>, _speed: f64) -> Result<(), MoveToPathError> {
         Err(MoveToPathError::Empty)
     }

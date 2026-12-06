@@ -147,6 +147,10 @@ impl GoalCxBackend for Cx {
         self.calls.push(format!("move_to {at:?} {speed}"));
         false
     }
+    fn move_toward(&mut self, at: [f64; 3], speed: f64) -> bool {
+        self.calls.push(format!("move_toward {at:?} {speed}"));
+        true
+    }
     fn move_to_path(&mut self, _path: Vec<PathNode>, _speed: f64) -> Result<(), MoveToPathError> {
         Err(MoveToPathError::Empty)
     }
@@ -1036,7 +1040,7 @@ fn each_action_reaches_the_backend_with_its_converted_arguments() {
     let mods = acting(
         root.path(),
         "acts",
-        "e.ctx:move_to(1, 2, 3, 0.5) e.ctx:look_at(4, 5, 6) e.ctx:stop_navigation() \
+        "e.ctx:move_to(1, 2, 3, 0.5) e.ctx:move_toward(2, 3, 4, 0.75) e.ctx:look_at(4, 5, 6) e.ctx:stop_navigation() \
          e.ctx:set_target(e.mob) e.ctx:set_target(nil) e.ctx:jump() return true",
     );
     let mut registrar = mob_goals(&mods, budget_on(&ManualClock::new()));
@@ -1046,6 +1050,7 @@ fn each_action_reaches_the_backend_with_its_converted_arguments() {
         cx.calls,
         [
             "move_to [1.0, 2.0, 3.0] 0.5",
+            "move_toward [2.0, 3.0, 4.0] 0.75",
             "look_at [4.0, 5.0, 6.0]",
             "stop_navigation",
             "set_target Some(EntityRef { epoch: WorldEpoch(1), id: 7 })",
@@ -1053,6 +1058,30 @@ fn each_action_reaches_the_backend_with_its_converted_arguments() {
             "jump",
         ]
     );
+}
+
+#[test]
+fn move_toward_refuses_non_finite_position_or_out_of_range_speed() {
+    crate::host::tests::install_capture();
+    let root = tempfile::tempdir().unwrap();
+    let mods = acting(
+        root.path(),
+        "move_toward_refuse",
+        "local function try(f) local ok, err = pcall(f) if not ok then horizon.log(tostring(err)) end end \
+         try(function() e.ctx:move_toward(0/0, 0, 0, 1) end) \
+         try(function() e.ctx:move_toward(0, 0, 0, 3.5) end) \
+         try(function() e.ctx:move_toward(0, 0, 0, -0.1) end) \
+         e.ctx:move_toward(2, 3, 4, 0.65) return true",
+    );
+    let mut registrar = mob_goals(&mods, budget_on(&ManualClock::new()));
+    let mut cx = Cx::new();
+    assert!(can_use(&mut registrar, 0, &mut cx));
+    let logged = lines(&mods);
+    assert_eq!(logged.len(), 3, "got {logged:?}");
+    assert!(logged[0].contains("expected finite number, got NaN"));
+    assert!(logged[1].contains("outside 0.0 to 3"));
+    assert!(logged[2].contains("outside 0.0 to 3"));
+    assert_eq!(cx.calls, ["move_toward [2.0, 3.0, 4.0] 0.65"]);
 }
 
 #[test]
