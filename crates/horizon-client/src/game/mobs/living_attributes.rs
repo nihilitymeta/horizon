@@ -34,6 +34,44 @@ pub(in crate::game) fn collect_equipment(catalog: &Arc<Catalog>, items: &Items, 
     m.extra.live = live;
 }
 
+/// `LivingEntity.getScale` on the server (#122): the live map's
+/// `minecraft:scale` becomes the mob's `extra.model_scale`, which its box, eyes and seats read
+/// (`Mob::dims_in_pose`; a client takes the same value from the attributes packet). The map
+/// is only read when it is built, has loaded entries, or the type's own scale is not 1, so
+/// a plain mob costs nothing. (A mob that grows is not yet moved to a free spot, as
+/// `Entity.fudgePositionAfterSizeChange` does.) Returns whether the scale changed.
+pub(in crate::game) fn refresh_scale(catalog: &Arc<Catalog>, m: &mut Mob) -> bool {
+    const SCALE: &str = "minecraft:scale";
+    let Some(default) = catalog
+        .id(SCALE)
+        .and_then(|id| catalog.default_base(&m.kind.id, id))
+    else {
+        return false;
+    };
+    if default == 1.0 && m.extra.live.built().is_none() && !m.extra.live.has_saved() {
+        return false;
+    }
+    let value = m.extra.live.read(
+        catalog,
+        &m.kind.id,
+        SCALE,
+        horizon_world::attribute_map::ValueKind::Computed,
+        || {
+            horizon_client::entity_nbt::attribute_entries(m)
+                .into_iter()
+                .map(|(_, entry)| entry)
+                .collect()
+        },
+    );
+    let Some(value) = value else {
+        return false;
+    };
+    let value = value as f32;
+    let changed = m.extra.model_scale != value && !(m.extra.model_scale == 0.0 && value == 1.0);
+    m.extra.model_scale = value;
+    changed
+}
+
 /// The attribute `name` when it is one a mob keeps itself: `finalize`'s store,
 /// which its gameplay reads and its save writes, for the attributes its type has.
 fn own_attribute(m: &Mob, name: &str) -> Option<Attr> {
@@ -78,6 +116,7 @@ impl Game<'_> {
         let catalog = self.motion.attributes.clone();
         let items = world_items!(self);
         for m in self.mobs.iter_mut().filter(|m| !m.removed) {
+            refresh_scale(&catalog, m);
             if m.extra.equipment.is_empty() && !m.extra.live.has_worn() {
                 continue;
             }
@@ -456,6 +495,14 @@ impl Game<'_> {
             .unwrap_or(false);
         if done && let Some((id, modifier)) = record {
             live.keep_transient(name, &id, modifier);
+        }
+        // `onAttributeUpdated` refreshes a mob's dimensions at once, not at the next tick.
+        if done
+            && name == "minecraft:scale"
+            && let Target::Mob(id) = t
+            && let Some(m) = self.mobs.iter_mut().find(|m| m.id == id && !m.removed)
+        {
+            refresh_scale(&catalog, m);
         }
     }
 }

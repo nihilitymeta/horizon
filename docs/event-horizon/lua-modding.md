@@ -372,9 +372,10 @@ is a copy of a vanilla template with a few overrides (`entity_type.rs` in `horiz
 | `item`, `damage` | For a thrown type (the snowball template) only. |
 
 A living type has its template's attributes, with its `attributes` overrides on top: `armor`, `minecraft:scale` and
-the rest answer `/attribute` and Lua `attribute_value` / `set_attribute_base`. `minecraft:scale` does not resize a
-mob's box and eyes on the server yet (checked 2026-12-05, #114); use `width`, `height` and `eye_height` for a mob's
-size. Details and how it was measured: [rust-or-lua.md](rust-or-lua.md).
+the rest answer `/attribute` and Lua `attribute_value` / `set_attribute_base`. `minecraft:scale` (a type override or a
+write) resizes the mob's box and eyes on the server and on clients, as in vanilla; `width`, `height` and `eye_height`
+set a type's fixed size and are multiplied by the scale. Details and how it was measured:
+[rust-or-lua.md](rust-or-lua.md).
 
 A new body shape or behaviour needs a change in the game, not in the mod. See [rust-or-lua.md](rust-or-lua.md).
 

@@ -319,6 +319,11 @@ impl LivingAttributes {
         self.worn = None;
     }
 
+    /// Whether loaded or written entries wait for the map to be built.
+    pub fn has_saved(&self) -> bool {
+        self.saved.is_some()
+    }
+
     /// The map, if it is built.
     pub fn built(&self) -> Option<&Live> {
         self.map.get().map(|map| &**map)
