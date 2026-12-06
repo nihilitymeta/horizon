@@ -28,6 +28,7 @@ pub(crate) struct Fingerprint {
     block_entity_parts: Vec<String>,
     fluid_parts: Vec<String>,
     entity_parts: Vec<String>,
+    entity_part_ai: Vec<String>,
     menu_parts: Vec<String>,
     block_entity_types: Vec<String>,
     fluids: Vec<String>,
@@ -119,6 +120,17 @@ impl Fingerprint {
             block_entity_parts: part_entries(&d.block_entity_parts),
             fluid_parts: part_entries(&d.fluid_parts),
             entity_parts: part_entries(&d.entity_parts),
+            entity_part_ai: sorted(
+                d.entity_part_ai
+                    .iter()
+                    .map(|a| {
+                        format!(
+                            "{}: replace_goals={} body_rotation={:?}",
+                            a.entity, a.replace_goals, a.body_rotation
+                        )
+                    })
+                    .collect(),
+            ),
             menu_parts: part_entries(&d.menu_parts),
             block_entity_types: sorted(
                 d.block_entity_types
@@ -217,7 +229,7 @@ impl Fingerprint {
                 }
             ));
         }
-        let lists: [(&str, &[String], &[String]); 20] = [
+        let lists: [(&str, &[String], &[String]); 21] = [
             ("hooks", &self.hooks, &fresh.hooks),
             ("hook options", &self.options, &fresh.options),
             ("blocks", &self.blocks, &fresh.blocks),
@@ -231,6 +243,11 @@ impl Fingerprint {
             ),
             ("fluid parts", &self.fluid_parts, &fresh.fluid_parts),
             ("entity parts", &self.entity_parts, &fresh.entity_parts),
+            (
+                "entity part AI",
+                &self.entity_part_ai,
+                &fresh.entity_part_ai,
+            ),
             ("menu parts", &self.menu_parts, &fresh.menu_parts),
             (
                 "block entity types",

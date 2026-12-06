@@ -114,7 +114,7 @@ const PRIORITY_MAX: i64 = i32::MAX as i64;
 /// The hooks a mod subscribed to: each name once, in the order of its first `horizon.on`.
 /// `options` has one entry per hook, in the same order, with the options that hook was declared
 /// with.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq)]
 pub struct Declaration {
     pub hooks: Vec<String>,
     pub options: Vec<(String, ListenerOptions)>,
@@ -136,6 +136,8 @@ pub struct Declaration {
     pub fluid_parts: Vec<PartRecord>,
     /// The entity parts `horizon.entity_part` declared, in declaration order.
     pub entity_parts: Vec<PartRecord>,
+    /// Per-entity-type goal replacement and body rotation overrides declared via `horizon.entity_part`.
+    pub entity_part_ai: Vec<EntityPartAiRecord>,
     /// The menu parts `horizon.menu_part` declared, in declaration order.
     pub menu_parts: Vec<PartRecord>,
     /// The mob goals the `goals` tables of the entity parts declared, in declaration order.
@@ -224,6 +226,15 @@ pub struct BlockEntityTypeRecord {
 pub struct PartRecord {
     pub id: String,
     pub hooks: Vec<String>,
+}
+
+/// Entity AI options declared on `horizon.entity_part`: goal replacement (`replace_goals`) and
+/// standing body-rotation override (`body_rotation`).
+#[derive(Clone, Debug, PartialEq)]
+pub struct EntityPartAiRecord {
+    pub entity: String,
+    pub replace_goals: bool,
+    pub body_rotation: Option<horizon_mod_package::content::BodyRotation>,
 }
 
 /// A mob goal a mod declared in the `goals` table of an entity part: the entity type it is for, its
@@ -441,6 +452,7 @@ pub fn declare_scripts_settings(
         fluids: recorded.fluids,
         fluid_parts: recorded.fluid_parts,
         entity_parts: recorded.entity_parts,
+        entity_part_ai: recorded.entity_part_ai,
         menu_parts: recorded.menu_parts,
         goals: recorded.goals,
         behaviors: recorded.behaviors,
@@ -582,6 +594,7 @@ struct Recorded {
     fluids: Vec<FluidRecord>,
     fluid_parts: Vec<PartRecord>,
     entity_parts: Vec<PartRecord>,
+    entity_part_ai: Vec<EntityPartAiRecord>,
     menu_parts: Vec<PartRecord>,
     goals: Vec<GoalRecord>,
     behaviors: Vec<BehaviorRecord>,
@@ -636,6 +649,7 @@ fn run(
     let fluids = RefCell::new(Vec::<FluidRecord>::new());
     let fluid_parts = RefCell::new(Vec::<PartRecord>::new());
     let entity_parts = RefCell::new(Vec::<PartRecord>::new());
+    let entity_part_ai = RefCell::new(Vec::<EntityPartAiRecord>::new());
     let menu_parts = RefCell::new(Vec::<PartRecord>::new());
     let goals = RefCell::new(Vec::<GoalRecord>::new());
     let behaviors = RefCell::new(Vec::<BehaviorRecord>::new());
@@ -771,6 +785,7 @@ fn run(
                         owner,
                         goals: &goals,
                         behaviors: &behaviors,
+                        ai: &entity_part_ai,
                     }),
                 )
             })?;
@@ -889,6 +904,7 @@ fn run(
         fluids: fluids.into_inner(),
         fluid_parts: fluid_parts.into_inner(),
         entity_parts: entity_parts.into_inner(),
+        entity_part_ai: entity_part_ai.into_inner(),
         menu_parts: menu_parts.into_inner(),
         goals: goals.into_inner(),
         behaviors: behaviors.into_inner(),
@@ -1598,6 +1614,8 @@ fn declare_part(
     let mut hooks = Vec::new();
     let mut goal_list = None;
     let mut behavior_list = None;
+    let mut replace_goals = false;
+    let mut body_rotation = None;
     for pair in table.pairs::<Value, Value>() {
         let (key, value) = pair?;
         let Value::String(name) = key else {
@@ -1613,6 +1631,20 @@ fn declare_part(
         }
         if name == "behaviors" && entity.is_some() {
             behavior_list = Some(value);
+            continue;
+        }
+        if name == "replace_goals" && entity.is_some() {
+            let Value::Boolean(flag) = value else {
+                return Err(at_line(
+                    lua,
+                    format!("horizon.entity_part '{id}': replace_goals must be a boolean"),
+                ));
+            };
+            replace_goals = flag;
+            continue;
+        }
+        if name == "body_rotation" && entity.is_some() {
+            body_rotation = Some(parse_entity_body_rotation(lua, &id, value)?);
             continue;
         }
         let Value::Function(handler) = value else {
@@ -1637,10 +1669,17 @@ fn declare_part(
             declared +=
                 declare_behaviors(lua, records.owner, &id, value, records.behaviors, handlers)?;
         }
+        if replace_goals || body_rotation.is_some() {
+            records.ai.borrow_mut().push(EntityPartAiRecord {
+                entity: id.clone(),
+                replace_goals,
+                body_rotation,
+            });
+        }
     }
-    if hooks.is_empty() && declared == 0 {
+    if hooks.is_empty() && declared == 0 && !replace_goals && body_rotation.is_none() {
         let or_goal = if entity.is_some() {
-            " or goal or behavior"
+            " or goal, behavior, replace_goals, or body_rotation"
         } else {
             ""
         };
@@ -1654,12 +1693,119 @@ fn declare_part(
     Ok(())
 }
 
+/// Parses `horizon.entity_part` `body_rotation`: `"vanilla"`, `"smooth"`, `"frozen"`, or
+/// `{ mode = "vanilla" | "smooth" | "frozen", degrees_per_tick = N }` (smooth only, 0.1..=90).
+fn parse_entity_body_rotation(
+    lua: &Lua,
+    entity: &str,
+    value: Value,
+) -> mlua::Result<horizon_mod_package::content::BodyRotation> {
+    use horizon_mod_package::content::BodyRotation;
+    let by_mode = |mode: &str| match mode {
+        "vanilla" => Ok(BodyRotation::Vanilla),
+        "smooth" => Ok(BodyRotation::Smooth {
+            degrees_per_tick: BodyRotation::SMOOTH_DEGREES_PER_TICK,
+        }),
+        "frozen" => Ok(BodyRotation::Frozen),
+        _ => Err(at_line(
+            lua,
+            format!(
+                "horizon.entity_part '{entity}': body_rotation mode {mode:?} is \"vanilla\", \"smooth\" or \"frozen\""
+            ),
+        )),
+    };
+    match value {
+        Value::String(text) => by_mode(&text.to_str()?),
+        Value::Table(fields) => {
+            let mut mode_str = None;
+            let mut rate = None;
+            for pair in fields.pairs::<Value, Value>() {
+                let (k, v) = pair?;
+                let Value::String(k) = k else {
+                    return Err(at_line(
+                        lua,
+                        format!(
+                            "horizon.entity_part '{entity}': body_rotation keys must be strings"
+                        ),
+                    ));
+                };
+                let key = k.to_str()?.to_string();
+                match (key.as_str(), v) {
+                    ("mode", Value::String(m)) => mode_str = Some(m.to_str()?.to_string()),
+                    ("mode", _) => {
+                        return Err(at_line(
+                            lua,
+                            format!(
+                                "horizon.entity_part '{entity}': body_rotation.mode must be a string"
+                            ),
+                        ));
+                    }
+                    ("degrees_per_tick", Value::Integer(n)) => rate = Some(n as f64),
+                    ("degrees_per_tick", Value::Number(n)) => rate = Some(n),
+                    ("degrees_per_tick", _) => {
+                        return Err(at_line(
+                            lua,
+                            format!(
+                                "horizon.entity_part '{entity}': body_rotation.degrees_per_tick must be a number"
+                            ),
+                        ));
+                    }
+                    (other, _) => {
+                        return Err(at_line(
+                            lua,
+                            format!(
+                                "horizon.entity_part '{entity}': body_rotation has no key {other:?} (takes mode and degrees_per_tick)"
+                            ),
+                        ));
+                    }
+                }
+            }
+            let Some(mode_str) = mode_str else {
+                return Err(at_line(
+                    lua,
+                    format!("horizon.entity_part '{entity}': body_rotation table needs 'mode'"),
+                ));
+            };
+            let parsed = by_mode(&mode_str)?;
+            match (parsed, rate) {
+                (BodyRotation::Smooth { .. }, Some(r)) => {
+                    if !r.is_finite() || !BodyRotation::DEGREES_PER_TICK.contains(&r) {
+                        return Err(at_line(
+                            lua,
+                            format!(
+                                "horizon.entity_part '{entity}': body_rotation.degrees_per_tick must be from 0.1 to 90, not {r}"
+                            ),
+                        ));
+                    }
+                    Ok(BodyRotation::Smooth {
+                        degrees_per_tick: r as f32,
+                    })
+                }
+                (_, Some(_)) => Err(at_line(
+                    lua,
+                    format!(
+                        "horizon.entity_part '{entity}': body_rotation only takes degrees_per_tick in \"smooth\" mode"
+                    ),
+                )),
+                (mode, None) => Ok(mode),
+            }
+        }
+        _ => Err(at_line(
+            lua,
+            format!(
+                "horizon.entity_part '{entity}': body_rotation must be \"vanilla\", \"smooth\", \"frozen\" or a table"
+            ),
+        )),
+    }
+}
+
 /// What an entity part's table may declare beside its handlers: the mod's id (its goals' and behaviors'
-/// names must be in its namespace) and the mod's goal and behavior records.
+/// names must be in its namespace) and the mod's goal, behavior and AI override records.
 struct EntityRecords<'a> {
     owner: &'a str,
     goals: &'a RefCell<Vec<GoalRecord>>,
     behaviors: &'a RefCell<Vec<BehaviorRecord>>,
+    ai: &'a RefCell<Vec<EntityPartAiRecord>>,
 }
 
 /// Reads a list of tables from the `key` field (`goals` or `behaviors`) of the entity part `entity`: a

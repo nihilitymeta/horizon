@@ -183,6 +183,25 @@ pub fn attach(m: &mut Mob) {
     }
 }
 
+/// Overrides the species' `body_rotation` mode when an attached `EntityPart` sets one.
+pub fn body_rotation(kind: &str) -> Option<horizon_mod_package::content::BodyRotation> {
+    if !mod_api::__private::has_entity_parts() {
+        return None;
+    }
+    let parts = mod_api::__private::entity_parts();
+    parts
+        .entity_parts(kind)
+        .iter()
+        .find_map(|attached| attached.part().body_rotation())
+        .map(|mode| match mode {
+            mod_api::BodyRotation::Vanilla => horizon_mod_package::content::BodyRotation::Vanilla,
+            mod_api::BodyRotation::Smooth { degrees_per_tick } => {
+                horizon_mod_package::content::BodyRotation::Smooth { degrees_per_tick }
+            }
+            mod_api::BodyRotation::Frozen => horizon_mod_package::content::BodyRotation::Frozen,
+        })
+}
+
 /// The game's side of [`mod_api::GoalRegistrar`]: the mob's two selectors.
 struct RegistrarFor<'a> {
     goals: &'a mut GoalSelector,
@@ -202,6 +221,14 @@ impl mod_api::GoalRegistrarBackend for RegistrarFor<'_> {
     fn add_target_goal(&mut self, priority: i32, goal: Box<dyn mod_api::Goal>) {
         let goal = ModGoal::new(self.mob_entity, self.mod_id, self.part, goal);
         self.targets.add_boxed(priority, Box::new(goal));
+    }
+
+    fn clear_goals(&mut self) {
+        self.goals.clear();
+    }
+
+    fn clear_target_goals(&mut self) {
+        self.targets.clear();
     }
 
     fn mob_id(&self) -> &str {
