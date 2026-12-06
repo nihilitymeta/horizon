@@ -552,6 +552,11 @@ impl MobTypes {
             flags.powder_snow_walkable = entity_type_tags
                 .get("minecraft:powder_snow_walkable_mobs")
                 .is_some_and(|members| members.contains(&id));
+            // A content type's own (`mod_entity_row`); no vanilla row has the key.
+            if let Some(mode) = t.get("body_rotation") {
+                flags.body_rotation = serde_json::from_value(mode.clone())
+                    .map_err(|e| format!("{id}: body_rotation: {e}"))?;
+            }
             let passenger_attachments =
                 riders::parse_passenger_attachments(&t["passenger_attachments"]);
             out.insert(

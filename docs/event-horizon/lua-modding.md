@@ -361,15 +361,23 @@ is a copy of a vanilla template with a few overrides (`entity_type.rs` in `horiz
 
 | Key | Meaning |
 |---|---|
-| `template` | One of `minecraft:snowball`, `cat`, `parrot`, `villager`, `wandering_trader`, `wolf`, `zombie`. The mob keeps the template's model, size and behaviour class. |
+| `template` | One of `minecraft:snowball`, `cat`, `parrot`, `villager`, `wandering_trader`, `wolf`, `zombie`. The mob keeps the template's model and behaviour class, and its size unless `width` or `height` says otherwise. |
 | `attributes` | Default attribute values that differ from the template's, by attribute id. |
 | `texture` | A living type's own texture, `<namespace>:<path>` with the path under `textures/` and no `.png`. The namespace must be one the mod owns (a Lua mod's assets are in `lua_<mod id>`), and the file must be in the package. Without it the mob keeps the template's texture. |
 | `fire_immune` | A living type that never burns: it takes no sunburn or fire damage. A boolean; omitted, the template's. Only a living type may set it. |
 | `part_scales` | Model parts drawn larger or smaller by a synced attachment value. An object: part name (the model's own, such as `right_arm`, `left_arm`, `head`, `right_leg`) to `{"attachment": "<namespace>:<name>", "field": "<field>", "base": 1.0, "per_unit": 0.0, "min": 0.1, "max": 4.0}`. The part is scaled by `clamp(base + per_unit * attachment[field], min, max)`, read each tick on the client from the synced value (set the attachment with `{ sync = true }`; an absent value counts as 0, so the scale is `base`). The attachment must be in a namespace the mod owns; at most 16 parts; `min` is at least 0.1 and `max` at most 4. Visual only: the hitbox does not change. Equipment layers on the part scale with it, a name the model lacks is ignored, and only a living type may set it. Checked in a real game on 2026-12-01: a leech's right arm grew to 2.5 times and its left shrank to 0.4 times as its infection went from 0 to 6, on the host and on a second player's client. |
+| `width`, `height`, `eye_height` | A living type's own box and eyes, in blocks: `width` and `height` from 0.1 to 16, `eye_height` from 0 to the height (a value outside refuses the package with a message naming the file and key). Each omitted one is the template's, except that a `height` without an `eye_height` puts the eyes at 0.85 of the height, as vanilla does for a type sized without eyes. The box is the mob's for collision, hits, pushing and pathing, on the server and on every client (the clients read the same type row). |
+| `body_rotation` | How the torso follows the head while the mob stands still. `"vanilla"` (the default, also when omitted): vanilla's `BodyRotationControl`, the torso waits 10 ticks, then catches up with the head over 10 more. `"smooth"`: the torso turns toward the head at 5 degrees a tick, both ways, and stops on it; `{ "mode": "smooth", "degrees_per_tick": 7 }` sets the rate, from 0.1 to 90 (anything else refuses the package). `"frozen"`: the torso does not turn while the mob stands. In every mode the head stays within the template's `getMaxHeadYRot` (75 degrees for most mobs) of the torso, and a walking mob's torso faces where it walks. Vanilla does not sync body yaw: the server and every client run the same mode from the type, so it needs no script. Only a living type may set it. |
 | `sounds`, `shadow_radius`, `shadow_strength`, `passenger_attachments` | Overrides of the template's. |
 | `item`, `damage` | For a thrown type (the snowball template) only. |
 
-A new body shape, size or behaviour needs a change in the game, not in the mod. See [rust-or-lua.md](rust-or-lua.md).
+`minecraft:scale` does not resize a mod mob yet (checked 2026-12-05 on a headless dedicated server, #114): a type
+declared by a data file has no `minecraft:scale` attribute, so a template override `"minecraft:scale": 2.0` has no
+effect, `/attribute` answers "has no attribute Scale" and `LivingRef:set_attribute_base("minecraft:scale", v)`
+returns false. Even for a vanilla mob the server keeps the unscaled box and eyes. Use `width`, `height` and
+`eye_height` for a mob's size. Details and how it was measured: [rust-or-lua.md](rust-or-lua.md).
+
+A new body shape or behaviour needs a change in the game, not in the mod. See [rust-or-lua.md](rust-or-lua.md).
 
 ## Writing handlers
 

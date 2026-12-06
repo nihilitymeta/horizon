@@ -2190,6 +2190,60 @@ fn content_root_gives_a_mod_living_type_its_texture() {
     fs::remove_dir_all(&scratch).unwrap();
 }
 
+/// a living mod type's `width`, `height` and `eye_height` are its mob's box and eyes; a
+/// type without them keeps its template's.
+#[test]
+#[ignore = "daily"]
+fn content_root_gives_a_mod_living_type_its_box() {
+    use horizon_core::geometry::Vec3;
+    let Some(base) = prepared() else {
+        return;
+    };
+    let scratch = std::env::temp_dir().join(format!("horizon-mod-box-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&scratch);
+    let m = folder_mod(
+        &scratch.join("example"),
+        &[
+            ("horizon-mod.toml", &manifest("example", "")),
+            (
+                "data/example/horizon/entity_type/leech.json",
+                r#"{"template": "minecraft:zombie", "width": 0.4, "height": 0.3, "eye_height": 0.2}"#,
+            ),
+            (
+                "data/example/horizon/entity_type/ghoul.json",
+                r#"{"template": "minecraft:zombie"}"#,
+            ),
+        ],
+    );
+    let root = resource_root_fixture(
+        &base,
+        Path::new(""),
+        std::slice::from_ref(&m),
+        &scratch.join("cache"),
+    )
+    .unwrap();
+    let types = crate::mobs::MobTypes::load(&root).unwrap();
+    let leech = Arc::new(types.types["example:leech"].clone());
+    let mob = crate::mobs::Mob::new(1, leech, Vec3::new(0.5, 64.0, 0.5), 0.0);
+    assert_eq!(
+        (mob.width(), mob.height(), mob.eye_height() as f32),
+        (0.4, 0.3, 0.2)
+    );
+    let b = mob.bounds();
+    let (lo, hi) = (b.min_position(), b.max_position());
+    let corners = [lo.x, lo.y, lo.z, hi.x, hi.y, hi.z];
+    for (got, want) in corners.into_iter().zip([0.3, 64.0, 0.3, 0.7, 64.3, 0.7]) {
+        assert!((got - want).abs() < 1e-6, "{corners:?}");
+    }
+    // the zombie's box, from vanilla's `EntityType.ZOMBIE`: 0.6 by 1.95, eyes at 1.74.
+    let ghoul = &types.types["example:ghoul"];
+    assert_eq!(
+        [ghoul.width, ghoul.height, ghoul.eye_height].map(|v| v as f32),
+        [0.6, 1.95, 1.74]
+    );
+    fs::remove_dir_all(&scratch).unwrap();
+}
+
 /// a living mod type's row in `entity-types.json` is its template's with `template`,
 /// attribute bases and passenger attachments; other values keep the template's text.
 /// a mod's thrown entity type gets the network id after vanilla's last, the

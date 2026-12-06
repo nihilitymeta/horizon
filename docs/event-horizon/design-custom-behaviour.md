@@ -65,7 +65,7 @@ The #39 text was written against pre-rewrite code. `MobView`, `mob_tick`, `mob_a
 |---|---|---|
 | Yaw, pitch, head yaw writes | `mod-vocab/src/host/entities.rs:864` (`entity_set_rotation`), `:870` (`entity_set_head_yaw`); Lua `EntityRef:set_rotation`, `set_head_yaw` (`handles_coverage.txt:226`, `:217`) | Bound, server only, synced by vanilla's own packets. |
 | Body yaw | `entities.rs:364` (`entity_body_yaw`, read) | Read only. Vanilla does not send body yaw: both sides compute it. |
-| Body rotation | `mobs/control.rs:452` (`body_rotation_tick`), called on the server (`mobs/ai.rs:1297`) and on the client (`game/network/remote/tick_entities.rs:584`) | Vanilla's ramp plus the shulker case. **#38's per-type mode (`vanilla` / `smooth` / `frozen`) is not in this tree**: it landed pre-rewrite (7c956a9c5d) and was not carried over. |
+| Body rotation | `mobs/control.rs:452` (`body_rotation_tick`), called on the server (`mobs/ai.rs:1297`) and on the client (`game/network/remote/tick_entities.rs:584`) | Vanilla's ramp plus the shulker case, and the type's `body_rotation` (`vanilla` / `smooth` / `frozen`, `entity_type.rs`, carried in `Flags`), re-ported from #38 in #112. |
 
 ### Models, animation, size
 
@@ -76,8 +76,8 @@ The #39 text was written against pre-rewrite code. `MobView`, `mob_tick`, `mob_a
 | OptiFine CEM | `mobs/cem.rs:1` (`.jem` per vanilla layer, `zombie.jem` to `zombie#main`; `vanilla_layers` `:197`), `mobs/cem_anim.rs:1` | Geometry plus per-frame expressions over fixed entity parameters (`limb_swing`, `is_aggressive`, `time`...), per-entity `var.*`. Client only, from resource packs, vanilla layers only. No clips, no timeline, no server-chosen input. |
 | Keyframe clips | `mobs/keyframes.rs:1` (vanilla `AnimationDefinition`s), `mod-vocab/src/client/keyframe_animation.rs:672` (`AnimationState`: `start`, `stop`, `animate_when`) | The game's own clips and a native mod's (NeoForge JSON files, `hooks/register_json_animation_types.rs`) share one sampler. |
 | Native renderers | `mod-vocab/src/hooks/register_entity_renderers.rs:3` | A **native** mod can draw a content mod's living type with its own code. Lua and data mods cannot. |
-| Uniform size | `minecraft:scale`: `horizon-world/src/attribute_updates.rs:44` (refreshes dimensions), test `mobs/living_tests.rs:685` | A living entity's box, eyes and model grow with the attribute. Settable as a template attribute or with `set_attribute_base`. Not yet checked for a mod type in a real game. |
-| Box size | `mobs.rs:564-566` (`width`, `height`, `eye_height` read from the type's row) | Mod rows copy the template's; the entity type file has no keys for them. |
+| Uniform size | `minecraft:scale`: `horizon-world/src/attribute_updates.rs:44` (refreshes dimensions), test `mobs/living_tests.rs:685` | A living entity's box, eyes and model grow with the attribute. Settable as a template attribute or with `set_attribute_base`. Checked 2026-12-05 (#114, `rust-or-lua.md`): a content mod type has no `minecraft:scale` attribute, and a server mob's box ignores the attribute (only clients apply it). |
+| Box size | `mobs.rs:564-566` (`width`, `height`, `eye_height` read from the type's row) | Mod rows copy the template's unless the entity type file sets `width`, `height` or `eye_height` (#113). |
 | Size hook | `mod-vocab/src/hooks/entity_size.rs:3` (NeoForge's `EntityEvent.Size`; Lua-bound, `hooks_coverage.txt:313`) | Changes a mob's box on the server (up to 32 blocks), but "a client's copies of other entities keep vanilla's size": the box differs between the sides. |
 
 ### Latch building blocks
