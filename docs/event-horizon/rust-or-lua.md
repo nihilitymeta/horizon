@@ -3,6 +3,9 @@
 Read this before you start a feature, or before you ask for a new Lua function. It answers one
 question: does this go in Lua, or does it need Rust?
 
+Process, packaging, and what not to do: [DIRECTION.md](DIRECTION.md). Agent short rules:
+[AGENTS.md](AGENTS.md).
+
 *Last checked against `engine-work` at `0aaa493637`, 2026-12-01. The limits below are constants in the
 code; the file next to each says where.*
 
@@ -13,6 +16,8 @@ code; the file next to each says where.*
 Rust is for what is fast, safe, or visible. Lua is for what the mod's author wants to change often:
 rules, numbers, content, and the order in which things happen. A Lua mod never runs the game. It answers
 questions the game asks it, and asks the game to do things through handles the game gives it.
+
+Authoring is Event Horizon's Lua host, not horizon-modkit.
 
 ## Decide in four questions
 
@@ -107,35 +112,27 @@ Starting in Rust when Lua would have done costs a build for every tweak.
 - **A mod cannot put files in another namespace.** A texture at `assets/minecraft/...` refuses the whole mod
   (`lua_mod.content.refused`); a mod's files go under its own pack namespace (`lua_<mod id>`).
 
-## Adding a Lua function (a "seam") without writing Rust yourself
+## Adding a Lua function (a "seam")
 
-The Lua API is **generated** from the mod API in Rust (`horizon-mod-vocab`). You do not add Lua functions
-by hand, and you should not grow the API ahead of need. The unit of growth is one verb, requested like
-this, then built by an agent:
+The Lua API is **generated** from the mod API in Rust (`horizon-mod-vocab`). You do not grow it by
+hand ahead of need, and you do not “generate the next verb” from coverage tables. The unit of growth
+is one verb that a real mod cannot proceed without (today: a parasite feature branch). Ask:
 
 1. **Name the verb and the sentence it completes.** "A script can *set a mob's limb scale* so the
    renderer draws it bigger."
-2. **Write the Lua you want to type.** Three lines, as an example mod would use it.
-3. **Say who needs it.** Name the mod file or the design line that uses it. If nothing in the mod uses
+2. **Write the Lua you want to type.** Three lines, as the mod would use it.
+3. **Say who needs it.** Name the parasite (or other mod) file or playtest. If nothing running needs
    it yet, do not build it.
 4. **Say whether it hurts others:** can it spam, grow memory, or harm a player? That decides its power
    and its limit.
 5. **One test**, in a real game if it changes what the player sees or the server does.
 
-The agent then declares it in the mod API, regenerates the bindings
-([sync.md](sync.md), section 4), adds the handler in the host if it is a write, and runs the
-tests one build at a time. After it lands, copy the three-line example into the mod's docs.
+Then declare it in the mod API, regenerate bindings ([sync.md](sync.md), section 4), add the host
+handler if it is a write, and check it. After it lands, put the three-line example in author-facing
+docs (tModLoader-style: short, runnable, how to see it in game) — not only in a design note.
 
-## Habits that kept this project stuck
-
-- **"Done with Lua" is not a state.** The API is done when the next slice of the real mod runs. Build
-  vertical slices (one mob, end to end), not layers.
-- **Audits generate issues forever.** A security or coverage sweep finds ten things, each of which
-  finds ten more. Run one only when something concrete is going out to other people, and cap it.
-- **Do not build a verb nobody has asked for.** About 700 API entries exist. The surface that matters is
-  the part the mod uses.
-- **Do not rewrite to feel progress.** The sandbox and budgets took the most work and are the hardest
-  to redo. Add to them.
+Rewrites and targeted audits are allowed when they serve [DIRECTION.md](DIRECTION.md). Do not rewrite
+only to feel progress; do not run open-ended audits that mint issue trees.
 
 ## Rough cost, so you can choose
 

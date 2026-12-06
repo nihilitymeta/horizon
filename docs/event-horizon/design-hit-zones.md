@@ -1,5 +1,8 @@
 # Design: hit zones and per-limb hitboxes for mod mobs
 
+> **Proposal only.** Not the roadmap. Do not implement from this note alone — see
+> [DIRECTION.md](DIRECTION.md).
+
 Goal ([#89](https://github.com/nihilitymeta/horizon/issues/89)): each limb of a mod mob has its own hitbox,
 set by hand by the mod (owner decision, 2026-12-01: not derived from the limb's scale), and where a hit lands
 (head, chest, arm, leg) changes what it does: a head hit hurts more or dazes, a leg hit slows or makes the mob

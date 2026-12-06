@@ -1,6 +1,11 @@
 # Lua sample mods
 
 Seven small Event Horizon Lua mods, each a folder with its `lua-mod.toml` and `main.luau`.
+They are **engine samples and checks**, not the real game mod. The real mod is
+[horizon-parasite-mod](https://github.com/nihilitymeta/horizon-parasite-mod) (use its
+feature branches as the latest versions). Direction:
+[../DIRECTION.md](../DIRECTION.md).
+
 They are checked with `event-horizon-lua-check check <folder>`.
 
 To install one, copy its folder to `lua-mods/<id>/` in the game folder, where `<id>` is the

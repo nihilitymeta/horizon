@@ -1,5 +1,9 @@
 # Design: AI spatial queries after the rewrite
 
+> **Proposal only.** Not the roadmap. Do not implement from this note alone — see
+> [DIRECTION.md](DIRECTION.md). `modkit.Goal` and similar names here are historical;
+> Event Horizon's Lua host is the authoring model.
+
 Status: proposal only. This note replaces the pre-rewrite assumptions in
 [#58](https://github.com/nihilitymeta/horizon/issues/58),
 [#59](https://github.com/nihilitymeta/horizon/issues/59), and

@@ -1,5 +1,8 @@
 # Design: custom mob behaviour, models and size (#39, #106)
 
+> **Proposal only.** Not the roadmap. Do not implement from this note alone — see
+> [DIRECTION.md](DIRECTION.md). Demand comes from parasite feature branches.
+
 Status: proposal only, no runtime code. Covers
 [#39](https://github.com/nihilitymeta/horizon/issues/39) (custom behaviour that runs instead of a mob's vanilla
 behaviour: goals, pose, animation) and [#106](https://github.com/nihilitymeta/horizon/issues/106) (custom models,
