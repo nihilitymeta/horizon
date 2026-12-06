@@ -145,7 +145,7 @@ yaw is computed on both sides from those and from movement (`ai.rs:1297`, `tick_
 torso follows the head must be **data both sides know**, not a server write: re-port #38 as an entity type key,
 `"body_rotation": "vanilla" | "smooth" | "frozen"` or `{ "mode": "smooth", "degrees_per_tick": 5 }`, read by
 `body_rotation_tick` on both sides. Vanilla stays bit-for-bit the default branch. A per-tick body yaw written from
-Lua would need a new synced value and is an open question, not a card.
+Lua would need a new synced value and is not a card (Decisions, 8: modes only).
 
 ### Size
 
@@ -164,21 +164,23 @@ expressions run on the client every frame (`cem_anim.rs`), override the vanilla 
 read world `time`. That covers loops (walk, idle, a feeding pulse) if the expression can read the server's chosen
 state. It cannot carry named, keyframed one-shot clips: CEM has no clip or timeline concept. Hence two steps:
 
-- **Model.** An entity type key `"model": "lua_<mod>:entity/leech"` names `assets/lua_<mod>/optifine/cem/leech.jem`
-  (path to be confirmed) in the mod's own package. `cem.rs` today maps files to vanilla layers only (`:197`); a mod
-  type gets a layer of its own keyed by its id, so a resource pack's `zombie.jem` does not reshape it and its file
-  does not reshape zombies. `texture` and `part_scales` keep working on the new parts by name. The hitbox stays the
+- **Model.** An entity type key `"model": "lua_<mod>:entity/leech"` names `assets/lua_<mod>/horizon/models/leech.jem`
+  in the mod's own package (a Horizon path, decided 2026-12-06: the file format is `.jem`, but a mod's files do not
+  live under `optifine/`, so nobody takes OptiFine for part of Horizon). `cem.rs` today maps files to vanilla layers
+  only (`:197`) and reads `optifine/cem/`; a mod type gets a layer of its own keyed by its id and loaded from the
+  `horizon/models/` path, so a resource pack's `zombie.jem` does not reshape it and its file does not reshape zombies. `texture` and `part_scales` keep working on the new parts by name. The hitbox stays the
   type's box. Blockbench exports `.jem` (inferred, not checked here), so authors have a tool.
 - **Loops from synced state.** The entity type declares which synced attachment fields a `.jem` may read
   (`"model_vars": { "state": { "attachment": "parasite_slice:anim", "field": "state" } }`), and the expression reads
   them under a reserved prefix. This is `part_scales`' path (`part_scales.rs:35`) feeding `cem_anim.rs`' slots: no
   new packet, no new format. A late joiner gets the attachment with the entity, so the loop is right at once.
 - **One-shots.** Named keyframe clips, in the vanilla `AnimationDefinition` JSON the game and native mods already
-  sample (`keyframes.rs`, `keyframe_animation.rs`), listed by the type: `"animations": { "bite": "lua_<mod>:..." }`.
+  sample (`keyframes.rs`, `keyframe_animation.rs`), listed by the type: `"animations": { "bite": "lua_<mod>:bite" }`, the file at
+  `assets/lua_<mod>/horizon/animations/bite.json` (a Horizon path, decided 2026-12-06).
   The server names a clip; the client starts that clip's `AnimationState` and lays it over the CEM pose. The trigger
   is a synced `{ clip, at }` value (`at` is the server's game time): a client plays it when `at` changes and
   `time - at` is shorter than the clip, so a joiner sees no stale clip and nothing new crosses the wire. Lua sugar
-  is `EntityRef:play_animation("bite")`. Whether this should be a dedicated event packet instead is open question 4.
+  is `EntityRef:play_animation("bite")`. A dedicated event packet instead was considered and not chosen (Decisions, 4).
 
 Suppressing the vanilla animation is not a separate switch: a type with its own `.jem` poses every part it names,
 after vanilla's.
@@ -213,7 +215,9 @@ horizon.entity_part("parasite_slice:leech", {
 - **Why riding.** A passenger is positioned by every client from its vehicle's interpolated pose, it is saved with
   the vehicle (`Passengers`), and the dismount path exists. A leech teleported to its host each tick would trail the
   host on clients by one interpolation step. Two gaps: Horizon's mount path does not take a player as vehicle, and
-  the seat is the host type's passenger point, not a point the leech chooses. Both are open question 6.
+  the seat is the host type's passenger point, not a point the leech chooses. Decided 2026-12-06 (question 6): the
+  leech is only the sample mod's test case, so the first cut latches onto mobs, which the shared mount path already
+  takes; a player as host is a possible later step, not a card now.
 - **Lua's part.** Which hosts (a target goal), what feeding does (attachment writes on the existing hooks), and the
   animations (`play_animation("bite")` from a hook). The latch itself costs no Lua turn.
 
@@ -240,7 +244,7 @@ horizon.entity_part("parasite_slice:leech", {
 
 Every key is opt-in per entity type, and none changes a type no mod names. A mod may name a vanilla type
 (`minecraft:zombie`) in an entity part today; replacing that type's goals changes every zombie in the world and its
-random stream, which is open question 2. With no mods installed, nothing in this note runs: the parity harnesses keep
+random stream, which Decisions 2 allows, logged once per type at load. With no mods installed, nothing in this note runs: the parity harnesses keep
 comparing vanilla. The body-rotation re-port keeps vanilla's branch untouched behind the default.
 
 ## Cards
@@ -256,11 +260,11 @@ In order. Each is XS (under a day), S (a day or two) or M (up to a week). From: 
 | 5 | Vanilla goal kinds named in a Lua `goals` table | S | 1 | #39 |
 | 6 | Goal kinds native mods register, named from Lua | S | 5 | #39, #106 |
 | 7 | Own-mob riding and attack verbs on `GoalContext` | S | none | #106 |
-| 8 | Riding hosts for a latch (players, seat offset) | S | 7, open question 6 | #106 |
+| 8 | Riding hosts for a latch (mobs, seat offset) | S | 7 | #106 |
 | 9 | `event_horizon:latch` Rust goal | M | 6, 7, 8 | #106 |
 | 10 | A mod entity type drawn with its own `.jem` | M | none | #106 |
 | 11 | Synced attachment fields as model variables | S | 10 | #39 |
-| 12 | Named keyframe clips triggered from the server | M | 10, open question 4 | #39 |
+| 12 | Named keyframe clips triggered from the server | M | 10 | #39 |
 | 13 | Parasite sample: leech with model, size, latch and clips | S | 1, 3, 9, 11, 12 | #106 |
 | 14 | `EntityRef:mob()` in Lua for runtime goal edits | XS | none; build on need | #39 |
 
@@ -297,9 +301,9 @@ named from a Lua part and runs, and an unknown kind fails the declaration naming
 in Lua (`goal_actions.rs`), and the game backend. Done when: a test goal rides a cow and hurts it with its attack
 damage; the queued Lua actions do the same in one real-game check.
 
-**8. Riding hosts for a latch.** Task: after the owner answers question 6, either allow a mob to ride a player
-through the shared mount path (and check a vanilla client copes), or add a per-passenger seat offset synced with the
-passenger. Done when: a leech rides the agreed host kinds at the agreed seat, seen from a second client, and
+**8. Riding hosts for a latch.** Task: a per-passenger seat offset, synced with the passenger, so a leech sits where
+the goal says on a mob host (the host type's passenger point is the default). A player as host is not part of this
+card (question 6, decided 2026-12-06). Done when: a leech rides a cow at the set seat, seen from a second client, and
 dismounts on the host's death.
 
 **9. `event_horizon:latch`.** Task: the goal described above, in an Event Horizon crate, registered as a kind with
@@ -329,35 +333,26 @@ latches, feeds and plays its clips on both screens.
 call `remove_goal` / `reset_goals`. Done when: a command handler removes a cow's `stroll` and `reset_goals` brings it
 back. Build only when a mod needs runtime switching.
 
-## Open questions
+## Decisions
 
-These need the owner's decision; the cards above assume the answer marked "proposed".
+The owner answered on 2026-12-06. Cards 1 to 14 above stand with these answers.
 
-1. **The shape.** Replacement at construction plus named native kinds, with no runtime priority API. Proposed: yes;
-   drop part A's "reorder" and "change a priority" from #39.
-2. **Vanilla types.** May an entity part replace the goals of a vanilla type (`minecraft:zombie`), changing every
-   zombie and its random stream, or only of the mod's own types? Forge and Bedrock allow the first. Proposed: allow,
-   and log once per type at load.
-3. **Brains.** Is "instead of vanilla" for a brain-driven type (the `villager` template) needed now? Proposed: no
-   card until a mod uses a brain template.
-4. **One-shot channel.** A synced `{ clip, at }` attachment (no new packet; a joiner skips stale clips by time) or a
-   dedicated entity animation event packet, as GeckoLib's `triggerAnim`? The 2026-11-08 decision says one-shots
-   are events; the attachment form behaves as one but travels as state. Proposed: the attachment form first.
-5. **Formats.** `.jem` for models and loops, plus the vanilla keyframe JSON for one-shot clips: two formats an
-   author learns. Is that acceptable, or should clips also be CEM expressions over `time - at`? Where exactly do the
-   files go in a Lua package (`assets/lua_<mod>/optifine/cem/` or a Horizon path)?
-6. **Latching onto players.** Riding needs a player to be a vehicle (Horizon's mount path refuses it; vanilla's
-   `/ride` also refuses players, inferred) and a seat the leech chooses. Alternatives: a new "attached to" relation
-   positioned by clients from the host's pose (larger, its own save and sync). Which hosts must a leech latch onto,
-   and where on the body?
-7. **What feeding does.** Fixed in the goal (vanilla `doHurtTarget` with the leech's attack damage) or a hook Lua
-   answers each feed (rules in Lua, a turn per feed)? Proposed: damage in the goal, plus `latch_started` /
-   `latch_fed` / `latch_ended` events for Lua to react to, only if the sample needs them.
-8. **Body yaw from Lua.** Are the three body-rotation modes enough, or must a script set body yaw per tick (a new
-   synced value)? Proposed: modes only.
-9. **Size and hit zones.** [design-hit-zones.md](design-hit-zones.md) (#89) keeps the body box at first and
-   scales limb boxes with the mob's size, so `width` / `height` here stay the whole-body box. If #89 later moves to
-   "limbs only", card 3's keys still set the box used for movement and pathing. Settled in #89, not here.
+1. **The shape.** Yes: replacement at construction plus named native kinds, no runtime priority API. "Reorder" and
+   "change a priority" leave #39.
+2. **Vanilla types.** Allowed, logged once per type at load.
+3. **Brains.** No card until a mod uses a brain template.
+4. **One-shot channel.** The attachment form (`{ clip, at }`) first.
+5. **Formats.** `.jem` for models and loops is accepted. Clips use the vanilla keyframe JSON the game already
+   samples (recommended: it is one format authors already export from Blockbench, the game and native mods already
+   decode it, and CEM expressions over `time - at` cannot express keyframes without hand-written maths). Both
+   kinds of file live under a Horizon path of the mod's namespace, `assets/lua_<mod>/horizon/models/` and
+   `assets/lua_<mod>/horizon/animations/`, so OptiFine's folder name does not appear in a Horizon mod.
+6. **Latching.** The leech is a test case for the sample mod, not a requirement that a mob ride a player. Cards 8
+   and 9 latch onto mobs; a player as host may come later.
+7. **What feeding does.** Damage in the goal, plus `latch_started` / `latch_fed` / `latch_ended` events if the
+   sample needs them.
+8. **Body yaw from Lua.** The three modes only.
+9. **Size and hit zones.** Settled in [design-hit-zones.md](design-hit-zones.md).
 
 ## Sources
 

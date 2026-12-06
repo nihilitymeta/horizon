@@ -15,7 +15,7 @@ composes them. This note is the design and the split into cards; nothing in it i
 | Where do the boxes come from? | The entity type's data file: `hit_parts` (part name to box and zone) and `hit_zones` (zone to damage multiplier). Fixed boxes in the mob's own frame, turned with its body (and the head with its head). Not the animated skeleton. |
 | What does Rust provide? | The resolver (which part a ray or path meets), the per-zone damage multiplier, the zone in a new `living_zone_hit` hook, and the F3+B debug drawing. |
 | What does Lua compose? | What each zone does beyond the multiplier: slow, limp, daze, drops, sounds. Two missing verbs are cards here (a mob effect, a named attribute modifier). |
-| Do limb boxes replace the body box? | **Not at first.** The vanilla body box stays for movement, pathing, picking and the broad phase; limbs only choose the zone inside it. "Limbs only" is a later card and an open question. |
+| Do limb boxes replace the body box? | **Not at first.** The vanilla body box stays for movement, pathing, picking and the broad phase; limbs only choose the zone inside it. "Limbs only" is card 11, now wanted and the default for a type with parts (Decisions, 1). |
 | Cost | Nothing per tick. Per hit on a mob whose type has parts: one rotation and at most 16 slab tests. |
 
 ## The need
@@ -235,8 +235,7 @@ second one about the pivot), and slab-tests each part box. The part whose box th
   `Mob.doHurtTarget` tests reach, not a line).
 - **Miss rule.** A segment that meets the body box but no part box (a gap between the legs, a tick of rotation
   lag, the projectile margin) takes the part whose box is nearest the segment, if it is within 0.3 block (the
-  largest projectile margin); otherwise `default_zone`. Open question 3 asks whether gaps should simply be
-  `default_zone`.
+  largest projectile margin); otherwise `default_zone`. Decision 3 keeps this rule; the owner expects to rebalance it later.
 - **Server authority.** Only the server resolves. A client never sends a zone, so a modified client cannot
   claim head hits, and nothing new reaches the anticheat.
 
@@ -300,7 +299,7 @@ end)
 | A sound or particles on a head hit | `EntityRef:play_sound`, level sounds. | Yes. |
 | Per-limb health (Star Citizen style) | Attachment fields per part, states and thresholds in Lua. | Yes. |
 
-Changing the multiplier from Lua per hit (a pre-hit answer) is not in the first cards: open question 5.
+Changing the multiplier from Lua per hit (a pre-hit answer) is card 13 (Decisions, 5), opt-in per type.
 
 ### Saves
 
@@ -337,7 +336,7 @@ only and does not republish data files, `crates/event-horizon-lua/src/reload.rs:
 ### Not in this design
 
 - **Zones on players** (mobs or players hitting a player): changes vanilla combat, and a player's body is not a
-  mod type. Open question 2.
+  mod type. Decision 2 asks for it (card 12).
 - **Porting the dragon onto this.** Its parts are vanilla entities with ids a vanilla client relies on; they stay.
 - **Animated (posed) boxes.** See above.
 
@@ -404,13 +403,13 @@ In order. Sizes: XS under an hour, S a day, M a few days.
      in 5 s than a control, a head hit slows it for 3 s, a head-shot kill drops the extra organ; the result is
      written into this note.
    - **Size:** S. **Depends on:** 4, 5, 6, 7, 8.
-10. **Head parts and scaled limbs** (only if the owner wants boxes to follow `part_scales`)
+10. **Scaled limbs: a box follows its limb's `part_scales`**
     - **Task:** `scale_with` on a part: the server reads the attachment value a `part_scales` entry names and
       scales the box about its pivot.
     - **Done when:** a resolver test and a real-game F3+B screenshot show a leech's grown arm with a larger box
       that a hit outside the old box now meets.
     - **Size:** S. **Depends on:** 2, 3.
-11. **`hit_mode: "limbs"`: only the parts can be hit** (only if the owner wants it)
+11. **`hit_mode: "limbs"`: only the parts can be hit** (the default for a type with parts)
     - **Task:** For types that ask for it, the client pick, the projectile narrow phase and the server's attack
       check require a part, not only the body box.
     - **Done when:** in a real game, an arrow shot between the example mob's legs flies on, the crosshair does
@@ -418,19 +417,56 @@ In order. Sizes: XS under an hour, S a day, M a few days.
     - **Size:** M. **Depends on:** 4, 5.
 
 Cards 1 to 6 are the seam (about M + 4 S); 7 and 8 are general Lua verbs that other features want too; 9 proves
-it; 10 and 11 wait for the owner.
+it; 10 and 11 are wanted (decisions 1 and 4); 12 to 14 come from decisions 2, 5 and 7.
 
-## Open questions for the owner
+## Cards added by the decisions
 
-1. **Replace or add?** The cards add limbs inside the body box. Should `hit_mode: "limbs"` (card 11) be built,
-   and should it become the default for types with parts?
-2. **Players too?** Zones only for hits on mod mobs (this design), or also mobs and players hitting players (a
-   vanilla combat change, so a server setting, off by default)?
-3. **Gaps.** A hit between parts takes the nearest part within 0.3 block, else `default_zone`. Or always
-   `default_zone`?
-4. **Scaled limbs.** Should a box follow its limb's `part_scales` (card 10), or stay where the mod put it?
-5. **Lua changes the multiplier?** Is the data's fixed multiplier enough, or should a pre-hit hook let Lua answer
-   a multiplier per hit (armor on a limb, a weak spot that opens)?
-6. **Units.** Boxes in blocks (as written) or in model pixels (1/16 block, as Blockbench shows them)?
-7. **Vanilla mobs.** Should a mod be able to give zones to vanilla mobs (a zombie head shot), behind a server
-   setting? Not in this design.
+12. **Zones for hits on players**
+    - **Task:** Player hitboxes as fractions of the player's box (legs, chest, head; the head lower while
+      sneaking), resolved by the card 2 resolver, behind a server setting that is off by default.
+    - **Done when:** with the setting on, an arrow into a player's head and one into a leg deal damage in the
+      configured ratio, from a guest and from the host; with it off nothing changes.
+    - **Size:** M. **Depends on:** 2, 4, 5.
+13. **Pre-hit multiplier from Lua (`zone_hook`)**
+    - **Task:** A type may set `zone_hook: true`; its zoned hits then run one Lua turn before mitigation that may
+      answer a multiplier (clamped 0 to 10), with the per-turn budget of other hooks.
+    - **Done when:** a Lua mod that answers 0 for a leg hit makes that hit deal nothing; a type without the key
+      runs no Lua per hit.
+    - **Size:** S. **Depends on:** 4, 5, 6.
+14. **Zones for vanilla types**
+    - **Task:** `horizon.entity_part("minecraft:zombie", { hit_parts = ... })` gives a vanilla type zones, behind
+      a server setting; a vanilla type no mod names is untouched.
+    - **Done when:** with the setting on, a head shot on a plain zombie takes the data's multiplier; with it off, or
+      with no mod, a zombie takes what it took before.
+    - **Size:** S. **Depends on:** 1, 4, 5.
+
+## Decisions
+
+The owner answered on 2026-12-06.
+
+| # | Question | Answer |
+|---|---|---|
+| 1 | Replace or add? | **Build `hit_mode: "limbs"` (card 11), and make it the default for a type that declares parts.** A type without parts keeps the body box. |
+| 2 | Players too? | **Yes**: zones also for mobs and players hitting players (card 12). It changes vanilla combat, so it sits behind a server setting that is off by default. |
+| 3 | Gaps | The nearest part within 0.3 block, else `default_zone`. The owner expects to rebalance this later, so the number is a constant in one place. |
+| 4 | Scaled limbs | **A box follows its limb's `part_scales`** (card 10 is wanted, not optional). |
+| 5 | Lua changes the multiplier? | **Yes, opt-in per type (card 13).** See "What Java mods do" below. |
+| 6 | Units | Boxes are in blocks at scale 1 (the model's rest size), and every box scales arbitrarily with the mob's size and with its limb's scale: there is no fixed cap on a scaled box, only a sanity check on what a mod writes (the earlier plus or minus 8). |
+| 7 | Vanilla mobs | **Yes**: a mod may give zones to a vanilla type (card 14), behind a server setting. |
+
+### What Java mods do about a per-hit multiplier
+
+Checked 2026-12-06 against the NeoForge 26.x and Fabric API 26.x javadocs.
+- NeoForge fires `LivingIncomingDamageEvent` in `LivingEntity.hurt`, after invulnerability checks and before any
+  mitigation. A handler may cancel it or call `setAmount`, so the amount a mod answers is the one the rest of the
+  damage sequence (armor, enchantments, effects) then works on. `LivingDamageEvent.Pre` comes later and carries the
+  same container for finer changes.
+- Fabric API's `ServerLivingEntityEvents.ALLOW_DAMAGE` runs at the same point but can only cancel; to change the
+  amount a Fabric mod uses a mixin on `LivingEntity.hurt` (or a library over it).
+- Neither knows where on the body a hit landed. A locational-damage mod computes it inside the handler from the
+  attacker or projectile and the target's box (First Aid does, above).
+
+What we take: the pre-mitigation point and a mutable amount, as NeoForge has it. Here the engine already knows the
+zone, so the hook receives it. To keep Lua off the hot path, the data's multiplier stays the default and costs
+nothing; a type that sets `zone_hook: true` also gets one Lua turn per zoned hit, before armor, whose answer is a
+multiplier clamped to 0 to 10. Hits are far rarer than ticks, and a type that does not opt in pays nothing.
