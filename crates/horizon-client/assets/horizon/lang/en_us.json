@@ -1469,6 +1469,7 @@
   "horizon.dev_tools.reload.refused": "%1$s was not reloaded. These declarations changed: %2$s.",
   "horizon.dev_tools.reload.restart": "Restart the game to change these.",
   "horizon.dev_tools.profile.row": "%1$s.%2$s: %3$s calls, %4$s ms total, %5$s ms max, %6$s errors",
+  "horizon.dev_tools.profile.row_skipped": "%1$s.%2$s: %3$s calls, %4$s ms total, %5$s ms max, %6$s errors, %7$s skipped by the goal budget",
   "horizon.dev_tools.profile.none": "No Lua handler has been recorded yet. The profiler is on: play a while, then /luaprofile again.",
   "horizon.dev_tools.profile.cleared": "The Lua profiler's counts are cleared. Recording stays on or off as it was.",
   "horizon.dev_tools.profile.off": "The Lua profiler is off. /luaprofile turns it on; /luaprofile clear resets the counts.",

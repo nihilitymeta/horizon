@@ -308,6 +308,12 @@ quarantine like its other handlers. While the window's budget is spent, or the m
 of the window while another mod has goals or behaviors, `stop` is skipped: the goal or behavior
 stops either way, and only the Lua notification is lost.
 
+A goal or behavior call the window's budget skips runs no Lua: `can_use` answers false,
+`can_continue` keeps its last answer, `tick` and `stop` do nothing. The log says so once per mod
+(`over the shared time budget; some goals were skipped`), and `/luaprofile` counts each skipped call
+in its hook's row (`S skipped by the goal budget`), so a crowd of mobs whose goals are being clipped
+shows up there.
+
 A mod's host calls share a budget per turn of 10,000 units (`hostcall.rs`,
 `TURN_BUDGET`). Each operation costs 1, 10 or 100 units, from the cost table in
 `generated/handles.rs` (`cost`): a read is 1, a write 10, a heavy operation 100.

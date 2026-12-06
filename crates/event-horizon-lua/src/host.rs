@@ -31,7 +31,9 @@ use crate::dispatch::{self, new_event};
 use crate::fingerprint::{Fingerprint, SwapRefused};
 use crate::generated::hooks::{hook_id, is_emitted};
 use crate::hlua::Package;
+use crate::hostcall::TurnScope;
 use crate::manifest::Power;
+use crate::mob_turn::SkipWarned;
 use crate::ratelimit::{RateLimit, Verdict};
 use crate::setting_api;
 use crate::settings::{Change, SettingError, Settings, Value as SettingValue};
@@ -134,14 +136,14 @@ pub struct LuaMod {
     fingerprint: Fingerprint,
     /// Whether the mod was started from a dev path (`EH_LUA_MODS`): only those reload (`reload.rs`).
     dev: bool,
-    /// The powers in effect for the mod: requested by its manifest and granted by the enabled-state file
-    /// (`powers.rs`). Set once at load (`set_powers`); empty until then, so a mod has none by default.
-    powers: Vec<Power>,
-    /// The owner's limits on the guard of the gated writes (`[limits]` in enabled.toml, `powers.rs`); the
-    /// defaults until `set_limits`.
-    limits: crate::powers::Limits,
-    /// The owner's `[command_allow]` list for the mod (`command_guard.rs`); `None` for the default set.
-    command_allow: Option<Vec<String>>,
+    /// Who the mod's turns are for, shared by each of them (`hostcall::Void`): its id; the powers in
+    /// effect for it, requested by its manifest and granted by the enabled-state file (`powers.rs`), set
+    /// once at load (`set_powers`) and empty until then, so a mod has none by default; the owner's limits
+    /// on the guard of the gated writes (`[limits]` in enabled.toml), the defaults until `set_limits`; and
+    /// the owner's `[command_allow]` list for the mod (`command_guard.rs`), `None` for the default set.
+    turn_scope: Arc<TurnScope>,
+    /// Whether the mod was warned that the goal budget skipped its goals, and its behaviors.
+    skip_warned: SkipWarned,
     /// The state the mod runs in. A swap replaces it under the write lock (`swap_state`); `lua()`
     /// hands out a handle to the state as it is then.
     lua: RwLock<Lua>,
@@ -299,32 +301,32 @@ impl LuaMod {
 
     /// Records the powers in effect for the mod, as the scan computed them (`discover::ScannedMod`).
     pub(crate) fn set_powers(&mut self, powers: Vec<Power>) {
-        self.powers = powers;
+        Arc::make_mut(&mut self.turn_scope).powers = powers;
     }
 
     /// The powers in effect for the mod: each host call that needs one is allowed only if it is here.
     pub fn powers(&self) -> &[Power] {
-        &self.powers
+        &self.turn_scope.powers
     }
 
     /// Records the owner's limits for the mod, as the scan read them (`discover::ScannedMod`).
     pub(crate) fn set_limits(&mut self, limits: crate::powers::Limits) {
-        self.limits = limits;
-    }
-
-    /// The owner's limits in effect for the mod's turns (`powers::guard`).
-    pub(crate) fn limits(&self) -> crate::powers::Limits {
-        self.limits
+        Arc::make_mut(&mut self.turn_scope).limits = limits;
     }
 
     /// Records the owner's `[command_allow]` list for the mod, as the scan read it (`discover::ScannedMod`).
     pub(crate) fn set_command_allow(&mut self, allow: Option<Vec<String>>) {
-        self.command_allow = allow;
+        Arc::make_mut(&mut self.turn_scope).commands.allow = allow;
     }
 
-    /// The owner's command allow list in effect for the mod's turns, `None` for the default set.
-    pub(crate) fn command_allow(&self) -> Option<Vec<String>> {
-        self.command_allow.clone()
+    /// Who the mod's turns are for: its id, powers, limits and command rule, shared by every turn.
+    pub(crate) fn turn_scope(&self) -> &Arc<TurnScope> {
+        &self.turn_scope
+    }
+
+    /// Whether the mod was warned that the goal budget skipped its goals, and its behaviors.
+    pub(crate) fn skip_warned(&self) -> &SkipWarned {
+        &self.skip_warned
     }
 
     /// Whether the mod was started from a dev path, so `reload` may re-read its folder.
@@ -415,9 +417,16 @@ impl LuaMod {
             setting_changed: declaration.setting_changed,
             fingerprint: built.fingerprint,
             dev: false,
-            powers: Vec::new(),
-            limits: crate::powers::Limits::default(),
-            command_allow: None,
+            turn_scope: Arc::new(TurnScope {
+                owner: found.id.clone(),
+                powers: Vec::new(),
+                limits: crate::powers::Limits::default(),
+                commands: crate::command_guard::CommandPolicy {
+                    owner: found.id.clone(),
+                    allow: None,
+                },
+            }),
+            skip_warned: SkipWarned::default(),
             lua: RwLock::new(built.lua),
             log,
             turn: Turn::default(),

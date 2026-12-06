@@ -194,8 +194,8 @@ fn setup(printed: Arc<Mutex<Printed>>) -> mlua::Result<Lua> {
 }
 
 /// `mc.profile()`: the profiler's rows as a list of tables `{mod, hook, calls, total_ms, max_ms,
-/// errors}`, the most total time first (the rows `/luaprofile` shows, all of them). The times are
-/// milliseconds.
+/// errors, skipped}`, the most total time first (the rows `/luaprofile` shows, all of them). The times
+/// are milliseconds; `skipped` is the calls the goal budget skipped without running Lua.
 pub fn profile_table(lua: &Lua) -> mlua::Result<mlua::Table> {
     let mut rows = profile::profile_snapshot();
     rows.sort_by_key(|row| std::cmp::Reverse(row.total_ns));
@@ -208,6 +208,7 @@ pub fn profile_table(lua: &Lua) -> mlua::Result<mlua::Table> {
         t.raw_set("total_ms", row.total_ns as f64 / 1_000_000.0)?;
         t.raw_set("max_ms", row.max_ns as f64 / 1_000_000.0)?;
         t.raw_set("errors", row.errors)?;
+        t.raw_set("skipped", row.skipped)?;
         out.raw_set(i + 1, t)?;
     }
     Ok(out)

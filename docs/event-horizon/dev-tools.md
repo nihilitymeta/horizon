@@ -100,14 +100,16 @@ not a mod. You type a chunk in the window or with `/lua <code>`:
 ## Profiling
 
 `/luaprofile` counts, for each mod and hook, the handler calls, their total and longest
-time in milliseconds, and the calls that failed (a handler error or an over-budget stop).
-Each row is one line in chat: `mod.hook: N calls, X ms total, Y ms max, E errors`.
+time in milliseconds, the calls that failed (a handler error or an over-budget stop), and the
+goal and behavior calls the shared goal budget skipped without running Lua.
+Each row is one line in chat: `mod.hook: N calls, X ms total, Y ms max, E errors`, with
+`, S skipped by the goal budget` added when the budget skipped some of its calls.
 Recording is off until the first `/luaprofile`, so no mod pays for it in normal play; while
 it is off a handler call reads no clock. A mod keeps at most 256 hooks, and a hook past that
 is not counted (`crates/event-horizon-lua/src/profile.rs`).
 
 In the Lua console, `mc.profile()` returns every row as a list of tables, most total time
-first: `{mod, hook, calls, total_ms, max_ms, errors}`.
+first: `{mod, hook, calls, total_ms, max_ms, errors, skipped}`.
 
 ## Reloading a dev mod
 

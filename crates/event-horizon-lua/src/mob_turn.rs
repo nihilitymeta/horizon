@@ -6,6 +6,9 @@
 //! - [`Handler`]: one handler of one record on one mod, with its strikes and quarantine. A turn that
 //!   overruns its deadline is a budget failure: [`GOAL_STRIKES`] of them in a row quarantine the handler,
 //!   a `stop` included;
+//! - [`Keys`]: a record's handler keys, made once when the record is added to a mob;
+//! - [`skipped`] and [`warn_skipped`]: a turn the window budget skipped, counted by the profiler and
+//!   warned once per mod ([`SkipWarned`]);
 //! - [`run_turn`]: one turn on its deadline, which settles the strikes and drops the actions of a budget
 //!   failure. The caller applies the actions that are left;
 //! - [`event`]: the `e` table a handler gets (`mob`, and `ctx` made for the call);
@@ -13,8 +16,10 @@
 //!
 //! The window budget itself is `goal_budget::Budget`, shared by every declared handler of every mob.
 
+use std::borrow::Cow;
 use std::cell::Cell;
 use std::collections::BTreeMap;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Mutex, PoisonError};
 use std::time::Duration;
 
@@ -38,8 +43,11 @@ pub(crate) const STOP: &str = "stop";
 /// the names are the mods' declared records, so the leak is bounded by the records declared.
 static NAMES: Mutex<Vec<&'static str>> = Mutex::new(Vec::new());
 
-/// The budget failures in a row of each handler, by (mod, handler key).
-static STRIKES: Mutex<BTreeMap<(String, String), u32>> = Mutex::new(BTreeMap::new());
+/// The budget failures in a row of each handler that has any, by mod then handler key. A handler with
+/// none has no entry, and a handler's entry goes once it is quarantined (it runs no turn again).
+static STRIKES: Mutex<BTreeMap<String, BTreeMap<String, u32>>> = Mutex::new(BTreeMap::new());
+/// The entries in [`STRIKES`], which lets a turn with nothing to clear (the common case) skip the lock.
+static STRIKING: AtomicUsize = AtomicUsize::new(0);
 
 /// The deadline a turn runs under: `GOAL_TURN_BUDGET`, or in tests a value the test set on its own
 /// thread, so tests that check results are not timed against the wall clock.
@@ -70,6 +78,25 @@ pub(crate) fn intern(name: &str) -> &'static str {
     leaked
 }
 
+/// The handler keys of one declared record (a goal or a behavior), one per hook its calls run, made
+/// once when the record is added to a mob so that a turn does not format its key.
+pub(crate) struct Keys(Box<[(&'static str, String)]>);
+
+impl Keys {
+    /// The keys of the record `name` for `hooks`, as `key` makes them.
+    pub(crate) fn new(name: &str, hooks: &[&'static str], key: fn(&str, &str) -> String) -> Keys {
+        Keys(hooks.iter().map(|hook| (*hook, key(name, hook))).collect())
+    }
+
+    /// The key made for `hook`, if it is one of the hooks the keys were made for.
+    pub(crate) fn get(&self, hook: &str) -> Option<&str> {
+        self.0
+            .iter()
+            .find(|(known, _)| *known == hook)
+            .map(|(_, key)| key.as_str())
+    }
+}
+
 /// One handler of one declared record (a goal or a behavior) on one mod: what a turn of it is recorded
 /// against. `label` is the record's name, `noun` what the record is (named in the quarantine warning),
 /// `hook` the handler's hook and `key` its key in the mod's handler table.
@@ -78,7 +105,7 @@ pub(crate) struct Handler<'a> {
     pub(crate) label: &'a str,
     pub(crate) noun: &'static str,
     pub(crate) hook: &'a str,
-    pub(crate) key: String,
+    pub(crate) key: Cow<'a, str>,
 }
 
 impl Handler<'_> {
@@ -92,17 +119,31 @@ impl Handler<'_> {
     /// dropped: a budget failure drops them. The third strike quarantines the handler.
     pub(crate) fn settle(&self, failed: bool, expired: bool) -> bool {
         let id = self.module.id();
-        let mut strikes = STRIKES.lock().unwrap_or_else(PoisonError::into_inner);
-        let count = strikes
-            .entry((id.to_owned(), self.key.clone()))
-            .or_insert(0);
+        let key: &str = &self.key;
         if !(failed && expired) {
-            *count = 0;
+            // No handler has a strike: there is nothing to clear, and no lock to take.
+            if STRIKING.load(Ordering::SeqCst) == 0 {
+                return false;
+            }
+            let mut strikes = STRIKES.lock().unwrap_or_else(PoisonError::into_inner);
+            clear_strikes(&mut strikes, id, key);
             return false;
         }
+        let mut strikes = STRIKES.lock().unwrap_or_else(PoisonError::into_inner);
+        let keys = strikes.entry(id.to_owned()).or_default();
+        let count = match keys.get_mut(key) {
+            Some(count) => count,
+            None => {
+                STRIKING.fetch_add(1, Ordering::SeqCst);
+                keys.entry(key.to_owned()).or_insert(0)
+            }
+        };
         *count += 1;
         if *count >= GOAL_STRIKES {
-            quarantine::quarantine(id, &self.key);
+            // A quarantined handler runs no turn again, so its strikes are never read again.
+            if quarantine::quarantine(id, key) {
+                clear_strikes(&mut strikes, id, key);
+            }
             warn_once(
                 id,
                 &format!(
@@ -113,6 +154,50 @@ impl Handler<'_> {
         }
         true
     }
+}
+
+/// Clears the strikes of the handler `key` of mod `id`.
+fn clear_strikes(strikes: &mut BTreeMap<String, BTreeMap<String, u32>>, id: &str, key: &str) {
+    let Some(keys) = strikes.get_mut(id) else {
+        return;
+    };
+    if keys.remove(key).is_some() {
+        STRIKING.fetch_sub(1, Ordering::SeqCst);
+    }
+    if keys.is_empty() {
+        strikes.remove(id);
+    }
+}
+
+/// Whether a mod was warned that the window budget skipped its goals, and its behaviors: once a flag
+/// is set, [`warn_skipped`] formats nothing and takes no lock.
+#[derive(Debug, Default)]
+pub(crate) struct SkipWarned {
+    pub(crate) goals: AtomicBool,
+    pub(crate) behaviors: AtomicBool,
+}
+
+/// Records a turn of `module`'s `hook` that the window budget skipped, so no Lua ran: the profiler
+/// counts it (one atomic load while recording is off). A record with no handler for `hook` had
+/// nothing to skip, so `has` false records nothing.
+pub(crate) fn skipped(module: &LuaMod, hook: &str, has: bool) {
+    if has {
+        crate::profile::skipped(module.id(), hook);
+    }
+}
+
+/// Warns once that `module`'s `nouns` (goals, behaviors) were skipped by the window budget. `warned`
+/// is the mod's own flag for them (`SkipWarned`); the line is the same each time, and `warn_once`
+/// would log it only the first time anyway.
+pub(crate) fn warn_skipped(module: &LuaMod, warned: &AtomicBool, nouns: &str) {
+    if warned.load(Ordering::Relaxed) || warned.swap(true, Ordering::Relaxed) {
+        return;
+    }
+    let id = module.id();
+    warn_once(
+        id,
+        &format!("{id}: {nouns}: over the shared time budget; some {nouns} were skipped"),
+    );
 }
 
 /// Runs one turn of `handler` on the deadline `limit` (`message` names a turn the deadline stops). `body`

@@ -1,5 +1,6 @@
 //! The Lua profiler: per mod and hook, how many handler calls ran, their total and longest time,
-//! and how many failed. Recording is off by default and `profile_enable(true)` turns it on (the
+//! how many failed, and how many calls the goal budget skipped without running Lua (`goal_budget`:
+//! a skipped goal or behavior turn is otherwise silent). Recording is off by default and `profile_enable(true)` turns it on (the
 //! `/luaprofile` command does). Off, a handler call costs one relaxed atomic load and reads no
 //! clock. On, one call reads the clock twice ([`timed`]); no allocation happens unless a mod or a
 //! hook is seen for the first time.
@@ -26,6 +27,8 @@ pub struct ModProfile {
     pub total_ns: u64,
     pub max_ns: u64,
     pub errors: u64,
+    /// The calls the goal budget skipped: no Lua ran for them, so they are not in `calls`.
+    pub skipped: u64,
 }
 
 #[derive(Debug, Default, Clone, Copy)]
@@ -34,6 +37,7 @@ struct Stats {
     total_ns: u64,
     max_ns: u64,
     errors: u64,
+    skipped: u64,
 }
 
 static ENABLED: AtomicBool = AtomicBool::new(false);
@@ -70,6 +74,7 @@ pub fn profile_snapshot() -> Vec<ModProfile> {
                 total_ns: s.total_ns,
                 max_ns: s.max_ns,
                 errors: s.errors,
+                skipped: s.skipped,
             })
         })
         .collect()
@@ -92,7 +97,29 @@ pub(crate) fn timed<T>(
     out
 }
 
+/// Records one call of mod `mod_id` for `hook` that the goal budget skipped, when recording is on.
+/// When recording is off this is one relaxed atomic load.
+pub(crate) fn skipped(mod_id: &str, hook: &str) {
+    if !profile_enabled() {
+        return;
+    }
+    with_row(mod_id, hook, |s| s.skipped = s.skipped.saturating_add(1));
+}
+
 fn record(mod_id: &str, hook: &str, ns: u64, error: bool) {
+    with_row(mod_id, hook, |s| {
+        s.calls = s.calls.saturating_add(1);
+        s.total_ns = s.total_ns.saturating_add(ns);
+        s.max_ns = s.max_ns.max(ns);
+        if error {
+            s.errors = s.errors.saturating_add(1);
+        }
+    });
+}
+
+/// Runs `update` on the row of `mod_id` for `hook`, made on first sight; a hook past the mod's
+/// [`MAX_HOOKS_PER_MOD`] has no row and is not recorded.
+fn with_row(mod_id: &str, hook: &str, update: impl FnOnce(&mut Stats)) {
     let mut store = store();
     if !store.contains_key(mod_id) {
         store.insert(mod_id.to_owned(), BTreeMap::new());
@@ -106,14 +133,8 @@ fn record(mod_id: &str, hook: &str, ns: u64, error: bool) {
         }
         hooks.insert(hook.to_owned(), Stats::default());
     }
-    let Some(s) = hooks.get_mut(hook) else {
-        return;
-    };
-    s.calls = s.calls.saturating_add(1);
-    s.total_ns = s.total_ns.saturating_add(ns);
-    s.max_ns = s.max_ns.max(ns);
-    if error {
-        s.errors = s.errors.saturating_add(1);
+    if let Some(s) = hooks.get_mut(hook) {
+        update(s);
     }
 }
 
