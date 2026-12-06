@@ -59,8 +59,11 @@ To play, use [the launcher](../launcher/README.md); the project site is [playhor
 - [Exact-build native dylib probe](native-dylib-probe.md): developer probe checking exact-build dynamic linking against a prebuilt SDK.
 - [Shader packs](shaders.md): Horizon's own WGSL shader packs, how to make and check one (`horizon-shader`).
 - [The modding book](modding/src/introduction.md): content mods (data) and native mods (Rust), how to make, install and publish them. [Native mods](modding/src/how-to/native-mods.md): how the launcher builds them. [Hook counterparts](https://github.com/horizon-rust/horizon/tree/main/crates/horizon-mod-vocab/src/hooks): the NeoForge and Fabric catalog conventions.
-- [Lua mods](event-horizon/lua-modding.md): Event Horizon's sandboxed Luau mods: the `.hlua` package and its manifest, discovery and load order, the time and memory limits, write powers granted by the owner, the Mods screen, and how to check a mod.
-- [Lua sample mods](event-horizon/lua-samples/README.md): four small Luau mods (loot hook, a setting with a translation, loot functions, loot drops) to copy into `lua-mods/`, each checked with `event-horizon-lua-check`.
+- [Event Horizon direction](event-horizon/DIRECTION.md): product shape, modkit obsolete, demand-driven API, packaging goals, and forbidden agent-process patterns.
+- [Event Horizon agents](event-horizon/AGENTS.md): short rules for agents on this fork (read direction first).
+- [Rust or Lua](event-horizon/rust-or-lua.md): where a feature goes (verbs vs composition).
+- [Lua mods](event-horizon/lua-modding.md): Event Horizon's sandboxed Luau mods as implemented today: package, discovery, limits, powers, Mods screen.
+- [Lua sample mods](event-horizon/lua-samples/README.md): engine samples/tests only (not the real parasite mod), checked with `event-horizon-lua-check`.
 - [Developer tools](event-horizon/dev-tools.md): the in-game windows and owner-only commands for mod makers (`/inspect`, `/goals`, `/nav`, `/watch`, `/blockinfo`, `/lua`, `/console`, `/luareload`), how to turn them on, and the Lua console.
 - [Taking a new upstream version](event-horizon/sync.md): finding the pin, the by-hand merge, regenerating the Lua bindings, the contract hashes and the checks to run.
 - [Upgrading a 26.2 data pack](datapack-upgrade.md): `horizon-port-pack upgrade-datapack` rewrites a 26.2 worldgen pack in 26.3's formats, and how the rewrite is checked against vanilla.

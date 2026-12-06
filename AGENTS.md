@@ -6,6 +6,11 @@ feature; performance work may differ inside as long as it stays compatible with 
 this page tells you where things are.
 Feature → files → harness for the most-changed areas: [docs/architecture.md](docs/architecture.md).
 
+**This fork's Lua work (Event Horizon):** read
+[docs/event-horizon/DIRECTION.md](docs/event-horizon/DIRECTION.md) and
+[docs/event-horizon/AGENTS.md](docs/event-horizon/AGENTS.md) before Lua or fork-process work.
+horizon-modkit is obsolete; do not reintroduce “never rewrite / never audit / generate the next verb.”
+
 ## Rules that bite
 
 - **Never commit Mojang's files**: game jars, assets, decompiled source, prepared resources (`.local/`).

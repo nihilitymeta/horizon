@@ -1,5 +1,8 @@
 # Design: new screens for Lua mods
 
+> **Proposal only.** Not the roadmap. Do not implement from this note alone — see
+> [DIRECTION.md](DIRECTION.md).
+
 Goal: a Lua mod can open its own screen (a status panel, a harvest window, a settings page) without Rust
 written per screen. Rule from [rust-or-lua.md](rust-or-lua.md): Rust provides the verbs, Lua composes them.
 The parasite mod needs this for new UIs (see the handoffs). This note is the design and the split into cards;

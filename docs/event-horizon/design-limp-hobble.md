@@ -1,5 +1,8 @@
 # Design: limp and hobble when a limb changes
 
+> **Proposal / measurement note.** Not a standalone roadmap. See
+> [DIRECTION.md](DIRECTION.md).
+
 Goal: a mob whose leg grows, shrinks or is missing should move differently, not only look different.
 Rule from [rust-or-lua.md](rust-or-lua.md): Rust provides the verbs, Lua composes them.
 
