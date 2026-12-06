@@ -1291,10 +1291,60 @@ impl Game<'_> {
         }
         if !self.cmds.attributes.contains_key(&t) {
             let ty = self.target_type(t);
-            let map = self.motion.attributes.create(&ty)?;
+            let mut map = self.motion.attributes.create(&ty)?;
+            // A mob's or a stand's live map already holds what its save
+            // loaded and what writes set (#123): the command's map starts
+            // from it, not from the type's defaults.
+            for (name, packed) in self.live_attribute_entries(t) {
+                if let Some(id) = self.motion.attributes.id(&name) {
+                    map.edit(id, |value, observer| value.apply(&packed, observer));
+                }
+            }
             self.cmds.attributes.insert(t, map);
         }
         self.cmds.attributes.get_mut(&t)
+    }
+    /// The instances of a mob's or an armor stand's live attribute map (built
+    /// by the read if this is its first use): attribute id, base and
+    /// permanent modifiers, as the save writes them.
+    fn live_attribute_entries(
+        &self,
+        t: Target,
+    ) -> Vec<(String, horizon_world::attributes::Packed)> {
+        let catalog = &self.motion.attributes;
+        let (live, entity, seed) = match t {
+            Target::Mob(id) => {
+                let Some(m) = self.mobs.iter().find(|m| m.id == id) else {
+                    return Vec::new();
+                };
+                let seed = || {
+                    horizon_client::entity_nbt::attribute_entries(m)
+                        .into_iter()
+                        .map(|(_, entry)| entry)
+                        .collect()
+                };
+                (&m.extra.live, m.kind.id.clone(), Some(seed))
+            }
+            Target::Stand(id) => {
+                let Some(a) = self.armor_stands.iter().find(|a| a.id == id) else {
+                    return Vec::new();
+                };
+                (&a.live, "minecraft:armor_stand".to_owned(), None)
+            }
+            _ => return Vec::new(),
+        };
+        let _ = live.read(
+            catalog,
+            &entity,
+            "minecraft:movement_speed",
+            horizon_world::attribute_map::ValueKind::Base,
+            || seed.map_or_else(Vec::new, |seed| seed()),
+        );
+        live.built()
+            .into_iter()
+            .flat_map(|map| map.instances())
+            .map(|(_, key, instance)| (key.name().to_owned(), instance.pack()))
+            .collect()
     }
     /// A sulfur cube's body archetype attributes live on its own map, beside
     /// the archetype's transient modifiers.

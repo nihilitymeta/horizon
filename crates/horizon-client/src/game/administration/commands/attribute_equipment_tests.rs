@@ -79,3 +79,25 @@ fn a_lowered_maximum_lowers_health_and_gear_counts_for_attributes() {
         assert!(ok && said.ends_with("is 8.0"), "armor get {said:?}");
     });
 }
+
+const SCALED: &str = "00000af1-0000-0000-0000-000000000003";
+
+/// A mob that loads with a saved attribute base (`attributes` in its entity
+/// data, as a world's save has it) answers `/attribute ... get` with that
+/// base, not the type's default (#123).
+#[test]
+#[ignore = "daily"]
+fn attribute_get_reads_the_saved_base_of_a_loaded_mob() {
+    with_game(|game| {
+        assert!(game.run_command(
+            "summon minecraft:zombie 8.5 200 2.5 {UUID:[I;2801,0,0,3],NoAI:1b,NoGravity:1b,Silent:1b,PersistenceRequired:1b,attributes:[{id:\"minecraft:scale\",base:3.0d}]}"
+        ));
+        let (ok, said) = say(game, &format!("attribute {SCALED} minecraft:scale get"));
+        assert!(ok && said.ends_with("is 3.0"), "scale get {said:?}");
+        let (ok, said) = say(
+            game,
+            &format!("attribute {SCALED} minecraft:scale base get"),
+        );
+        assert!(ok && said.ends_with("is 3.0"), "scale base get {said:?}");
+    });
+}

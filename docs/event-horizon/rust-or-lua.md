@@ -94,6 +94,8 @@ Starting in Rust when Lua would have done costs a build for every tweak.
   type's own `attributes` on top (`with_content_entity_rows`, `game/runtime/resource_load.rs`), so `armor`,
   `minecraft:scale` and the rest exist on a mod mob for `/attribute` and Lua `attribute_value` /
   `set_attribute_base`.
+  Gap 3 is closed (#123): the command's own attribute map starts from the mob's live map (what its save loaded and
+  what writes set), so `/attribute ... get` after a reload answers the saved base.
   Until the others are fixed, size a mod type with its `width`, `height` and `eye_height` keys (#113): the server and
   the clients read them from the type's row.
 - **Writes need a power** the mod asks for and the owner grants (`powers.rs`, `lua-modding.md`). A write
