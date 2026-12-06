@@ -72,6 +72,17 @@ docs and new work:
 - **“Generate the next verb” / “bind everything before authors ask.”** Codegen exists to
   keep bindings honest after a needed `mod_api` change. It is not a roadmap. Coverage
   percentages are not goals.
+  - **Binder / hook freeze (`EVE-59`):** Growth of emitted hooks and new hostcall
+    families is **frozen** unless a filed "blocked by missing verb" issue from the
+    parasite port (`EVE-9`) cites a concrete script file path. Skipped hot-path entries
+    in `hooks_coverage.txt` ("needs measurement") stay skipped and are not a work queue.
+- **“Optimize Lua goals for swarms.”** Lua goals (`horizon.entity_part` `goals = {...}`)
+  are for a **small number** of decision or behavior picks per mob, not per-tick swarm
+  loops across crowds. Dense mobs blow the shared goal budget even when handlers are
+  nearly empty (`EVE-27`, measured at ~114 clumped cows). Crowds and swarms belong in
+  **Rust goals** registered or named from Lua; do **not** open PRs optimizing the Lua
+  goal path for 100-mob swarms unless a parasite branch is blocked *and* Rust goals are
+  insufficient (`EVE-58`).
 - **Design epics without a parasite owner asking.** Proposal notes may exist; they are
   not commitments and must not drive PRs by themselves.
 - **New docs or features that teach a separate Lua storefront** (new `.hlua`-only tools,

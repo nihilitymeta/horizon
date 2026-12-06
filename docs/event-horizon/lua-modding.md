@@ -352,6 +352,27 @@ Limits on declarations, per mod (`declare.rs`):
 
 - An id (`horizon.block`, `horizon.item`, `horizon.block_entity_type`, `horizon.world_fluid`, a part's id, a template) is at most 128 bytes (`MAX_ID_CHARS`). A path has no `..` segment and does not start with `/`.
 
+### Mob goals (`entity_part`)
+
+Attach AI goals to an existing entity type with `horizon.entity_part(id, { goals = { ... } })`
+(at most 8 goals per part, priority `0` to `20`, `declare.rs`):
+
+```luau
+horizon.entity_part("minecraft:cow", {
+	goals = {
+		{
+			name = "my_mod:cow_idle",
+			priority = 5,
+			flags = { "look" },
+			can_use = function(e) return true end,
+			tick = function(e) e.ctx:look_at(0, 64, 0, 10, 30) end,
+		},
+	},
+})
+```
+
+- **Few decisions per mob, not swarms:** Lua goals are meant for a **small number** of decision or behavior picks per mob (see `goal_budget.rs`: `1 ms` per turn, `4 ms` shared per `50 ms` window). When many mobs stand close together and run simultaneous `can_use`/`tick` callbacks, per-mob overhead blows the server tick even with minimal script logic (measured in [`EVE-27`](https://linear.app/eventhorizonlua/issue/EVE-27/lua-goal-calls-get-much-slower-when-many-mobs-stand-close-together) / GitHub `#70` across ~114 clumped cows). Crowds and swarms belong in **Rust goals** registered or named from Lua — see [rust-or-lua.md](rust-or-lua.md).
+
 ## Declaring a mob
 
 A mod adds a mob type with a data file, `data/<mod id>/horizon/entity_type/<name>.json`, with no script.
