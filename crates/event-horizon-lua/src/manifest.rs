@@ -73,6 +73,14 @@ impl Side {
             _ => None,
         }
     }
+
+    pub fn from_horizon(side: horizon_mod_package::manifest::Side) -> Side {
+        match side {
+            horizon_mod_package::manifest::Side::Client => Side::Client,
+            horizon_mod_package::manifest::Side::Server => Side::Server,
+            _ => Side::Both,
+        }
+    }
 }
 
 /// A capability a mod asks for. This chunk only records the request; nothing is unlocked.
@@ -240,6 +248,116 @@ impl Manifest {
             entries: entries(&table)?,
             powers: powers(&table)?,
             settings,
+        })
+    }
+
+    /// Converts a validated Horizon package manifest (`horizon-mod.toml` with `[lua]`) into a
+    /// checked Lua host [`Manifest`], applying the same entry, power and settings rules.
+    pub fn from_horizon(
+        m: &horizon_mod_package::Manifest,
+        has_icon: bool,
+    ) -> Result<Manifest, Refusal> {
+        let lua = m.lua.as_ref().ok_or(Refusal::NotLuaPackage)?;
+        if !valid_id(&m.id) {
+            return Err(Refusal::BadId);
+        }
+        if reserved_id(&m.id) {
+            return Err(Refusal::ReservedId);
+        }
+        let name = if m.name.is_empty() {
+            m.id.clone()
+        } else {
+            bounded_text(&m.name, "name", MAX_NAME, false)?.to_string()
+        };
+        let version = bounded_text(&m.version, "version", MAX_VERSION, false)?.to_string();
+        if dep_version(&version).is_err() {
+            return Err(Refusal::BadVersion);
+        }
+        let authors = if m.authors.len() > MAX_AUTHORS {
+            return Err(too_many("authors", MAX_AUTHORS));
+        } else {
+            m.authors
+                .iter()
+                .map(|a| bounded_text(a, "authors", MAX_AUTHOR, false).map(str::to_string))
+                .collect::<Result<Vec<_>, _>>()?
+        };
+        let license = bounded_text(&m.license, "license", MAX_LICENSE, false)?.to_string();
+        let description =
+            bounded_text(&m.description, "description", MAX_DESCRIPTION, true)?.to_string();
+
+        let entries = match &lua.entries {
+            None => vec![DEFAULT_ENTRY.to_string()],
+            Some(list) => {
+                if list.is_empty() {
+                    return Err(Refusal::NoEntries);
+                }
+                if list.len() > MAX_ENTRIES {
+                    return Err(too_many("entries", MAX_ENTRIES));
+                }
+                let mut out = Vec::with_capacity(list.len());
+                for path in list {
+                    let fine = path.ends_with(".luau") && hlua::check_name(path).is_ok();
+                    if !fine || out.iter().any(|o| o == path) {
+                        return Err(Refusal::BadEntry {
+                            value: path.clone(),
+                        });
+                    }
+                    out.push(path.clone());
+                }
+                out
+            }
+        };
+
+        if lua.powers.len() > MAX_POWERS {
+            return Err(too_many("powers", MAX_POWERS));
+        }
+        let mut parsed_powers = Vec::with_capacity(lua.powers.len());
+        for name in &lua.powers {
+            let power = Power::from_name(name).ok_or_else(|| Refusal::UnknownPower {
+                name: name.clone(),
+            })?;
+            if parsed_powers.contains(&power) {
+                return Err(Refusal::DuplicatePower { name: name.clone() });
+            }
+            parsed_powers.push(power);
+        }
+
+        let settings_val = toml::Value::Array(
+            lua.settings
+                .iter()
+                .cloned()
+                .map(toml::Value::Table)
+                .collect(),
+        );
+        check_setting(&settings_val, 1)?;
+        crate::settings::Schema::parse(&lua.settings).map_err(Refusal::Setting)?;
+
+        let mut deps = Vec::with_capacity(m.dependencies.len());
+        for (id, spec) in &m.dependencies {
+            if !valid_id(id) || reserved_id(id) {
+                return Err(Refusal::BadDependency { id: id.clone() });
+            }
+            let details = spec.details();
+            deps.push(Dependency {
+                id: id.clone(),
+                requirement: details.version.to_string(),
+                optional: details.optional,
+            });
+        }
+
+        Ok(Manifest {
+            id: m.id.clone(),
+            name,
+            version,
+            authors,
+            license,
+            description,
+            icon: has_icon.then(|| "icon.png".to_owned()),
+            side: Side::from_horizon(m.side),
+            dependencies: deps,
+            entries,
+            powers: parsed_powers,
+            settings: lua.settings.clone(),
         })
     }
 }

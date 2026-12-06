@@ -134,8 +134,10 @@ pub struct LuaMod {
     setting_changed: bool,
     /// What the declaration pass declared; a swap of `lua` must declare the same (`swap_state`).
     fingerprint: Fingerprint,
-    /// Whether the mod was started from a dev path (`EH_LUA_MODS`): only those reload (`reload.rs`).
+    /// Whether the mod was started from a dev path (`EH_LUA_MODS` / `--dev-mod`): only those reload (`reload.rs`).
     dev: bool,
+    /// Whether the mod came from a Horizon `horizon-mod.toml` package (`.hmod` / `--dev-mod`).
+    horizon: bool,
     /// Who the mod's turns are for, shared by each of them (`hostcall::Void`): its id; the powers in
     /// effect for it, requested by its manifest and granted by the enabled-state file (`powers.rs`), set
     /// once at load (`set_powers`) and empty until then, so a mod has none by default; the owner's limits
@@ -291,6 +293,7 @@ impl LuaMod {
         let mut m = Self::from_sources(found, &scripts, settings, settings_notices)?;
         m.described = Described::of(package.manifest());
         m.icon = package.read_icon();
+        m.horizon = package.is_horizon();
         Ok(m)
     }
 
@@ -332,6 +335,11 @@ impl LuaMod {
     /// Whether the mod was started from a dev path, so `reload` may re-read its folder.
     pub(crate) fn is_dev(&self) -> bool {
         self.dev
+    }
+
+    /// Whether the mod was packaged via `horizon-mod.toml` (`.hmod` / Horizon folder).
+    pub fn is_horizon(&self) -> bool {
+        self.horizon
     }
 
     /// The icon's PNG bytes, read when the mod loaded; `None` without a usable icon.
@@ -417,6 +425,7 @@ impl LuaMod {
             setting_changed: declaration.setting_changed,
             fingerprint: built.fingerprint,
             dev: false,
+            horizon: false,
             turn_scope: Arc::new(TurnScope {
                 owner: found.id.clone(),
                 powers: Vec::new(),

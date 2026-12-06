@@ -27,6 +27,8 @@ pub struct ModList {
     /// Ids of the native mods the player turned off: they rest
     /// (`on`) until the launcher's next build leaves them out.
     pub disabled: BTreeSet<String>,
+    /// Lua write powers granted in `horizon-mods.txt`, mod id → power names (`power.<id>.<power>:true`).
+    pub powers: BTreeMap<String, BTreeSet<String>>,
     /// The keys the player chose for mods' keys, mod id → key name → key
     /// (`key.<id>.<name>:key.keyboard.x` lines).
     pub keys: BTreeMap<String, BTreeMap<String, String>>,
@@ -363,6 +365,22 @@ impl ModList {
                 entry.insert(name.to_owned(), v.trim().to_owned());
             }
         }
+        let mut powers: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+        for (k, v) in text.lines().filter_map(|l| l.split_once(':')) {
+            if v.trim() == "true"
+                && let Some((id, power)) = k
+                    .trim()
+                    .strip_prefix("power.")
+                    .and_then(|r| r.split_once('.'))
+                && !id.is_empty()
+                && !power.is_empty()
+            {
+                powers
+                    .entry(id.to_owned())
+                    .or_default()
+                    .insert(power.to_owned());
+            }
+        }
         let wasm_memory_cap_mib = text
             .lines()
             .filter_map(|l| l.split_once(':'))
@@ -372,6 +390,7 @@ impl ModList {
         Self {
             enabled,
             disabled,
+            powers,
             keys,
             wasm_memory_cap_mib,
             installed: Vec::new(),
@@ -381,6 +400,11 @@ impl ModList {
     pub fn serialize(&self) -> String {
         let on = self.enabled.iter().map(|id| format!("mod.{id}:true\n"));
         let off = self.disabled.iter().map(|id| format!("mod.{id}:false\n"));
+        let powers = self.powers.iter().flat_map(|(id, grants)| {
+            grants
+                .iter()
+                .map(move |power| format!("power.{id}.{power}:true\n"))
+        });
         let keys = self.keys.iter().flat_map(|(id, keys)| {
             keys.iter()
                 .map(move |(name, key)| format!("key.{id}.{name}:{key}\n"))
@@ -388,7 +412,7 @@ impl ModList {
         let cap = self
             .wasm_memory_cap_mib
             .map(|mib| format!("{WASM_MEMORY_CAP}:{mib}\n"));
-        on.chain(off).chain(keys).chain(cap).collect()
+        on.chain(off).chain(powers).chain(keys).chain(cap).collect()
     }
     /// The cap on each wasm group's memory this instance allows, in MiB.
     pub fn wasm_memory_cap(&self) -> u32 {
@@ -426,6 +450,7 @@ impl ModList {
         let path = dir.join(FILE);
         if self.enabled.is_empty()
             && self.disabled.is_empty()
+            && self.powers.is_empty()
             && self.keys.is_empty()
             && self.wasm_memory_cap_mib.is_none()
             && !path.exists()
@@ -744,5 +769,17 @@ mod native_setting_tests {
         assert_eq!(range.fraction(), 1.0, "2.8 snaps to 3.0");
         range.slide(-4.0);
         assert_eq!(range.fraction(), 0.0);
+    }
+
+    #[test]
+    fn lua_power_grants_round_trip() {
+        let text = "mod.lua_pack:true\npower.lua_pack.commands:true\npower.lua_pack.spawn:true\n";
+        let list = ModList::parse(text);
+        assert!(list.enabled.contains("lua_pack"));
+        assert_eq!(
+            list.powers["lua_pack"].iter().map(String::as_str).collect::<Vec<_>>(),
+            ["commands", "spawn"]
+        );
+        assert_eq!(ModList::parse(&list.serialize()), list);
     }
 }
