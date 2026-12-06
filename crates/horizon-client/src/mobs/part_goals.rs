@@ -81,6 +81,18 @@ pub trait GoalHost {
         actor: &Mob,
         world: &MobWorld<'_>,
     ) -> Option<bool>;
+    /// `Level.getEntities` while the tick holds the level's mobs (#111): `lent`
+    /// gives the held mobs whose boxes meet the query, in list order, and the
+    /// entities the game still holds follow, as `LevelRef::entities_in` walks
+    /// them. `lent` is not called where the query answers None or names
+    /// another level.
+    fn level_entities_in_lent(
+        &self,
+        level: mod_api::LevelRef,
+        min: [f64; 3],
+        max: [f64; 3],
+        lent: &mut dyn FnMut(horizon_core::geometry::Aabb, &mut Vec<mod_api::EntityRef>),
+    ) -> Option<Vec<mod_api::EntityRef>>;
     /// Run `goal`'s `op` on the mob in hand with the tick's `MobWorld`, naming
     /// `mod_id`'s `part` in a panic. None where this side runs no mod goals.
     fn run_goal(

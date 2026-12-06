@@ -270,11 +270,27 @@ impl Game<'_> {
     /// its eight intersecting parts follow players (`Level.getEntities`).
     /// During `hears_projectile_impacts`, the projectile list is taken out of
     /// the game and is not visible; it is restored for `projectile_impact`.
+    /// In a mob's goal or behavior turn the view answers it with the tick's
+    /// own mobs first (`level_entities_in_after`, #111).
     pub(super) fn level_entities_in(
         &self,
         level: LevelRef,
         min: [f64; 3],
         max: [f64; 3],
+    ) -> Option<Vec<EntityRef>> {
+        self.level_entities_in_after(level, min, max, None)
+    }
+    /// [`Self::level_entities_in`], with `lent` first where a mob tick holds the
+    /// level's mobs out of the game (#111): it gives the held mobs whose boxes
+    /// meet the query, in list order, as the walk would have met them at the
+    /// head of the mob list. The game's own lists follow, a mob `lent` already
+    /// gave not repeated. `lent` runs only on a server, for its current level.
+    pub(super) fn level_entities_in_after(
+        &self,
+        level: LevelRef,
+        min: [f64; 3],
+        max: [f64; 3],
+        lent: Option<&mut dyn FnMut(Aabb, &mut Vec<EntityRef>)>,
     ) -> Option<Vec<EntityRef>> {
         if !self.level_handle_current(level) || !min.iter().chain(&max).all(|v| v.is_finite()) {
             return None;
@@ -288,6 +304,10 @@ impl Game<'_> {
         }
         if level.dimension() != self.dim.key() {
             return None;
+        }
+        let mut found = Vec::new();
+        if let Some(lent) = lent {
+            lent(bounds, &mut found);
         }
         let mut ids = self.listed_entities_in(bounds);
         ids.extend(self.others.iter().filter_map(|entity| {
@@ -326,12 +346,20 @@ impl Game<'_> {
             }
         }
         self.append_dragon_query_ids(bounds, true, &mut ids);
-        Some(
-            ids.into_iter()
-                .map(|id| EntityRef::new(level.epoch(), id))
-                .filter(|handle| self.native_entity_target(*handle).is_some())
-                .collect(),
-        )
+        let held = ids
+            .into_iter()
+            .map(|id| EntityRef::new(level.epoch(), id))
+            .filter(|handle| self.native_entity_target(*handle).is_some());
+        if found.is_empty() {
+            return Some(held.collect());
+        }
+        let lent = found.len();
+        for handle in held {
+            if !found[..lent].contains(&handle) {
+                found.push(handle);
+            }
+        }
+        Some(found)
     }
     /// The entity lists' entities whose boxes meet `bounds`, in list order.
     fn listed_entities_in(&self, bounds: Aabb) -> Vec<u32> {

@@ -20,6 +20,7 @@ use mod_api::{
     content::crash::{ModCall, enter_native_mod},
 };
 
+mod entities_in;
 #[cfg(test)]
 mod interception_tests;
 mod live_backend;
@@ -746,6 +747,16 @@ impl mobs::part_goals::GoalHost for Game<'_> {
             None => self.native_target_team(self.native_entity_target(source)?)?,
         };
         Some(horizon_client::scoreboard::teams_allow_damage(own, other))
+    }
+
+    fn level_entities_in_lent(
+        &self,
+        level: mod_api::LevelRef,
+        min: [f64; 3],
+        max: [f64; 3],
+        lent: &mut dyn FnMut(horizon_core::geometry::Aabb, &mut Vec<EntityRef>),
+    ) -> Option<Vec<EntityRef>> {
+        self.level_entities_in_after(level, min, max, Some(lent))
     }
 
     fn run_goal(

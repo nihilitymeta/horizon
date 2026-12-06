@@ -8,8 +8,8 @@ use super::super::native_entity_refs::tests::with_game;
 use horizon_client::mobs::{self, Mob, goals::Cx};
 use horizon_core::{geometry::Vec3, random::RandomSource};
 use mod_api::{
-    EntityPart, EntityRef, Goal, GoalContext, GoalFlags, GoalRegistrar, Hooks, LivingRef, ModEntry,
-    Registrar, RegistrationContext,
+    EntityPart, EntityRef, Goal, GoalContext, GoalFlags, GoalRegistrar, Hooks, LevelRef, LivingRef,
+    ModEntry, Registrar, RegistrationContext,
 };
 use std::sync::Mutex;
 
@@ -28,6 +28,9 @@ static OTHER: Mutex<Option<EntityRef>> = Mutex::new(None);
 /// What the last tick read of `OTHER`: its health, position and a refused
 /// read (a potion check, which the snapshot does not carry).
 static READS: Mutex<Vec<(Option<f32>, Option<[f64; 3]>, bool)>> = Mutex::new(Vec::new());
+/// The box a tick asks `LevelRef::entities_in` for, and the ids each tick found in it.
+static AREA: Mutex<Option<(LevelRef, [f64; 3], [f64; 3])>> = Mutex::new(None);
+static FOUND: Mutex<Vec<Option<Vec<u32>>>> = Mutex::new(Vec::new());
 
 fn record(id: u32, call: &'static str) {
     EVENTS.lock().unwrap().push((id, call));
@@ -70,6 +73,12 @@ impl Goal for Counter {
             // another mob (only the ticking mob's own answers).
             let refused = other.rotation(cx.host()).is_some();
             READS.lock().unwrap().push((health, position, refused));
+        }
+        if let Some((level, min, max)) = *AREA.lock().unwrap() {
+            let found = level
+                .entities_in(cx.host(), min, max)
+                .map(|found| found.iter().map(|e| e.id()).collect());
+            FOUND.lock().unwrap().push(found);
         }
     }
     fn stop(&mut self, cx: &mut GoalContext<'_>) {
@@ -166,12 +175,14 @@ fn tick_goals_as(
     for (i, s) in snapshot.iter().enumerate() {
         index_by_id.entry(s.id).or_insert(i as u32);
     }
+    let grid = horizon_client::mobs::seen_grid::SeenGrid::new(snapshot.iter().map(|s| s.bounds));
     let mut test_level = horizon_client::health::TestLevel::new(0);
     let mut level = test_level.level();
     let mut events = Vec::new();
     {
         let mut w = game.mob_world_base(&snapshot);
         w.others_index = Some(&index_by_id);
+        w.others_grid = Some(&grid);
         w.player = player;
         w.player_identity = identity;
         let mut selector = std::mem::take(&mut mobs[index].ai.goals);
@@ -297,6 +308,31 @@ fn reads_answer_the_tick_view_and_refuse_what_it_lacks() {
             !refused,
             "a read the view refuses: not carried by the snapshot"
         );
+    });
+}
+
+#[test]
+#[ignore = "daily"]
+fn entities_in_finds_the_mobs_the_tick_holds_out_of_the_level() {
+    EVENTS.lock().unwrap().clear();
+    FOUND.lock().unwrap().clear();
+    install_game_mods();
+    with_game(|game| {
+        // Inside the box: the ticking zombie, 41 and 43. Outside: 42 and 44
+        // (its box starts at x 6.2). 45 stands inside but is removed.
+        zombie(game, 40, [0.5, 65.0, 0.5]);
+        zombie(game, 41, [2.5, 65.0, 2.5]);
+        zombie(game, 42, [30.5, 65.0, 30.5]);
+        zombie(game, 43, [-3.5, 65.0, 1.5]);
+        zombie(game, 44, [6.5, 65.0, 6.5]);
+        zombie(game, 45, [1.5, 65.0, -2.5]);
+        game.mobs[5].removed = true;
+        let level = game.level(game.dim.id()).unwrap();
+        *AREA.lock().unwrap() = Some((level, [-5.0, 60.0, -5.0], [5.0, 70.0, 5.0]));
+        tick_goals(game, 0);
+        *AREA.lock().unwrap() = None;
+        let found = FOUND.lock().unwrap().last().cloned();
+        assert_eq!(found, Some(Some(vec![40, 41, 43])), "in list order");
     });
 }
 

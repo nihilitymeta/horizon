@@ -127,6 +127,9 @@ pub(super) const GOAL_VIEW_READS: &[&str] = &[
     "mob_left_handed",
     "mob_can_pick_up_loot",
     "mob_no_action_time",
+    // The level's own box query (#111): the tick holds the level's mobs, so the
+    // view answers them from its snapshot, near the box, before the game's lists.
+    "level_entities_in",
 ];
 
 /// The handle types whose backend reads are entity data (arismoko/horizon#1077): a read taking

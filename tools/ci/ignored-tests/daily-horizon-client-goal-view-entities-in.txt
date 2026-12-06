@@ -1,0 +1,2 @@
+# A goal's `LevelRef::entities_in` over the mobs its tick holds (#111), on prepared vanilla resources.
+horizon-client game::native_goal_ticks::tests::entities_in_finds_the_mobs_the_tick_holds_out_of_the_level lib daily resources
