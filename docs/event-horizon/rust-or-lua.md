@@ -90,7 +90,11 @@ Starting in Rust when Lua would have done costs a build for every tweak.
   3. After `stop` and a restart, the zombie's save has `{id:"minecraft:scale",base:3.0d}` and Lua's
      `attribute_value` reads 3, but `/attribute ... minecraft:scale get` answers 1.0 (the command's map is not
      seeded from the save). The box was unscaled before and after.
-  Until these are fixed, size a mod type with its `width`, `height` and `eye_height` keys (#113): the server and
+  Gap 1 is closed (#121): a content mod's living entity type takes its template's attribute-catalog row with the
+  type's own `attributes` on top (`with_content_entity_rows`, `game/runtime/resource_load.rs`), so `armor`,
+  `minecraft:scale` and the rest exist on a mod mob for `/attribute` and Lua `attribute_value` /
+  `set_attribute_base`.
+  Until the others are fixed, size a mod type with its `width`, `height` and `eye_height` keys (#113): the server and
   the clients read them from the type's row.
 - **Writes need a power** the mod asks for and the owner grants (`powers.rs`, `lua-modding.md`). A write
   nobody has reviewed is denied.

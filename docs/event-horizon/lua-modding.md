@@ -371,11 +371,10 @@ is a copy of a vanilla template with a few overrides (`entity_type.rs` in `horiz
 | `sounds`, `shadow_radius`, `shadow_strength`, `passenger_attachments` | Overrides of the template's. |
 | `item`, `damage` | For a thrown type (the snowball template) only. |
 
-`minecraft:scale` does not resize a mod mob yet (checked 2026-12-05 on a headless dedicated server, #114): a type
-declared by a data file has no `minecraft:scale` attribute, so a template override `"minecraft:scale": 2.0` has no
-effect, `/attribute` answers "has no attribute Scale" and `LivingRef:set_attribute_base("minecraft:scale", v)`
-returns false. Even for a vanilla mob the server keeps the unscaled box and eyes. Use `width`, `height` and
-`eye_height` for a mob's size. Details and how it was measured: [rust-or-lua.md](rust-or-lua.md).
+A living type has its template's attributes, with its `attributes` overrides on top: `armor`, `minecraft:scale` and
+the rest answer `/attribute` and Lua `attribute_value` / `set_attribute_base`. `minecraft:scale` does not resize a
+mob's box and eyes on the server yet (checked 2026-12-05, #114); use `width`, `height` and `eye_height` for a mob's
+size. Details and how it was measured: [rust-or-lua.md](rust-or-lua.md).
 
 A new body shape or behaviour needs a change in the game, not in the mod. See [rust-or-lua.md](rust-or-lua.md).
 

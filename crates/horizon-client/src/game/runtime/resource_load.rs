@@ -6,6 +6,9 @@ use super::*;
 #[cfg(test)]
 #[path = "incoming_tests/resource_load_scope.rs"]
 mod scope_tests;
+#[cfg(test)]
+#[path = "incoming_tests/resource_load_content_rows.rs"]
+mod content_rows_tests;
 
 pub(super) const STAGE_LINES: [&str; 10] = [
     "Loading menu",
@@ -379,6 +382,15 @@ pub(super) fn gameplay_tables(
                 motion.attributes =
                     std::sync::Arc::new(with_mod_widened_bounds(&motion.attributes, widenings)?);
             }
+            // A content mod's living entity types take their template's row
+            // with their own `attributes` on top (nihilitymeta/horizon#121),
+            // before a native declaration may replace one.
+            let entity_types: serde_json::Value =
+                horizon_world::json_file::read(&root.join("entity-types.json"))?;
+            motion.attributes = std::sync::Arc::new(with_content_entity_rows(
+                &motion.attributes,
+                &entity_types,
+            )?);
             // arismoko/horizon#845: a mod's declared attribute sets
             // (`EntityAttributeCreationEvent`) become their entity types' rows
             // in the live attribute map's catalog — the one record the mob
@@ -420,6 +432,48 @@ pub(super) fn gameplay_tables(
         facts,
         gameplay_projection,
     })
+}
+
+/// The catalog with a row for each content mod entity type of `entity_types`
+/// (`entity-types.json`; the content root adds a row with a `template` for
+/// each mod type): the template's catalog row, with the attributes the type's
+/// row sets differently from its template's on top. A type without a catalog
+/// template (a thrown one) gets none.
+pub(super) fn with_content_entity_rows(
+    catalog: &horizon_world::attributes::entity::Catalog,
+    entity_types: &serde_json::Value,
+) -> std::result::Result<horizon_world::attributes::entity::Catalog, String> {
+    let mut catalog = catalog.clone();
+    let Some(rows) = entity_types.as_object() else {
+        return Ok(catalog);
+    };
+    for (id, row) in rows {
+        let Some(template) = row.get("template").and_then(|t| t.as_str()) else {
+            continue;
+        };
+        if catalog.entity_row(id).is_some() || catalog.entity_row(template).is_none() {
+            continue;
+        }
+        let template_set = rows.get(template).and_then(|t| t.get("attributes"));
+        let overrides: Vec<(String, f64)> = row
+            .get("attributes")
+            .and_then(|a| a.as_object())
+            .into_iter()
+            .flatten()
+            .filter_map(|(name, value)| {
+                let value = value.as_f64()?;
+                let same = template_set
+                    .and_then(|t| t.get(name))
+                    .and_then(|t| t.as_f64())
+                    == Some(value);
+                (!same).then(|| (name.clone(), value))
+            })
+            .collect();
+        catalog = catalog
+            .with_entity_row(id, template, &overrides)
+            .map_err(|error| format!("mod entity type {id}: {error}"))?;
+    }
+    Ok(catalog)
 }
 
 /// The catalog with the attribute types mods declared (arismoko/horizon#812,
