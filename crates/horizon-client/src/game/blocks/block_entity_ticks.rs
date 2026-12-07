@@ -321,6 +321,8 @@ impl Game<'_> {
         };
         let this = &mut *enclosing.game;
         this.fire_pending_block_entity_loads();
+        // Outside every handler turn, with each block entity in its place.
+        this.update_redstone_outputs();
         this.tick_mount_menu();
         this.tick_craft_table();
         this.tick_container_reach();

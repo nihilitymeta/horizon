@@ -10,6 +10,7 @@ BlockEntityRef::set_changed
 BlockEntityRef::set_data_slot
 BlockEntityRef::set_data_slots
 BlockEntityRef::set_name
+BlockEntityRef::set_redstone_output
 BossBarRef::add_player
 BossBarRef::set_color
 BossBarRef::set_create_world_fog

@@ -9,6 +9,7 @@ use horizon_client::{
     world::World,
 };
 use horizon_core::nbt::{Compound, Tag};
+use horizon_core::{geometry::Direction, position::BlockPos};
 use horizon_items::items::ItemStack;
 use horizon_world::registry::BlockStateId;
 use mod_api::__private::game::*;
@@ -344,6 +345,90 @@ impl Game<'_> {
         }
         self.write_mod_block_entity(key, |block_entity| block_entity.data[index] = value);
         Ok(true)
+    }
+
+    /// The redstone strength a mod block entity gives out of its `side` face, as its last
+    /// `set_redstone_output` stored it. None for a stale/missing/vanilla entity or a client.
+    pub(super) fn block_entity_redstone_output(
+        &self,
+        entity: BlockEntityRef,
+        side: Direction,
+    ) -> Option<i32> {
+        if !self.is_logical_server() {
+            return None;
+        }
+        let (_, BlockEntity::Mod(block_entity)) = self.native_block_entity_target(entity)? else {
+            return None;
+        };
+        Some(block_entity.redstone_output(side as usize))
+    }
+
+    /// Store the redstone strength a mod block entity gives out of its `side` face. The
+    /// signal is answered from the store (`mod_redstone_output`); the face's neighbours hear
+    /// of a change at the level's next block entity pass (`update_redstone_outputs`), once the
+    /// turn that set it has closed. Ok(false) for a vanilla entity or no change.
+    pub(super) fn block_entity_set_redstone_output(
+        &mut self,
+        entity: BlockEntityRef,
+        side: Direction,
+        strength: i32,
+    ) -> Result<bool, BlockEntityError> {
+        let key = self
+            .native_block_entity_write_key(entity)
+            .ok_or(BlockEntityError::Stale)?;
+        let Some(block_entity) = self.mod_block_entity_write_target(key) else {
+            return Ok(false);
+        };
+        let face = side as usize;
+        if block_entity.redstone_output(face) == strength.clamp(0, 15) {
+            return Ok(false);
+        }
+        self.journal_block_entity(key);
+        let BlockEntity::Mod(block_entity) = self.world.block_entities.get_mut(&key).unwrap()
+        else {
+            unreachable!("resolved mod holder replaced before its write")
+        };
+        block_entity.set_redstone_output(face, strength);
+        self.world.modified.insert((key.0 >> 4, key.2 >> 4));
+        self.world.block_entities.queue_redstone_update(key, face as u8);
+        Ok(true)
+    }
+
+    /// `RedstoneUtil.propagateRedstoneOutput` for each face whose stored output changed since
+    /// the last pass (ComputerCraft's computer, on its server tick): the neighbour on that
+    /// face hears that the block changed, then that neighbour's own neighbours but the block
+    /// itself. A face whose block entity is gone since is skipped.
+    pub(in crate::game) fn update_redstone_outputs(&mut self) {
+        if !self.is_logical_server() {
+            return;
+        }
+        let updates = self.world.block_entities.take_redstone_updates();
+        if updates.is_empty() {
+            return;
+        }
+        for (key, face) in updates {
+            if !matches!(self.world.block_entities.get(&key), Some(BlockEntity::Mod(_))) {
+                continue;
+            }
+            let side = Direction::ALL[usize::from(face)];
+            let state = self.world.block(key.0, key.1, key.2);
+            let [dx, dy, dz] = side.normal();
+            let neighbour = BlockPos::new(key.0 + dx, key.1 + dy, key.2 + dz);
+            self.with_level(|b, level, ticks| {
+                let block = b.block(state);
+                b.neighbor_changed_at(level, ticks, neighbour, block);
+                b.neighbour_update(
+                    level,
+                    ticks,
+                    neighbour,
+                    block,
+                    horizon_core::neighbour_update::NeighbourUpdate::NeighboursExcept(
+                        side.opposite(),
+                    ),
+                );
+            });
+        }
+        let _ = self.process_level_events();
     }
 
     /// Sizes a mod block entity's menu data explicitly, using the same write

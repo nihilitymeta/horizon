@@ -2686,6 +2686,30 @@ fn queued_client_update_fields_are_not_saved_or_taken_by_a_save() {
 }
 
 #[test]
+fn a_mod_block_entitys_redstone_output_saves_beside_the_mods_fields() {
+    let saved = horizon_core::nbt::parse_snbt(
+        r#"{id:"wet:container",x:1,y:64,z:2,program:"relay","horizon:redstone_output":[B;0b,0b,0b,0b,3b,15b]}"#,
+    )
+    .unwrap()
+    .0;
+    let (pos, back) = decode_block_entity(&saved).expect("mod block entity");
+    let crate::containers::BlockEntity::Mod(m) = &back else {
+        panic!("not a mod's");
+    };
+    // West (3) and east (15) load; the mod's compound never holds the engine's key.
+    assert_eq!(m.redstone_outputs(), [0, 0, 0, 0, 3, 15]);
+    assert!(!m.nbt.contains_key(&"horizon:redstone_output".into()));
+    assert_eq!(
+        m.nbt.get(&"program".into()),
+        Some(&Tag::String("relay".into()))
+    );
+    assert_eq!(
+        block_entity_encode::encode(pos, &back, "wet:container"),
+        saved
+    );
+}
+
+#[test]
 fn mod_block_entity_round_trips() {
     let saved = horizon_core::nbt::parse_snbt(
             r#"{id:"gtmod:macerator",x:5,y:-60,z:12,energy:1200L,progress:7,Items:[{Slot:0b,id:"minecraft:iron_ore",count:3}]}"#,
