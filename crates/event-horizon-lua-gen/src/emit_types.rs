@@ -832,6 +832,7 @@ fn field_convertible(ty: &TypeIr, borrowed: bool, family: bool, plain: &Plain) -
     }
     match ty {
         TypeIr::List(elem) => borrowed && list_convertible(elem, plain),
+        TypeIr::Named(name) if name == "EffectKey" => true,
         _ => convertible(ty, plain),
     }
 }

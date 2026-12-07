@@ -23,6 +23,7 @@ mod data_maps;
 #[cfg(test)]
 mod data_maps_tests;
 pub mod declare;
+pub mod dev_lua;
 mod disconnect;
 pub mod discover;
 #[cfg(test)]
@@ -63,6 +64,7 @@ mod nbt_merge;
 #[cfg(test)]
 mod nbt_merge_tests;
 pub mod package;
+pub use dev_lua::{DevInspectHandler, register_dev_inspect};
 pub mod powers;
 pub mod profile;
 pub mod provider;

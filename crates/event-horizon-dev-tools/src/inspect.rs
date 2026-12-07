@@ -165,6 +165,33 @@ pub fn tick(host: &mut dyn ServerHost) {
     run(&mut Live { host });
 }
 
+/// Opens the live inspect data window for `entity_id` when invoked from Lua (`horizon.dev.inspect`),
+/// enforcing the single-player owner rule used by `/inspect`.
+pub(crate) fn open_from_lua(
+    host: &mut dyn ServerHost,
+    player: mod_api::PlayerRef,
+    entity_id: u32,
+) -> bool {
+    let Some(owner) = host.dev_server_owner() else {
+        return false;
+    };
+    if player.uuid() != owner {
+        return false;
+    }
+    let Some(entity) = host.entity(entity_id) else {
+        return false;
+    };
+    let Some(level) = entity.level(host) else {
+        return false;
+    };
+    let Some(dimension) = host.dev_level_dimension(level) else {
+        return false;
+    };
+    observe::remember(&[(entity_id, Some(dimension))]);
+    observe::add(&[entity_id], observe::View::Data);
+    true
+}
+
 /// The tick's steps, over the seam. The guests' clients' commands and pages (5c-d2) are not ported:
 /// they run here once their chunk lands.
 fn run(server: &mut dyn Server) {
@@ -576,5 +603,96 @@ mod tests {
         *TICKS.lock().unwrap() = 9;
         world_closed();
         assert_eq!(*TICKS.lock().unwrap(), 0);
+    }
+
+    struct LuaInspectHost {
+        owner: Option<u128>,
+        target_id: Option<u32>,
+    }
+
+    impl mod_api::Host for LuaInspectHost {
+        fn backend(&self) -> Option<mod_api::BackendRef<'_>> {
+            Some(mod_api::__private::game::BackendRefOf::of(self))
+        }
+    }
+    mod_api::impl_host_areas!(LuaInspectHost, except(entities));
+    impl mod_api::prelude::EntitiesHost for LuaInspectHost {
+        fn entity(&self, id: u32) -> Option<EntityRef> {
+            (self.target_id == Some(id)).then(|| EntityRef::new(mod_api::WorldEpoch::new(1), id))
+        }
+    }
+
+    impl ServerHost for LuaInspectHost {}
+    mod_api::impl_server_host_areas!(LuaInspectHost, except(dev_inspect));
+    impl mod_api::prelude::DevInspectServerHost for LuaInspectHost {
+        fn dev_server_owner(&self) -> Option<u128> {
+            self.owner
+        }
+        fn dev_level_dimension(&self, _level: mod_api::LevelRef) -> Option<String> {
+            Some(OVERWORLD.to_owned())
+        }
+    }
+
+    impl mod_api::Backend for LuaInspectHost {}
+    mod_api::impl_backend_areas!(LuaInspectHost, except(entities));
+    impl mod_api::prelude::EntitiesBackend for LuaInspectHost {
+        fn entity_level(&self, _entity: EntityRef) -> Option<mod_api::LevelRef> {
+            Some(mod_api::LevelRef::new(
+                mod_api::WorldEpoch::new(1),
+                mod_api::DimensionKey::OVERWORLD,
+            ))
+        }
+    }
+
+    #[test]
+    fn open_from_lua_checks_owner_and_opens_data_view() {
+        let _guard = store_guard();
+        observe::reset();
+
+        let caller = mod_api::__private::game::player_ref(
+            EntityRef::new(mod_api::WorldEpoch::new(1), 7),
+            99,
+        );
+
+        // No owner (dedicated server) -> refused.
+        let mut no_owner = LuaInspectHost {
+            owner: None,
+            target_id: Some(42),
+        };
+        assert!(!open_from_lua(&mut no_owner, caller, 42));
+        assert!(observe::watch_entries().is_empty());
+
+        // Different player UUID -> refused.
+        let mut guest = LuaInspectHost {
+            owner: Some(100),
+            target_id: Some(42),
+        };
+        assert!(!open_from_lua(&mut guest, caller, 42));
+        assert!(observe::watch_entries().is_empty());
+
+        // Missing entity -> refused.
+        let mut missing = LuaInspectHost {
+            owner: Some(99),
+            target_id: None,
+        };
+        assert!(!open_from_lua(&mut missing, caller, 42));
+        assert!(observe::watch_entries().is_empty());
+
+        // Single-player owner with valid target -> remembers target and opens View::Data.
+        let mut owner_host = LuaInspectHost {
+            owner: Some(99),
+            target_id: Some(42),
+        };
+        assert!(open_from_lua(&mut owner_host, caller, 42));
+        assert_eq!(
+            observe::watch_entries(),
+            vec![(42, Some(OVERWORLD.to_owned()))]
+        );
+        let snaps = observe::snapshots();
+        assert_eq!(snaps.len(), 1);
+        assert_eq!(snaps[0].id, 42);
+        assert!(snaps[0].views.contains(&View::Data));
+
+        observe::reset();
     }
 }

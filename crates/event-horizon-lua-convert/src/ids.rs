@@ -103,6 +103,16 @@ impl ToLuaValue for mod_api::BlockEntityTypeKey {
     }
 }
 
+/// An effect key is the canonical id of its effect (`"minecraft:invisibility"`), the string the
+/// load-owned registry holds for it. A key with no name in that table is an error.
+impl ToLuaValue for mod_api::EffectKey {
+    fn to_lua_value(&self, lua: &Lua) -> mlua::Result<Value> {
+        let name = mod_api::__private::effect_key_id(*self)
+            .ok_or_else(|| mlua::Error::runtime("unknown effect key"))?;
+        Ok(Value::String(lua.create_string(name)?))
+    }
+}
+
 impl FromLuaValue for Identifier {
     fn from_lua_value(value: &Value) -> Result<Self, ConvertError> {
         let text = String::from_lua_value(value)?;

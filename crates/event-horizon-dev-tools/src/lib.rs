@@ -48,6 +48,7 @@ pub fn mods() -> Vec<ModEntry> {
     overlay::install();
     input::install();
     horizon_client_input::keybinds::show_dev_tools_key(true);
+    event_horizon_lua::register_dev_inspect(inspect::open_from_lua);
     vec![ModEntry::new(package::ID, Box::new(DevTools))]
 }
 

@@ -1094,6 +1094,10 @@ impl PlayerRef {
     pub fn entity(self) -> EntityRef {
         self.entity
     }
+    /// The same player as a living entity handle.
+    pub fn living(self) -> LivingRef {
+        LivingRef::new(self.entity)
+    }
     /// The player's UUID.
     pub fn uuid(self) -> u128 {
         self.uuid

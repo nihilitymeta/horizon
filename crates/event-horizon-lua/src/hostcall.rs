@@ -563,6 +563,9 @@ fn op_cost(op: &str) -> mlua::Result<u32> {
     if let Some(cost) = crate::tags_lua::cost(op) {
         return Ok(cost);
     }
+    if let Some(cost) = crate::dev_lua::cost(op) {
+        return Ok(cost);
+    }
     if let Some(cost) = crate::attachments::cost(op) {
         return Ok(cost);
     }
@@ -594,6 +597,9 @@ fn run_op(
     if crate::tags_lua::is_op(op) {
         return crate::tags_lua::run(lua, host, op, args);
     }
+    if crate::dev_lua::is_op(op) {
+        return crate::dev_lua::run(host, op, args);
+    }
     if crate::attachments::cost(op).is_some() {
         return crate::attachments::run(lua, host, op, &this, args, void);
     }
@@ -616,6 +622,9 @@ fn op_cost(op: &str) -> mlua::Result<u32> {
         return Ok(crate::data_maps::DATA_MAP_COST);
     }
     if let Some(cost) = crate::tags_lua::cost(op) {
+        return Ok(cost);
+    }
+    if let Some(cost) = crate::dev_lua::cost(op) {
         return Ok(cost);
     }
     if let Some(cost) = crate::attachments::cost(op) {
@@ -650,6 +659,9 @@ fn run_op(
     }
     if crate::tags_lua::is_op(op) {
         return crate::tags_lua::run(lua, host, op, args);
+    }
+    if crate::dev_lua::is_op(op) {
+        return crate::dev_lua::run(host, op, args);
     }
     if crate::attachments::cost(op).is_some() {
         return crate::attachments::run(lua, host, op, &this, args, void);
