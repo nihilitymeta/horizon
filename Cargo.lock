@@ -2582,6 +2582,7 @@ dependencies = [
  "sha2",
  "smallvec",
  "symphonia",
+ "taffy",
  "tempfile",
  "unicode-bidi",
  "ureq",
@@ -6509,6 +6510,16 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 3.0.6",
+]
+
+[[package]]
+name = "taffy"
+version = "0.15.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "31f7bd2d97198df05186f93a3a3c306845f40e8b3c22bf9279cdd7e5cf5fea7d"
+dependencies = [
+ "serde",
+ "slotmap",
 ]
 
 [[package]]

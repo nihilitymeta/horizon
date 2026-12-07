@@ -8,6 +8,10 @@
   "properties": {
     "theme": { "$ref": "#/definitions/ref" },
     "menu": { "$ref": "#/definitions/ref" },
+    "units": {
+      "description": "What a length counts: gui (GUI pixels, scaled by the GUI scale; the default) or dp (density-independent pixels, as Figma's frames are: a dp screen keeps its size whatever the GUI scale). A menu screen is laid out in GUI pixels.",
+      "enum": ["gui", "dp"]
+    },
     "root": { "$ref": "#/definitions/node" }
   },
   "definitions": {
@@ -32,6 +36,27 @@
         { "type": "string", "pattern": "^(0|[1-9][0-9]?|[1-4][0-9]{2}|50[0-9]|51[0-2])$" }
       ]
     },
+    "length": {
+      "description": "A size in the screen's units, 0 to 4096, or a percent of the parent's size (\"50%\").",
+      "anyOf": [
+        { "type": "integer", "minimum": 0, "maximum": 4096 },
+        { "type": "string", "pattern": "^[0-9]{1,4}%?$" }
+      ]
+    },
+    "edges": {
+      "description": "One length for all sides, or four: \"top right bottom left\", 0 to 4096 each.",
+      "anyOf": [
+        { "type": "integer", "minimum": 0, "maximum": 4096 },
+        { "type": "string", "pattern": "^[0-9]{1,4}( [0-9]{1,4} [0-9]{1,4} [0-9]{1,4})?$" }
+      ]
+    },
+    "factor": {
+      "description": "A flex factor, 0 to 100.",
+      "anyOf": [
+        { "type": "integer", "minimum": 0, "maximum": 100 },
+        { "type": "string", "pattern": "^[0-9]{1,3}$" }
+      ]
+    },
     "flag": {
       "anyOf": [{ "type": "boolean" }, { "enum": ["true", "false"] }]
     },
@@ -48,11 +73,29 @@
         "sprite_hover": { "$ref": "#/definitions/sprite" },
         "fill_hover": { "$ref": "#/definitions/color" },
         "max": { "$ref": "#/definitions/int" },
-        "padding": { "$ref": "#/definitions/int" },
+        "padding": { "$ref": "#/definitions/edges" },
         "gap": { "$ref": "#/definitions/int" },
-        "min_width": { "$ref": "#/definitions/int" },
-        "width": { "$ref": "#/definitions/int" },
-        "height": { "$ref": "#/definitions/int" },
+        "min_width": { "$ref": "#/definitions/length" },
+        "max_width": { "$ref": "#/definitions/length" },
+        "min_height": { "$ref": "#/definitions/length" },
+        "max_height": { "$ref": "#/definitions/length" },
+        "width": { "$ref": "#/definitions/length" },
+        "height": { "$ref": "#/definitions/length" },
+        "grow": { "$ref": "#/definitions/factor" },
+        "shrink": { "$ref": "#/definitions/factor" },
+        "justify": {
+          "description": "Where a container puts its children along its direction. Only a panel, row or column.",
+          "enum": ["start", "center", "end", "space_between", "space_around", "space_evenly"]
+        },
+        "align": {
+          "description": "Where a container puts its children across its direction (default center). Only a panel, row or column.",
+          "enum": ["start", "center", "end", "stretch"]
+        },
+        "direction": {
+          "description": "A panel's direction: row (the default) or column.",
+          "enum": ["column", "row"]
+        },
+        "clip": { "$ref": "#/definitions/flag" },
         "shadow": { "$ref": "#/definitions/flag" }
       }
     },

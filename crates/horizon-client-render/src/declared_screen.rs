@@ -9,7 +9,10 @@ use crate::{
     screen_draw::{self as d, Draw, Measure},
     text::Text,
 };
-use horizon_mod_package::content::{Node, NodeKind, Screen, ThemeDef, style::StyleValue};
+use horizon_mod_package::content::{
+    Node, NodeKind, Screen, ThemeDef, Units,
+    style::{Length, StyleValue},
+};
 
 /// The height of a line of text, as the font draws it.
 const LINE_H: i32 = 9;
@@ -289,17 +292,19 @@ impl Laid {
     }
 }
 
-/// A node's size, with the sizes of its children in order.
-struct Sized {
-    w: i32,
-    h: i32,
-    children: Vec<Sized>,
-}
-
-/// Lays out `screen` in `area` (width, height). A label with a key shows its translation, a
-/// label with only a bound value is 40 wide, and a button is as wide as its label plus room
-/// around it. Columns and panels stack their children top to bottom, rows lay them out left to
-/// right, and every child is centred across the container's width or height.
+/// Lays out `screen` in `area` (width, height) with flexbox ([Taffy](taffy)), as Figma's auto
+/// layout does, rounded to whole units of the screen: GUI pixels, or dp for a screen that says
+/// `"units": "dp"` (then `area` is in dp too). The root is centred in the area.
+///
+/// A node is sized by its content unless its style gives `width` or `height` (whole units or a
+/// percentage of its container), bounded by `min_*` and `max_*`. A label with a key is as wide as
+/// its translation, a label with only a bound value is 40 wide, a button is as wide as its label
+/// plus room around it, and bars, text fields and slots take their theme's size. Columns and
+/// panels lay their children out top to bottom (a panel with `direction: row` across), rows left
+/// to right, `gap` apart inside `padding`. `justify` places the children along that direction
+/// (`start` by default) and `align` across it (`center` by default, as before flexbox:
+/// `stretch` fills it). A child grows into room left over by its `grow` and gives room back by
+/// its `shrink` (both 0 by default). A leaf's children sit at its top left.
 pub fn layout(
     screen: &Screen,
     m: &Measure,
@@ -307,107 +312,236 @@ pub fn layout(
     theme: &Theme,
     area: (i32, i32),
 ) -> Laid {
-    let sized = size(&screen.root, m, translate, theme);
-    let x = area.0.saturating_sub(sized.w) / 2;
-    let y = area.1.saturating_sub(sized.h) / 2;
+    use taffy::prelude::*;
+    let mut tree: TaffyTree<()> = TaffyTree::new();
+    let root = build(&mut tree, &screen.root, m, translate, theme, false);
+    let (w, h) = (area.0.max(0) as f32, area.1.max(0) as f32);
+    let frame = tree.new_with_children(
+        Style {
+            display: Display::Flex,
+            size: Size {
+                width: Dimension::length(w),
+                height: Dimension::length(h),
+            },
+            justify_content: JustifyContent::CENTER,
+            align_items: AlignItems::CENTER,
+            ..Style::default()
+        },
+        &[root],
+    );
     let mut rects = Vec::new();
-    place(&screen.root, &sized, x, y, theme, &mut rects);
+    if let Ok(frame) = frame {
+        let available = Size {
+            width: AvailableSpace::Definite(w),
+            height: AvailableSpace::Definite(h),
+        };
+        if tree.compute_layout(frame, available).is_ok() {
+            collect(&tree, root, (0.0, 0.0), &mut rects);
+        }
+    }
     Laid { rects }
 }
 
-fn size(node: &Node, m: &Measure, translate: &dyn Fn(&str) -> String, theme: &Theme) -> Sized {
-    let children: Vec<Sized> = node
+/// [`layout`] in GUI pixels whatever the screen's units. `area` is in GUI pixels and
+/// `gui_per_dp` is how many of them a dp covers (the window's scale factor over the GUI scale).
+/// A `"units": "dp"` screen is laid out in the area's size in dp, then each rect's edges are
+/// scaled back to GUI pixels and rounded, so neighbours stay flush.
+pub fn layout_gui(
+    screen: &Screen,
+    m: &Measure,
+    translate: &dyn Fn(&str) -> String,
+    theme: &Theme,
+    area: (i32, i32),
+    gui_per_dp: f32,
+) -> Laid {
+    if screen.units != Units::Dp || !(gui_per_dp.is_finite() && gui_per_dp > 0.0) {
+        return layout(screen, m, translate, theme, area);
+    }
+    let dp = |gui: i32| (gui as f32 / gui_per_dp).round() as i32;
+    let laid = layout(screen, m, translate, theme, (dp(area.0), dp(area.1)));
+    let gui = |v: i32| (v as f32 * gui_per_dp).round() as i32;
+    let rects = laid
+        .rects
+        .iter()
+        .map(|r| {
+            let (x, y) = (gui(r.x), gui(r.y));
+            Rect {
+                x,
+                y,
+                w: gui(r.x.saturating_add(r.w)) - x,
+                h: gui(r.y.saturating_add(r.h)) - y,
+            }
+        })
+        .collect();
+    Laid { rects }
+}
+
+/// The Taffy node of `node` and its subtree. `absolute`: the node is a leaf's child, placed at
+/// its parent's top left out of the flow.
+fn build(
+    tree: &mut taffy::TaffyTree<()>,
+    node: &Node,
+    m: &Measure,
+    translate: &dyn Fn(&str) -> String,
+    theme: &Theme,
+    absolute: bool,
+) -> taffy::NodeId {
+    use taffy::prelude::*;
+    let t = styled(theme, node);
+    let leaf = !matches!(
+        node.kind,
+        NodeKind::Panel | NodeKind::Row | NodeKind::Column
+    );
+    let children: Vec<NodeId> = node
         .children
         .iter()
-        .map(|c| size(c, m, translate, theme))
+        .map(|c| build(tree, c, m, translate, theme, leaf))
         .collect();
-    let t = styled(theme, node);
-    let (w, h) = match node.kind {
-        NodeKind::Panel => {
-            let (w, h) = stack_down(&children, t.panel.gap);
-            let pad = t.panel.padding.saturating_mul(2);
-            (w.saturating_add(pad), h.saturating_add(pad))
-        }
-        NodeKind::Column => stack_down(&children, t.column_gap),
-        NodeKind::Row => stack_across(&children, t.row_gap),
-        NodeKind::Label => (label_width(node, m, translate), LINE_H),
-        NodeKind::Button => (button_width(node, &t.button, m, translate), t.button.height),
-        NodeKind::Bar => (t.bar.width, t.bar.height),
-        NodeKind::TextField => (t.text_field.width, t.text_field.height),
-        NodeKind::ItemSlot => (t.item_slot.width, t.item_slot.height),
-        NodeKind::PlayerInventory => PLAYER_INVENTORY_SIZE,
+    let mut style = Style {
+        display: Display::Flex,
+        flex_direction: FlexDirection::Column,
+        align_items: AlignItems::CENTER,
+        flex_grow: 0.0,
+        flex_shrink: 0.0,
+        ..Style::default()
     };
-    Sized { w, h, children }
-}
-
-/// The size of children stacked top to bottom with `gap` between them.
-fn stack_down(children: &[Sized], gap: i32) -> (i32, i32) {
-    let w = children.iter().map(|c| c.w).max().unwrap_or(0);
-    let h = children.iter().fold(0i32, |h, c| h.saturating_add(c.h));
-    (w, h.saturating_add(gaps(children.len(), gap)))
-}
-
-/// The size of children laid out left to right with `gap` between them.
-fn stack_across(children: &[Sized], gap: i32) -> (i32, i32) {
-    let w = children.iter().fold(0i32, |w, c| w.saturating_add(c.w));
-    let h = children.iter().map(|c| c.h).max().unwrap_or(0);
-    (w.saturating_add(gaps(children.len(), gap)), h)
-}
-
-/// The room taken by the gaps between `n` children.
-fn gaps(n: usize, gap: i32) -> i32 {
-    let count = i32::try_from(n.saturating_sub(1)).unwrap_or(i32::MAX);
-    gap.saturating_mul(count)
-}
-
-/// Writes the rect of `node`, then those of its children, at the origin `(x, y)`. Only
-/// containers place their children; a leaf's children sit at its origin.
-fn place(node: &Node, s: &Sized, x: i32, y: i32, theme: &Theme, out: &mut Vec<Rect>) {
-    out.push(Rect {
-        x,
-        y,
-        w: s.w,
-        h: s.h,
-    });
-    let t = styled(theme, node);
-    match node.kind {
-        NodeKind::Panel | NodeKind::Column => {
-            let (ix, iy, iw, gap) = if node.kind == NodeKind::Panel {
-                let pad = t.panel.padding;
-                (
-                    x.saturating_add(pad),
-                    y.saturating_add(pad),
-                    s.w.saturating_sub(pad.saturating_mul(2)),
-                    t.panel.gap,
-                )
-            } else {
-                (x, y, s.w, t.column_gap)
-            };
-            let mut cy = iy;
-            for (child, cs) in node.children.iter().zip(&s.children) {
-                let cx = ix.saturating_add(iw.saturating_sub(cs.w) / 2);
-                place(child, cs, cx, cy, theme, out);
-                cy = cy.saturating_add(cs.h).saturating_add(gap);
+    let intrinsic = match node.kind {
+        NodeKind::Panel => {
+            style.padding = edges([t.panel.padding; 4]);
+            if node.style.get("direction") == Some(&StyleValue::Keyword("row")) {
+                style.flex_direction = FlexDirection::Row;
             }
+            style.gap = gap(t.panel.gap);
+            None
+        }
+        NodeKind::Column => {
+            style.gap = gap(t.column_gap);
+            None
         }
         NodeKind::Row => {
-            let mut cx = x;
-            for (child, cs) in node.children.iter().zip(&s.children) {
-                let cy = y.saturating_add(s.h.saturating_sub(cs.h) / 2);
-                place(child, cs, cx, cy, theme, out);
-                cx = cx.saturating_add(cs.w).saturating_add(t.row_gap);
-            }
+            style.flex_direction = FlexDirection::Row;
+            style.gap = gap(t.row_gap);
+            None
         }
-        NodeKind::Label
-        | NodeKind::Button
-        | NodeKind::Bar
-        | NodeKind::TextField
-        | NodeKind::ItemSlot
-        | NodeKind::PlayerInventory => {
-            for (child, cs) in node.children.iter().zip(&s.children) {
-                place(child, cs, x, y, theme, out);
+        NodeKind::Label => Some((label_width(node, m, translate), LINE_H)),
+        NodeKind::Button => Some((button_width(node, &t.button, m, translate), t.button.height)),
+        NodeKind::Bar => Some((t.bar.width, t.bar.height)),
+        NodeKind::TextField => Some((t.text_field.width, t.text_field.height)),
+        NodeKind::ItemSlot => Some((t.item_slot.width, t.item_slot.height)),
+        NodeKind::PlayerInventory => Some(PLAYER_INVENTORY_SIZE),
+    };
+    if let Some((w, h)) = intrinsic {
+        style.size = Size {
+            width: Dimension::length(w as f32),
+            height: Dimension::length(h as f32),
+        };
+    }
+    for (key, value) in &node.style {
+        match (key.as_str(), value) {
+            ("width", StyleValue::Length(l)) => style.size.width = dimension(*l),
+            ("height", StyleValue::Length(l)) => style.size.height = dimension(*l),
+            ("min_width", StyleValue::Length(l)) => style.min_size.width = bound(*l),
+            ("min_height", StyleValue::Length(l)) => style.min_size.height = bound(*l),
+            ("max_width", StyleValue::Length(l)) => style.max_size.width = bound(*l),
+            ("max_height", StyleValue::Length(l)) => style.max_size.height = bound(*l),
+            ("grow", StyleValue::Int(n)) => style.flex_grow = *n as f32,
+            ("shrink", StyleValue::Int(n)) => style.flex_shrink = *n as f32,
+            ("padding", StyleValue::Edges(sides)) => style.padding = edges(*sides),
+            ("justify", StyleValue::Keyword(word)) => style.justify_content = justify(word),
+            ("align", StyleValue::Keyword(word)) => style.align_items = align(word),
+            ("clip", StyleValue::Bool(true)) => {
+                style.overflow = taffy::Point {
+                    x: taffy::Overflow::Hidden,
+                    y: taffy::Overflow::Hidden,
+                };
             }
+            _ => {}
         }
+    }
+    if absolute {
+        style.position = Position::Absolute;
+        style.inset.left = LengthPercentageAuto::length(0.0);
+        style.inset.top = LengthPercentageAuto::length(0.0);
+    }
+    // Taffy's own tree never refuses a node: the error is only for a missing parent or child.
+    tree.new_with_children(style, &children)
+        .expect("a declared screen's node")
+}
+
+/// Every node's rect in preorder, from the laid-out tree; `origin` is the parent's top left.
+fn collect(
+    tree: &taffy::TaffyTree<()>,
+    id: taffy::NodeId,
+    origin: (f32, f32),
+    out: &mut Vec<Rect>,
+) {
+    let Ok(l) = tree.layout(id) else {
+        return;
+    };
+    let at = (origin.0 + l.location.x, origin.1 + l.location.y);
+    out.push(Rect {
+        x: at.0.round() as i32,
+        y: at.1.round() as i32,
+        w: l.size.width.round() as i32,
+        h: l.size.height.round() as i32,
+    });
+    for child in tree.children(id).unwrap_or_default() {
+        collect(tree, child, at, out);
+    }
+}
+
+/// Padding of four sides, top, right, bottom and left.
+fn edges([top, right, bottom, left]: [i32; 4]) -> taffy::Rect<taffy::LengthPercentage> {
+    let side = |v: i32| taffy::LengthPercentage::length(v as f32);
+    taffy::Rect {
+        left: side(left),
+        right: side(right),
+        top: side(top),
+        bottom: side(bottom),
+    }
+}
+
+fn gap(gap: i32) -> taffy::Size<taffy::LengthPercentage> {
+    let g = taffy::LengthPercentage::length(gap as f32);
+    taffy::Size {
+        width: g,
+        height: g,
+    }
+}
+
+fn dimension(l: Length) -> taffy::Dimension {
+    match l {
+        Length::Units(n) => taffy::Dimension::length(n as f32),
+        Length::Percent(p) => taffy::Dimension::percent(p as f32 / 100.0),
+    }
+}
+
+fn bound(l: Length) -> taffy::LengthPercentageAuto {
+    match l {
+        Length::Units(n) => taffy::LengthPercentageAuto::length(n as f32),
+        Length::Percent(p) => taffy::LengthPercentageAuto::percent(p as f32 / 100.0),
+    }
+}
+
+fn justify(word: &str) -> taffy::JustifyContent {
+    use taffy::JustifyContent as J;
+    match word {
+        "center" => J::CENTER,
+        "end" => J::FLEX_END,
+        "space_between" => J::SPACE_BETWEEN,
+        "space_around" => J::SPACE_AROUND,
+        "space_evenly" => J::SPACE_EVENLY,
+        _ => J::FLEX_START,
+    }
+}
+
+fn align(word: &str) -> taffy::AlignItems {
+    use taffy::AlignItems as A;
+    match word {
+        "start" => A::FLEX_START,
+        "end" => A::FLEX_END,
+        "stretch" => A::STRETCH,
+        _ => A::CENTER,
     }
 }
 
@@ -639,7 +773,18 @@ pub fn draw(
     focused: Option<&str>,
 ) -> Vec<Draw> {
     let mut out = Vec::new();
-    for (node, r) in preorder(&screen.root).into_iter().zip(&laid.rects) {
+    let ends = subtree_ends(&screen.root);
+    // The preorder indexes where an open clip ends, innermost last.
+    let mut clips: Vec<usize> = Vec::new();
+    for (i, (node, r)) in preorder(&screen.root)
+        .into_iter()
+        .zip(&laid.rects)
+        .enumerate()
+    {
+        while clips.last() == Some(&i) {
+            clips.pop();
+            out.push(Draw::NoScissor);
+        }
         let t = styled(theme, node);
         match node.kind {
             NodeKind::Panel => draw_panel(&mut out, &t.panel, r),
@@ -676,7 +821,35 @@ pub fn draw(
             NodeKind::ItemSlot => draw_slot(&mut out, &t.item_slot, r.x, r.y),
             NodeKind::PlayerInventory => draw_player_inventory(&mut out, &t.item_slot, r),
         }
+        // `clip`: what the node's children draw is cut to its rect.
+        if node.style.get("clip") == Some(&StyleValue::Bool(true)) && ends[i] > i + 1 {
+            out.push(Draw::Scissor {
+                x0: r.x,
+                y0: r.y,
+                x1: right(r),
+                y1: bottom(r),
+            });
+            clips.push(ends[i]);
+        }
     }
+    for _ in clips {
+        out.push(Draw::NoScissor);
+    }
+    out
+}
+
+/// For each node in preorder, the preorder index just past its subtree.
+fn subtree_ends(root: &Node) -> Vec<usize> {
+    fn walk(node: &Node, out: &mut Vec<usize>) {
+        let at = out.len();
+        out.push(0);
+        for child in &node.children {
+            walk(child, out);
+        }
+        out[at] = out.len();
+    }
+    let mut out = Vec::new();
+    walk(root, &mut out);
     out
 }
 
@@ -935,6 +1108,7 @@ mod tests {
             id: "test".to_owned(),
             theme: None,
             menu: None,
+            units: Default::default(),
             root,
         }
     }
@@ -1019,6 +1193,169 @@ mod tests {
         let r = laid.rects()[0];
         assert!((2 * r.x + r.w - 320).abs() <= 1, "{r:?}");
         assert!((2 * r.y + r.h - 240).abs() <= 1, "{r:?}");
+    }
+
+    /// A node with layout style, parsed as a screen file writes it (`width: 50%`...).
+    fn laid_out(kind: NodeKind, style: &[(&str, &str)], children: Vec<Node>) -> Node {
+        let mut n = node(kind, None, None, None, children);
+        n.style = style
+            .iter()
+            .map(|(k, v)| {
+                let value =
+                    horizon_mod_package::content::style::parse_node_value("t", kind.name(), k, v)
+                        .unwrap();
+                ((*k).to_owned(), value)
+            })
+            .collect();
+        n
+    }
+
+    /// The Figma "Script terminal" (file 2dYgZLW5MdqgnBzGiK8W04, frame 2:2) as plain panels in dp:
+    /// every region lands on its Figma rect, relative to the frame's top left.
+    #[test]
+    fn declared_screen_flexbox_lays_out_the_script_terminal_at_its_figma_rects() {
+        use NodeKind::{Panel, Row};
+        let atlas = atlas();
+        let m = Measure(&atlas.font);
+        let fixed = |w: &'static str| laid_out(Panel, &[("width", w), ("padding", "0")], vec![]);
+        let tabs = laid_out(
+            Row,
+            &[("height", "40"), ("align", "stretch"), ("gap", "0")],
+            vec![fixed("200"), fixed("152"), fixed("44")],
+        );
+        let editor = laid_out(
+            Panel,
+            &[
+                ("grow", "1"),
+                ("align", "stretch"),
+                ("padding", "0"),
+                ("gap", "0"),
+            ],
+            vec![
+                tabs,
+                laid_out(Panel, &[("height", "37"), ("padding", "0")], vec![]),
+                laid_out(Panel, &[("grow", "1"), ("padding", "0")], vec![]),
+            ],
+        );
+        let workspace = laid_out(
+            Row,
+            &[("height", "434"), ("align", "stretch"), ("gap", "0")],
+            vec![fixed("216"), fixed("1"), editor],
+        );
+        let item = |w: &'static str| laid_out(Row, &[("width", w), ("height", "14")], vec![]);
+        let status = laid_out(
+            Row,
+            &[
+                ("height", "32"),
+                ("padding", "0 16 0 16"),
+                ("justify", "space_between"),
+            ],
+            vec![item("54"), item("253")],
+        );
+        let frame = laid_out(
+            Panel,
+            &[
+                ("width", "880"),
+                ("height", "466"),
+                ("padding", "1 1 0 1"),
+                ("align", "stretch"),
+                ("gap", "0"),
+                ("clip", "true"),
+            ],
+            vec![workspace, status],
+        );
+        let laid = layout(&screen(frame), &m, &key_text, &Theme::vanilla(), (880, 466));
+        let at = |x, y, w, h| Rect { x, y, w, h };
+        let figma = [
+            ("frame", at(0, 0, 880, 466)),
+            ("workspace", at(1, 1, 878, 434)),
+            ("sidebar", at(1, 1, 216, 434)),
+            ("divider", at(217, 1, 1, 434)),
+            ("editor", at(218, 1, 661, 434)),
+            ("tab bar", at(218, 1, 661, 40)),
+            ("first tab", at(218, 1, 200, 40)),
+            ("second tab", at(418, 1, 152, 40)),
+            ("tab actions", at(570, 1, 44, 40)),
+            ("breadcrumb", at(218, 41, 661, 37)),
+            ("buffer", at(218, 78, 661, 357)),
+            ("status bar", at(1, 435, 878, 32)),
+            // Figma puts both at y 9.5 in the bar; centring in whole units gives 9.
+            ("save status", at(17, 444, 54, 14)),
+            ("editor status", at(610, 444, 253, 14)),
+        ];
+        assert_eq!(laid.rects().len(), figma.len());
+        for ((name, want), got) in figma.iter().zip(laid.rects()) {
+            let near = |a: i32, b: i32| (a - b).abs() <= 1;
+            assert!(
+                near(got.x, want.x)
+                    && near(got.y, want.y)
+                    && near(got.w, want.w)
+                    && near(got.h, want.h),
+                "{name}: laid out at {got:?}, Figma has {want:?}"
+            );
+        }
+        // The frame clips what is inside it.
+        let draws = draw(
+            &screen(laid_out(Panel, &[("clip", "true")], vec![label("a")])),
+            &layout(
+                &screen(laid_out(Panel, &[("clip", "true")], vec![label("a")])),
+                &m,
+                &key_text,
+                &Theme::vanilla(),
+                (100, 100),
+            ),
+            &m,
+            &key_text,
+            &no_values,
+            &Theme::vanilla(),
+            (0, 0),
+            0,
+            None,
+        );
+        let scissor = draws.iter().position(|d| matches!(d, Draw::Scissor { .. }));
+        let text = draws.iter().position(|d| matches!(d, Draw::Text { .. }));
+        assert!(
+            scissor < text && matches!(draws.last(), Some(Draw::NoScissor)),
+            "{draws:?}"
+        );
+    }
+
+    #[test]
+    fn declared_screen_in_dp_is_laid_out_in_dp_and_drawn_in_gui_pixels() {
+        let atlas = atlas();
+        let m = Measure(&atlas.font);
+        let side =
+            |w: &'static str| laid_out(NodeKind::Panel, &[("width", w), ("padding", "0")], vec![]);
+        let row = laid_out(
+            NodeKind::Row,
+            &[
+                ("width", "301"),
+                ("height", "100"),
+                ("align", "stretch"),
+                ("gap", "0"),
+            ],
+            vec![side("101"), side("200")],
+        );
+        let mut s = screen(row);
+        // A window at scale factor 1 under GUI scale 2: one dp is half a GUI pixel, and the
+        // 640 by 480 GUI pixels are 1280 by 960 dp.
+        s.units = Units::Dp;
+        let laid = layout_gui(&s, &m, &key_text, &Theme::vanilla(), (640, 480), 0.5);
+        let [row, left, rest] = laid.rects() else {
+            panic!("{laid:?}");
+        };
+        assert_eq!((row.w, row.h), (151, 50), "{row:?}");
+        assert_eq!(
+            (row.x, row.y),
+            (245, 215),
+            "centred at (490, 430) dp: {row:?}"
+        );
+        assert_eq!(left.x + left.w, rest.x, "flush: {left:?} {rest:?}");
+        assert_eq!(rest.x + rest.w, row.x + row.w, "{rest:?} {row:?}");
+        // A screen in GUI pixels is not scaled.
+        s.units = Units::Gui;
+        let gui = layout_gui(&s, &m, &key_text, &Theme::vanilla(), (640, 480), 0.5);
+        assert_eq!((gui.rects()[0].w, gui.rects()[0].h), (301, 100));
     }
 
     #[test]
@@ -1434,6 +1771,7 @@ mod tests {
             id: id.to_owned(),
             theme: None,
             menu: None,
+            units: Default::default(),
             root: label("screen.title"),
         }
     }

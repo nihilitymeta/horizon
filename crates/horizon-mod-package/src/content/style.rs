@@ -6,6 +6,20 @@ use std::collections::BTreeMap;
 
 /// The largest integer a style may set (a size, a padding, a gap), in GUI pixels.
 pub const MAX_STYLE_INT: i32 = 512;
+/// The largest length a node's layout may set (`width`, `padding`...), in the screen's units: a
+/// screen laid out in dp (an 880 by 466 design) needs more than [`MAX_STYLE_INT`].
+pub const MAX_LENGTH: i32 = 4096;
+/// The largest `grow` or `shrink` factor.
+pub const MAX_FLEX_FACTOR: i32 = 100;
+
+/// A node's size along one axis: whole units of the screen, or a percentage of its container.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Length {
+    /// 0 to [`MAX_LENGTH`].
+    Units(i32),
+    /// 0 to 100.
+    Percent(i32),
+}
 
 /// One checked style value.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -17,6 +31,13 @@ pub enum StyleValue {
     Bool(bool),
     /// `<namespace>:<path>`, a GUI sprite the resources hold (`gui/sprites/<path>`).
     Sprite(String),
+    /// A layout size: `120` or `50%`.
+    Length(Length),
+    /// Four sides, top, right, bottom and left, each 0 to [`MAX_LENGTH`]: CSS's `padding`,
+    /// written as one value for all four or as four values.
+    Edges([i32; 4]),
+    /// One word of a fixed set (`justify`, `align`, `direction`).
+    Keyword(&'static str),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -25,6 +46,43 @@ enum Kind {
     Int,
     Bool,
     Sprite,
+    Length,
+    Edges,
+    Factor,
+    Keyword(&'static [&'static str]),
+}
+
+/// `justify`: where a container puts its children along its direction (CSS `justify-content`).
+pub const JUSTIFY: &[&str] = &[
+    "start",
+    "center",
+    "end",
+    "space_between",
+    "space_around",
+    "space_evenly",
+];
+/// `align`: where a container puts its children across its direction (CSS `align-items`).
+pub const ALIGN: &[&str] = &["start", "center", "end", "stretch"];
+/// `direction`: which way a panel lays its children out (a row is always across, a column down).
+pub const DIRECTION: &[&str] = &["column", "row"];
+
+/// The layout properties any node of a screen may set in its own style (not a theme: a theme
+/// gives looks, a screen file gives the layout). A property its element also has keeps the
+/// element's meaning (`height` of a button is the theme's whole number).
+fn layout_kind(element: &str, prop: &str) -> Option<Kind> {
+    use Kind::*;
+    let container = matches!(element, "panel" | "row" | "column");
+    Some(match prop {
+        "width" | "height" | "min_width" | "min_height" | "max_width" | "max_height" => Length,
+        "grow" | "shrink" => Factor,
+        "clip" => Bool,
+        "padding" if container => Edges,
+        "gap" if container => Int,
+        "justify" if container => Keyword(JUSTIFY),
+        "align" if container => Keyword(ALIGN),
+        "direction" if element == "panel" => Keyword(DIRECTION),
+        _ => return None,
+    })
 }
 
 /// The elements a style can name, and each one's properties.
@@ -67,11 +125,56 @@ pub fn has_property(element: &str, prop: &str) -> bool {
     kind_of(element, prop).is_some()
 }
 
-/// Checks `raw` as the value of `element`'s `prop`. `name` leads the error (the file's name).
+/// Checks `raw` as the value of `element`'s `prop`, as a theme sets it. `name` leads the error
+/// (the file's name).
 pub fn parse_value(name: &str, element: &str, prop: &str, raw: &str) -> Result<StyleValue, String> {
     let kind = kind_of(element, prop)
         .ok_or_else(|| format!("{name}: {element} has no style property {prop:?}"))?;
+    parse_kind(name, element, prop, raw, kind)
+}
+
+/// Checks `raw` as the value of `prop` in the style of one of a screen's nodes of `element`: a
+/// property of the element, or one of the layout properties every node has.
+pub fn parse_node_value(
+    name: &str,
+    element: &str,
+    prop: &str,
+    raw: &str,
+) -> Result<StyleValue, String> {
+    // A node's `padding` is the layout's four sides; a theme's panel padding is one number.
+    let own = || {
+        if prop == "padding" {
+            None
+        } else {
+            kind_of(element, prop)
+        }
+    };
+    let kind = own()
+        .or_else(|| layout_kind(element, prop))
+        .ok_or_else(|| format!("{name}: {element} has no style property {prop:?}"))?;
+    parse_kind(name, element, prop, raw, kind)
+}
+
+fn parse_kind(
+    name: &str,
+    element: &str,
+    prop: &str,
+    raw: &str,
+    kind: Kind,
+) -> Result<StyleValue, String> {
     let bad = |what: &str| format!("{name}: {element} {prop} {raw:?} is {what}");
+    let whole = |text: &str, max: i32| -> Result<i32, String> {
+        let n: i32 = text
+            .parse()
+            .ok()
+            .filter(|_| text.bytes().all(|b| b.is_ascii_digit()))
+            .ok_or_else(|| bad("a whole number"))?;
+        if (0..=max).contains(&n) {
+            Ok(n)
+        } else {
+            Err(bad(&format!("0 to {max}")))
+        }
+    };
     match kind {
         Kind::Color => {
             let hex = raw
@@ -94,6 +197,27 @@ pub fn parse_value(name: &str, element: &str, prop: &str, raw: &str) -> Result<S
             }
             Ok(StyleValue::Int(n))
         }
+        Kind::Length => Ok(StyleValue::Length(match raw.strip_suffix('%') {
+            Some(percent) => Length::Percent(whole(percent, 100)?),
+            None => Length::Units(whole(raw, MAX_LENGTH)?),
+        })),
+        Kind::Edges => {
+            let sides = raw
+                .split_ascii_whitespace()
+                .map(|side| whole(side, MAX_LENGTH))
+                .collect::<Result<Vec<_>, _>>()?;
+            match sides[..] {
+                [all] => Ok(StyleValue::Edges([all; 4])),
+                [top, right, bottom, left] => Ok(StyleValue::Edges([top, right, bottom, left])),
+                _ => Err(bad("one value or four (top right bottom left)")),
+            }
+        }
+        Kind::Factor => Ok(StyleValue::Int(whole(raw, MAX_FLEX_FACTOR)?)),
+        Kind::Keyword(words) => words
+            .iter()
+            .find(|w| **w == raw)
+            .map(|w| StyleValue::Keyword(w))
+            .ok_or_else(|| bad(&words.join(", "))),
         Kind::Bool => match raw {
             "true" => Ok(StyleValue::Bool(true)),
             "false" => Ok(StyleValue::Bool(false)),
@@ -171,6 +295,47 @@ mod tests {
         for bad in ["panel/flesh", "ruby:", ":x", "ruby:../x", "Ruby:x"] {
             assert!(parse_value("f", "panel", "sprite", bad).is_err(), "{bad}");
         }
+    }
+
+    #[test]
+    fn layout_properties_are_a_nodes_own_not_a_themes() {
+        let node = |element, prop, raw| parse_node_value("f", element, prop, raw);
+        assert_eq!(
+            node("label", "width", "880"),
+            Ok(StyleValue::Length(Length::Units(880)))
+        );
+        assert_eq!(
+            node("panel", "height", "50%"),
+            Ok(StyleValue::Length(Length::Percent(50)))
+        );
+        assert!(node("panel", "width", "4097").is_err());
+        assert!(node("panel", "width", "101%").is_err());
+        assert!(node("panel", "width", "-1").is_err());
+        assert_eq!(
+            node("row", "padding", "0 16 0 16"),
+            Ok(StyleValue::Edges([0, 16, 0, 16]))
+        );
+        assert_eq!(node("panel", "padding", "6"), Ok(StyleValue::Edges([6; 4])));
+        assert!(node("panel", "padding", "1 2").is_err());
+        assert_eq!(
+            node("column", "justify", "space_between"),
+            Ok(StyleValue::Keyword("space_between"))
+        );
+        assert!(node("column", "justify", "left").is_err());
+        assert_eq!(
+            node("panel", "direction", "row"),
+            Ok(StyleValue::Keyword("row"))
+        );
+        assert!(node("row", "direction", "row").is_err());
+        assert!(node("label", "padding", "4").is_err());
+        assert_eq!(node("button", "grow", "1"), Ok(StyleValue::Int(1)));
+        // A button's height stays the theme's number; a theme sets no layout.
+        assert_eq!(node("button", "height", "20"), Ok(StyleValue::Int(20)));
+        assert!(parse_value("f", "label", "width", "10").is_err());
+        assert_eq!(
+            parse_value("f", "panel", "padding", "6"),
+            Ok(StyleValue::Int(6))
+        );
     }
 
     #[test]
