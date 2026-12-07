@@ -32,20 +32,24 @@ pub struct Loaded {
     pub refused: Vec<String>,
 }
 
-/// One refused folder or mod: its log line, and its translation key with the arguments by name
-/// (`key` is empty when the refusal has no key; the Mods screen then shows `text`'s reason).
+/// One refused folder or mod: its log line, the manifest id when it could be read, and its
+/// translation key with the arguments by name (`key` is empty when the refusal has no key; the
+/// Mods screen then shows `text`'s reason).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RefusedLine {
     pub text: String,
+    /// The mod's manifest id, when the package opened far enough to name it.
+    pub id: Option<String>,
     pub key: String,
     pub args: Vec<(String, String)>,
 }
 
 impl RefusedLine {
     /// A refusal with no translation key: its log line only.
-    fn plain(text: String) -> RefusedLine {
+    fn plain(id: Option<String>, text: String) -> RefusedLine {
         RefusedLine {
             text,
+            id,
             key: String::new(),
             args: Vec::new(),
         }
@@ -120,9 +124,9 @@ pub fn builtin(game_dir: &Path, dev_paths: &[PathBuf], dedicated: bool) -> Loade
         .with_skipped(skipped);
     // What `reload` re-reads the dev mods through: the same scan the load made (first call wins).
     crate::reload::publish(host.shared_mods(), game_dir, dev_paths, dedicated);
-    // Horizon `.hmod` Lua mods are managed by Horizon's own Mods selection, while legacy `lua-mods/`
-    // packages keep using `LuaProvider` during Packaging A dual-read (`LuaProvider` filters out
-    // `is_horizon()` rows in `entries`/`lookup` to avoid duplicate rows on the Mods screen).
+    // Horizon `.hmod` Lua mods are managed by Horizon's own Mods selection. The provider carries
+    // every Lua package's details; the Mods screen merges a `.hmod` into its normal mod row and
+    // only lists provider-only legacy `lua-mods/` packages during dual-read.
     let provider: &'static LuaProvider = Box::leak(Box::new(LuaProvider::new(
         host.shared_mods(),
         game_dir,
@@ -206,6 +210,7 @@ pub(crate) fn load_mods(
                 .unwrap_or_default();
             RefusedLine {
                 text: refusal_line(&name, &format!("{} ({})", r.fault.reason(), r.fault.key())),
+                id: r.id.clone(),
                 key: r.fault.key().to_owned(),
                 args: r
                     .fault
@@ -219,8 +224,6 @@ pub(crate) fn load_mods(
     let disabled: Vec<(String, String)> = scan
         .disabled
         .iter()
-        .filter(|d| !d.dir.extension().is_some_and(|e| e == discover::HMOD_EXT)
-            && !d.dir.join(horizon_mod_package::manifest::MANIFEST).is_file())
         .map(|d| (d.id.clone(), d.version.clone()))
         .collect();
     let mut mods: Vec<LuaMod> = Vec::new();
@@ -233,7 +236,10 @@ pub(crate) fn load_mods(
         let settings = match settings {
             Ok(settings) => Arc::new(settings),
             Err(reason) => {
-                refused.push(RefusedLine::plain(refusal_line(&scanned.found.id, &reason)));
+                refused.push(RefusedLine::plain(
+                    Some(scanned.found.id.clone()),
+                    refusal_line(&scanned.found.id, &reason),
+                ));
                 continue;
             }
         };
@@ -265,14 +271,16 @@ pub(crate) fn load_mods(
                         }
                         mods.push(m);
                     }
-                    Err(reason) => {
-                        refused.push(RefusedLine::plain(refusal_line(&scanned.found.id, &reason)))
-                    }
+                    Err(reason) => refused.push(RefusedLine::plain(
+                        Some(scanned.found.id.clone()),
+                        refusal_line(&scanned.found.id, &reason),
+                    )),
                 }
             }
-            Err(reason) => {
-                refused.push(RefusedLine::plain(refusal_line(&scanned.found.id, &reason)))
-            }
+            Err(reason) => refused.push(RefusedLine::plain(
+                Some(scanned.found.id.clone()),
+                refusal_line(&scanned.found.id, &reason),
+            )),
         }
     }
     (
@@ -296,6 +304,7 @@ fn refusal_line(id: &str, reason: &str) -> String {
 mod tests {
     use super::*;
     use crate::host::both_side_records;
+    use horizon_hooks::mod_entries::Provider;
 
     fn args(list: &[&str]) -> Vec<OsString> {
         list.iter().map(OsString::from).collect()
@@ -1966,7 +1975,7 @@ mod tests {
         )
         .unwrap();
 
-        let (mods, refused, disabled, _notices, skipped, packs, _) =
+        let (mods, refused, disabled, _notices, skipped, packs, requested) =
             load_mods(root.path(), &[], false);
         assert!(refused.is_empty(), "{refused:?}");
         assert!(disabled.is_empty(), "{disabled:?}");
@@ -1978,5 +1987,16 @@ mod tests {
         // Horizon's own selection mounts .hmod assets/data under `hmod_beh` directly,
         // so no synthetic `lua_hmod_beh` cache pack is published.
         assert!(packs.is_empty(), "{packs:?}");
+        // The Mods screen finds the same package through the provider and merges it into its
+        // normal `.hmod` row.
+        let provider =
+            LuaProvider::new(Arc::from(mods), root.path(), disabled, &refused, requested);
+        assert!(
+            provider
+                .entries()
+                .iter()
+                .any(|entry| entry.id == "hmod_beh")
+        );
+        assert!(provider.powers("hmod_beh")[0].granted);
     }
 }
