@@ -320,6 +320,9 @@ export type HorizonApi = {
 	data_map: (registry: string, entry: string, map: string) -> any,
 	tag_contains: (kind: string, tag_id: string, entry_id: string) -> boolean,
 	tag_entries: (kind: string, tag_id: string) -> { string },
+	dev: {
+		inspect: (player: PlayerRef, target: number | EntityRef | MobRef | PlayerRef) -> boolean,
+	},
 	attachment_get: (holder: EntityRef | PlayerRef | BlockEntityRef, name: string) -> any,
 	attachment_set: (holder: EntityRef | PlayerRef | BlockEntityRef, name: string, value: any, opts: AttachmentOpts?) -> boolean,
 	attachment_remove: (holder: EntityRef | PlayerRef | BlockEntityRef, name: string) -> boolean,

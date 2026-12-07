@@ -1,4 +1,4 @@
-# Hook coverage (issue 74, H3) from surface f32170e9ab381f712f0e1a0c0f2c4c94, by event-horizon-lua-gen: do not edit.
+# Hook coverage (issue 74, H3) from surface 23e10f4df38395f27e853c8759b97965, by event-horizon-lua-gen: do not edit.
 # Note (EVE-59): Skipped hot-path hooks stay skipped; "needs measurement" is not a work queue. Binder growth is frozen unless a parasite branch is blocked (EVE-9).
 # hooks: 821, emitted: 448, skipped: 373
 # skipped, answer: (): 1
