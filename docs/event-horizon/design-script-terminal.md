@@ -128,21 +128,42 @@ security review, separate from these cards.
 - **Font:** IBM Plex Mono (SIL OFL 1.1), shipped in the parasite mod's assets and named by the theme. The
   folder headers' Inter is drawn in Plex Mono too for now. Icons are placeholders: this screen is a test of
   what the engine can do, not of art.
-- **Programs live on the item,** so a program can be copied to and from circuits (the lore: programs are
-  copyable, circuits are not). The source goes in the stack's `minecraft:custom_data`.
+- **The circuit is the item; the block is a wetware container** (a life support unit) you put a circuit into.
+  The container keeps the culture alive and gives the circuit its body, redstone and terminal.
+- **A circuit has a filesystem, not an NBT blob.** Like a ComputerCraft computer, a program can read and write any
+  files, so NBT on the item isn't enough (see below).
 - **Simple text editor first.** A node-based editor is a later idea.
 
-## Size limits on a program carried by an item
+## Circuit storage: files, as ComputerCraft does it
 
-Event Horizon servers refuse vanilla clients (`require_horizon_clients`), so limits that exist only to stay
-compatible with vanilla clients on our own channels can be raised. What each one is:
+ComputerCraft gives each computer and floppy disk an id. The item holds only the id and a label; the files live
+in the world save (`computercraft/computer/<id>/`, `computercraft/disk/<id>/`) under a per-drive quota (1 MB for a
+computer, 125 KB for a disk by default, both configurable). Programs use `fs` (list, open, read, write, copy,
+move, delete, make a directory, free space) on any file, text or binary. Copying a program to another computer
+is a file copy between mounted drives, not an item copy.
 
-| Limit | Where | Can we change it? |
-|---|---|---|
-| One NBT string is at most 65535 bytes (modified UTF-8 with a u16 length) | the NBT format itself, in saves and on the wire | No, not without breaking every NBT reader. Store a long program as a list of string chunks or a byte array, which has no practical limit. |
-| A serverbound custom payload is at most 32767 bytes (`SERVERBOUND_LIMIT`, vanilla's `ServerboundCustomPayloadPacket`) | the save action from the editor | Yes. Either raise it for `horizon:ui_action` only, or send a long program in parts. Parts keep the vanilla rule for everything else. |
-| Network NBT read quota (vanilla's `NbtAccounter`, 2 MiB) | item stacks in packets | Yes, but nothing near it is needed. |
-| Cost, not a limit | an item's components go out with every slot sync, container view, dropped item, and a creative client's slot packet, and are saved wherever the item sits | Keep a default cap (32 KiB of source to start) as a server setting, raisable. |
+The same for circuits:
 
-So nothing here blocks programs on items. The only hard format limit (64 KiB per NBT string) is worked
-around by chunking, and the rest are ours to change.
+- **The circuit item holds an id** (`custom_data`: `{circuit: "<uuid>", label?}`): a few bytes, so slot sync,
+  chests and saves stay cheap, and no NBT string limit applies to programs.
+- **Files live in a volume in the world save,** under the mod's own folder
+  (`<world>/event_horizon/<mod id>/volumes/<volume id>/`). One volume per circuit, and later one per program disk.
+  Server only: the source isn't synced to clients (the lore's "Sync" line). The terminal is sent the files it
+  opens.
+- **A mod reaches volumes through a new host verb family** (Rust), scoped to its own folder:
+  `horizon.volume(id)` gives a `VolumeRef` with `list`, `read`, `write`, `append`, `delete`, `exists`, `is_dir`,
+  `mkdir`, `move`, `copy`, `size`, `free`, and `copy_volume(from, to)`. Lua strings are binary-safe, so any data
+  works.
+- **Paths are checked by the host:** relative, normalised, no `..` or absolute paths, a character set and a
+  depth and name-length cap, a file-count cap. Writes are atomic (temp file then rename).
+- **Quotas are owner limits:** bytes and files per volume, volumes per mod, with defaults like ComputerCraft's
+  (1 MiB per circuit) and owner ceilings, the same way `[limits]` works for explosions.
+- **Player programs get `fs`** inside their sandbox (EVE-71), scoped to their circuit's volume, plus a mounted
+  disk's volume when one is present, as `disk/` is in ComputerCraft.
+- **Copying programs** is a file copy: from the terminal (copy to or from a program disk) or `fs.copy` in a
+  program. A circuit item duplicated by creative pick-block or a dupe shares its volume, as a duplicated
+  ComputerCraft computer does. Whether a second item with a live id should get a copy or be refused is an
+  open question; the lore says circuits are unique.
+
+The NBT limits (64 KiB per NBT string, 32 KiB serverbound payload) no longer touch program size. The save action
+(EVE-70) still sends a file up from the editor, in parts when it's large, and its cap is the volume's free space.
