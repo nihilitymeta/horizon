@@ -6,6 +6,10 @@ goals, senses and path, chart a number over time, show a block's facts, and run 
 in a console. They are off unless you turn them on, and their commands are for the
 world's owner only.
 
+These tools ship only on the **Event Horizon** game binary (`cargo build -p event-horizon`,
+bin `event-horizon`). Upstream `horizon-client` / `horizon-game` builds do not register
+them. See [AGENTS.md](AGENTS.md#build--check-read-this-before-compiling-the-game).
+
 Scripts that run the Lua console are described in [Lua mods](lua-modding.md).
 
 ## Turning the tools on

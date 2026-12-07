@@ -765,6 +765,7 @@ Seven small sample mods to copy and start from are in [`lua-samples/`](lua-sampl
 
     python3 tools/lua_host_e2e.py [--bin-dir DIR] [--resources DIR] [--out DIR] [--keep]
 
-`--bin-dir` holds `horizon-client`, `horizon-ctl` and `horizon-native-mods/` (default
-`target/fast`); `--out` gets the game log copy and the scratch folder is removed unless `--keep`.
+`--bin-dir` holds `event-horizon`, `horizon-ctl` and `horizon-native-mods/` (default
+`target/fast` — build with `cargo build --profile fast -p event-horizon -p horizon-client-lib`);
+`--out` gets the game log copy and the scratch folder is removed unless `--keep`.
 The result is one JSON object of checks on stdout; the exit code is 0 only if all pass.

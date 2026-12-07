@@ -6,7 +6,9 @@ They are **engine samples and checks**, not the real game mod. The real mod is
 feature branches as the latest versions). Direction:
 [../DIRECTION.md](../DIRECTION.md).
 
-They are checked with `event-horizon-lua-check check <folder>`.
+They are checked with `event-horizon-lua-check check <folder>` (no game binary). To run
+them in a real Event Horizon game, build `-p event-horizon` — not `-p horizon-client`
+(see [AGENTS.md](../AGENTS.md#build--check-read-this-before-compiling-the-game)).
 
 To install one, copy its folder to `horizon-mods/<id>/` in the game folder, where `<id>` is the
 `id` in its `horizon-mod.toml` (for example `horizon-mods/loot_hook_sample/`), and enable it in

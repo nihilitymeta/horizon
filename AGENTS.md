@@ -8,8 +8,11 @@ Feature → files → harness for the most-changed areas: [docs/architecture.md]
 
 **This fork's Lua work (Event Horizon):** read
 [docs/event-horizon/DIRECTION.md](docs/event-horizon/DIRECTION.md) and
-[docs/event-horizon/AGENTS.md](docs/event-horizon/AGENTS.md) before Lua or fork-process work.
-horizon-modkit is obsolete; do not reintroduce “never rewrite / never audit / generate the next verb.”
+[docs/event-horizon/AGENTS.md](docs/event-horizon/AGENTS.md) before Lua or fork-process work
+(the Event Horizon AGENTS page includes **Build & check**). For Lua, use
+`event-horizon-lua-check` or build `-p event-horizon` — **not** `-p horizon-client` /
+`-p horizon-game` (those omit the Lua host). horizon-modkit is obsolete; do not
+reintroduce “never rewrite / never audit / generate the next verb.”
 
 ## Rules that bite
 

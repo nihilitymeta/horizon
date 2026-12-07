@@ -152,7 +152,7 @@ def setup_server(bins, scratch, out, mod=None, grant=False):
         (folder / 'horizon-mods.txt').write_text(
             'mod.lua_goal_behavior:true\npower.lua_goal_behavior.world:true\n')
     command = [
-        bins / f'horizon-client{EXE}', '--resources', lab.RESOURCES, '--dedicated', '--nogui',
+        bins / f'event-horizon{EXE}', '--resources', lab.RESOURCES, '--dedicated', '--nogui',
     ]
     if mod is not None:
         command += ['--dev-mod', mod]
@@ -269,9 +269,15 @@ def main():
         help='run only this scenario (repeatable)')
     args = parser.parse_args()
     bins, out = Path(args.bin_dir).resolve(), Path(args.out).resolve()
-    for binary in ('horizon-client', 'horizon-perf'):
+    for binary in ('event-horizon', 'horizon-perf'):
         if not (bins / f'{binary}{EXE}').is_file():
-            sys.exit(f'missing {bins / (binary + EXE)}')
+            missing = bins / f'{binary}{EXE}'
+            hint = (
+                'cargo build --profile fast -p event-horizon -p horizon-client-lib'
+                if binary == 'event-horizon'
+                else f'build {binary}'
+            )
+            sys.exit(f'missing {missing}: {hint}')
     shutil.rmtree(out, ignore_errors=True)
     out.mkdir(parents=True)
     wanted = args.scenario or [

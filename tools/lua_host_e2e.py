@@ -66,7 +66,7 @@ def scratch_game(work):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument('--bin-dir', help='horizon-client, horizon-ctl and horizon-native-mods/ (default: target/fast)')
+    parser.add_argument('--bin-dir', help='event-horizon, horizon-ctl and horizon-native-mods/ (default: target/fast)')
     parser.add_argument('--resources', help='prepared resources (default: .local/horizon-client/<version>)')
     parser.add_argument('--out', default=str(lab.ROOT / '.local/lua-host-e2e'),
                         help='the game log copy and the result JSON go here')
@@ -80,11 +80,15 @@ def main():
         os.execvp('xvfb-run', ['xvfb-run', '-a', sys.executable, str(Path(__file__).resolve()), *sys.argv[1:]])
 
     bins = Path(args.bin_dir).resolve() if args.bin_dir else lab.cargo_target().resolve() / 'fast'
-    client, ctl = bins / 'horizon-client', bins / 'horizon-ctl'
+    # Event Horizon's game bin is `event-horizon` (Lua host). Upstream `horizon-client` omits it.
+    client, ctl = bins / 'event-horizon', bins / 'horizon-ctl'
     resources = Path(args.resources).resolve() if args.resources else lab.RESOURCES.resolve()
     for path in (client, ctl):
         if not path.exists():
-            sys.exit(f'missing {path}: build with cargo build --profile fast -p horizon-client -p horizon-client-lib')
+            sys.exit(
+                f'missing {path}: build with '
+                f'cargo build --profile fast -p event-horizon -p horizon-client-lib'
+            )
     if not (resources / 'horizon-resources.json').exists():
         sys.exit(f'no prepared resources in {resources}')
     out = Path(args.out).resolve()
@@ -101,7 +105,9 @@ def main():
 
     log_path = home / 'logs' / 'latest.log'
     try:
-        launch = ctl_run('launch', '--world', 'LootE2E', '--creative', '--test-terrain', '--offscreen', '--wait',
+        # --game: horizon-ctl's default sibling name is still horizon-client.
+        launch = ctl_run('launch', '--game', str(client), '--world', 'LootE2E', '--creative',
+                         '--test-terrain', '--offscreen', '--wait',
                          '--resources', str(resources), '--game-dir', str(game))
         (out / 'launch.out').write_text(launch.stdout + launch.stderr)
         ctl_run('wait-ready')

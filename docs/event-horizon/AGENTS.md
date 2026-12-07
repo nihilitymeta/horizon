@@ -1,6 +1,29 @@
 # Agents on Event Horizon
 
-Read [DIRECTION.md](DIRECTION.md) first. This page is only the short rules.
+Read [DIRECTION.md](DIRECTION.md) first. This page is the short rules **and** how to
+build/check on this fork.
+
+## Build & check (read this before compiling the game)
+
+Event Horizon’s game executable is **not** upstream’s `horizon-client` /
+`horizon-game` binary. Those omit the Lua host. Building them for Lua work is a
+wasted compile.
+
+| Goal | Use |
+|---|---|
+| Check a Lua mod (usual case) | `cargo run -p event-horizon-lua-check -- check path/to/mod` — headless host load + lint; no game binary |
+| Host / convert / gen unit tests | `cargo test -p event-horizon-lua --lib` (and `-p event-horizon-lua-convert`, `-p event-horizon-lua-gen`, `-p event-horizon-lua-check` as needed) |
+| Run the Event Horizon game | `cargo build --profile fast -p event-horizon -p horizon-client-lib` → `target/fast/event-horizon` (and `horizon-ctl` from `horizon-client-lib`). The build also writes `target/fast/horizon-native-mods/event_horizon_lua/` |
+| Drive that game with ctl | `horizon-ctl … launch --game target/fast/event-horizon …` (ctl’s default sibling name is still `horizon-client`; pass `--game`) |
+| Dev tools in-game | same `event-horizon` binary with `--dev-tools` or `HORIZON_DEV_TOOLS=1` — see [dev-tools.md](dev-tools.md) |
+
+**Do not** for Lua / Event Horizon work:
+
+- `cargo build -p horizon-client` or `-p horizon-game` “to test Lua”
+- Treat root [AGENTS.md](../../AGENTS.md) “compile `horizon-client`” / `horizon-ctl` recipes as the Event Horizon path — those are upstream platform defaults
+
+Releases ship the `event-horizon` package **renamed** to `horizon-client` for the
+launcher ([releases.md](releases.md)). Locally the Cargo bin name is `event-horizon`.
 
 ## Do
 

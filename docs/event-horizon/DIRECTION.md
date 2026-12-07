@@ -95,7 +95,7 @@ Short agent rules: [AGENTS.md](AGENTS.md).
 | Doc | Role |
 |---|---|
 | [DIRECTION.md](DIRECTION.md) (this file) | Process and product direction |
-| [AGENTS.md](AGENTS.md) | Short rules for agents on this fork |
+| [AGENTS.md](AGENTS.md) | Short rules for agents on this fork, including which binary to build (`event-horizon`, not `horizon-client`) |
 | [packaging.md](packaging.md) | Decided one-Mods identity + migration phases |
 | [lua-modding.md](lua-modding.md) | Runtime reference for **current** code (pre-migration facts) |
 | [rust-or-lua.md](rust-or-lua.md) | Where a feature goes (Lua vs Rust) |

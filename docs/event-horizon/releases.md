@@ -11,7 +11,7 @@ Each platform has one archive, `event-horizon-windows-x64.zip` or `event-horizon
 | Program | What it is |
 |---|---|
 | `horizon-launcher` | the launcher |
-| `horizon-client` | the game (built from the `event-horizon` package) |
+| `horizon-client` | the game (built from `-p event-horizon`, then renamed; locally the Cargo bin is `event-horizon`) |
 | `horizon-ctl` | drives a running game, for in-game checks |
 | `cargo-horizon-mod` | makes, checks and packs mods |
 | `THIRD_PARTY_NOTICES.md` | licences of the bundled libraries |
