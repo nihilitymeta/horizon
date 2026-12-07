@@ -81,6 +81,12 @@ pub trait BlockEntitiesBackend {
     /// client's copy. None for a stale/missing/vanilla entity. Item storage is separate.
     #[access(WorldOnly)]
     fn block_entity_data_slots(&self, entity: BlockEntityRef) -> Option<Vec<i32>>;
+    /// Side: server.
+    /// The redstone strength a mod block entity gives out of its `side` face, as its last
+    /// `set_redstone_output` stored it, 0 to 15. None for a stale/missing/vanilla entity or a
+    /// client.
+    #[access(WorldOnly)]
+    fn block_entity_redstone_output(&self, entity: BlockEntityRef, side: Direction) -> Option<i32>;
     /// Side: both.
     /// Read a configured mod holder's declared internal item slot, without automation policy.
     /// Removed, replaced or reloaded holders return BlockEntityItemError::Stale.
@@ -169,6 +175,21 @@ pub trait BlockEntitiesBackendMut {
         entity: BlockEntityRef,
         values: Vec<i32>,
     ) -> Result<bool, BlockEntityDataError>;
+    /// Side: server.
+    /// Store the redstone strength (clamped to 0..15) a mod block entity gives out of its `side`
+    /// face, saved with it, as a ComputerCraft computer's output. The engine answers the block's
+    /// weak signal from the store with no handler call: the neighbour on that side, and that
+    /// neighbour's own neighbours, hear of a change once the current turn has closed, at the
+    /// level's next block entity pass. Wire connects only to a signal source (the block's
+    /// `is_signal_source` part). Ok(false) for a vanilla entity or no change; Stale for an
+    /// invalidated or unwritable handle.
+    #[access(WorldOnly)]
+    fn block_entity_set_redstone_output(
+        &mut self,
+        entity: BlockEntityRef,
+        side: Direction,
+        strength: i32,
+    ) -> Result<bool, BlockEntityError>;
     /// Side: server.
     /// Replace internal storage silently under the existing transaction; ITEMS routing is
     /// separate. Removed, replaced or reloaded holders return BlockEntityItemError::Stale.

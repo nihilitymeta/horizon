@@ -1071,6 +1071,11 @@ fn decode_mod_block_entity(id: String, tag: &Tag) -> Option<crate::containers::M
     for key in ["id", "x", "y", "z"] {
         nbt.remove(&key.into());
     }
+    // The engine's redstone output, not the mod's: six bytes, one a face.
+    let redstone = match nbt.remove(&crate::containers::REDSTONE_OUTPUT_KEY.into()) {
+        Some(Tag::ByteArray(bytes)) if bytes.len() == 6 => std::array::from_fn(|i| bytes[i]),
+        _ => [0; 6],
+    };
     // `Slot` is a byte: 256 slots at most.
     let mut items = decode_items(nbt.get(&"Items".into()), 256);
     if nbt.get(&"Items".into()) == Some(&encode_items(&items)) {
@@ -1081,14 +1086,16 @@ fn decode_mod_block_entity(id: String, tag: &Tag) -> Option<crate::containers::M
     } else {
         items.clear();
     }
-    Some(crate::containers::ModBlockEntity::new(
+    let mut entity = crate::containers::ModBlockEntity::new(
         id,
         crate::containers::ModBlockEntityFields {
             nbt,
             items,
             data: Vec::new(),
         },
-    ))
+    );
+    entity.set_redstone_outputs(redstone);
+    Some(entity)
 }
 /// Decode an entity at a known block, refusing undeclared IDs and invalid native membership.
 /// Canonical membership wins; blocks absent from the table use vanilla membership.

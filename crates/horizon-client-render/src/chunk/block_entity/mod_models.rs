@@ -19,7 +19,14 @@ pub struct ModBlockEntity {
     pub(crate) numeric_id: Option<u32>,
     pub(crate) fields: ModBlockEntityFields,
     pub(crate) revision: ModRevision,
+    /// The redstone strength (0 to 15) it gives out of each face, in `Direction` order
+    /// (down, up, north, south, west, east): what `BlockEntityRef:set_redstone_output` stored.
+    /// The engine owns it, so the mod's compound never holds it; saved as
+    /// [`REDSTONE_OUTPUT_KEY`].
+    redstone: [u8; 6],
 }
+/// The saved key of a mod block entity's redstone output: six bytes, one a face.
+pub const REDSTONE_OUTPUT_KEY: &str = "horizon:redstone_output";
 /// What a `ModBlockEntity` can change: its saved compound without `id`,
 /// `x`, `y`, `z` and `Items`, its item slots
 /// (`Items`) when its block has a container (`ModContainer`), and the data
@@ -73,7 +80,28 @@ impl ModBlockEntity {
                 born: horizon_mod_runtime::block_entities::new_identity(),
                 changes: 0,
             },
+            redstone: [0; 6],
         }
+    }
+    /// The redstone strength it gives out of face `side` (a `Direction` ordinal), 0 to 15.
+    pub fn redstone_output(&self, side: usize) -> i32 {
+        self.redstone.get(side).copied().map_or(0, i32::from)
+    }
+    /// All six faces' strengths, in `Direction` order.
+    pub fn redstone_outputs(&self) -> [u8; 6] {
+        self.redstone
+    }
+    /// Store face `side`'s strength, clamped to 0..15. True when it changed.
+    pub fn set_redstone_output(&mut self, side: usize, strength: i32) -> bool {
+        let Some(slot) = self.redstone.get_mut(side) else {
+            return false;
+        };
+        let strength = strength.clamp(0, 15) as u8;
+        std::mem::replace(slot, strength) != strength
+    }
+    /// The faces' strengths as loaded from a save, each clamped to 0..15.
+    pub fn set_redstone_outputs(&mut self, outputs: [u8; 6]) {
+        self.redstone = outputs.map(|s| s.min(15));
     }
     /// The block entity's immutable type id (`mymod:machine`).
     ///
@@ -138,12 +166,14 @@ impl Default for ModBlockEntity {
 }
 impl Clone for ModBlockEntity {
     fn clone(&self) -> Self {
-        Self::with_numeric_id(self.id.clone(), self.numeric_id, self.fields.clone())
+        let mut copy = Self::with_numeric_id(self.id.clone(), self.numeric_id, self.fields.clone());
+        copy.redstone = self.redstone;
+        copy
     }
 }
 impl PartialEq for ModBlockEntity {
     fn eq(&self, other: &Self) -> bool {
-        self.id == other.id && self.fields == other.fields
+        self.id == other.id && self.fields == other.fields && self.redstone == other.redstone
     }
 }
 impl std::fmt::Debug for ModBlockEntity {

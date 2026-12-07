@@ -198,6 +198,10 @@ pub struct BlockEntities {
     client_snapshots: FxHashMap<Pos, ClientSnapshot>,
     /// Bumped whenever any [`BlockEntity::Sign`] in `map` may have changed.
     sign_revision: SignRevision,
+    /// Mod block entity faces whose redstone output changed (`set_redstone_output`), with the
+    /// face's `Direction` ordinal: their neighbours hear of it at the next block entity pass,
+    /// after the handler turn that changed it has closed. In the order the changes came.
+    redstone_updates: Vec<(Pos, u8)>,
 }
 
 /// A removed block entity held for the `block_drops` event of its break: its position, the
@@ -534,6 +538,17 @@ impl BlockEntities {
             .get(state as usize)
             .copied()
             .unwrap_or(false)
+    }
+    /// Queue the neighbour updates of face `side` (a `Direction` ordinal) of the mod block
+    /// entity at `pos`, whose redstone output changed. A face queued twice updates once.
+    pub fn queue_redstone_update(&mut self, pos: Pos, side: u8) {
+        if !self.redstone_updates.contains(&(pos, side)) {
+            self.redstone_updates.push((pos, side));
+        }
+    }
+    /// Take the queued redstone output updates, oldest first.
+    pub fn take_redstone_updates(&mut self) -> Vec<(Pos, u8)> {
+        std::mem::take(&mut self.redstone_updates)
     }
     pub fn set_mod_energy(&mut self, energy: FxHashMap<u32, Arc<ModEnergyBuffer>>) {
         self.mod_energy = energy;

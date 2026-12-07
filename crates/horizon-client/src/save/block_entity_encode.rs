@@ -16,6 +16,13 @@ pub fn encode(p: (i32, i32, i32), e: &crate::containers::BlockEntity, block: &st
         for (key, v) in [("x", p.0), ("y", p.1), ("z", p.2)] {
             map.insert(key.into(), Tag::Int(v));
         }
+        let redstone = m.redstone_outputs();
+        if redstone != [0; 6] {
+            map.insert(
+                crate::containers::REDSTONE_OUTPUT_KEY.into(),
+                Tag::ByteArray(redstone.to_vec()),
+            );
+        }
         return Tag::Compound(map);
     }
     let components = match e {
