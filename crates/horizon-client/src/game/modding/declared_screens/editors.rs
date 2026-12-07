@@ -82,16 +82,7 @@ impl Game<'_> {
             return Vec::new();
         };
         let (w, h) = self.gui_size();
-        let m = Measure(&self.gui.atlas.font);
-        let translate = |key: &str| horizon_client::lang::get(key);
-        let laid = declared_screen::layout_gui(
-            &open.screen,
-            &m,
-            &translate,
-            &open.theme,
-            (w as i32, h as i32),
-            self.gui_per_dp(),
-        );
+        let laid = self.declared_laid(open, (w as i32, h as i32));
         declared_screen::editors(&open.screen, &laid, &open.theme)
     }
 

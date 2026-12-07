@@ -410,9 +410,22 @@ pub fn layout(
     theme: &Theme,
     area: (i32, i32),
 ) -> Laid {
+    layout_with(screen, m, translate, &|_| None, theme, area)
+}
+
+/// [`layout`] with the values binds read: a label with `args` is as wide as the text it shows
+/// with them filled in (`?` for a value not known), as [`draw`] fills them.
+pub fn layout_with(
+    screen: &Screen,
+    m: &Measure,
+    translate: &dyn Fn(&str) -> String,
+    values: &dyn Fn(&str) -> Option<Bound>,
+    theme: &Theme,
+    area: (i32, i32),
+) -> Laid {
     use taffy::prelude::*;
     let mut tree: TaffyTree<()> = TaffyTree::new();
-    let root = build(&mut tree, &screen.root, m, translate, theme, false);
+    let root = build(&mut tree, &screen.root, m, translate, values, theme, false);
     let (w, h) = (area.0.max(0) as f32, area.1.max(0) as f32);
     let frame = tree.new_with_children(
         Style {
@@ -460,11 +473,31 @@ pub fn layout_gui(
     area: (i32, i32),
     gui_per_dp: f32,
 ) -> Laid {
+    layout_gui_with(screen, m, translate, &|_| None, theme, area, gui_per_dp)
+}
+
+/// [`layout_gui`] with the values binds read, as [`layout_with`].
+pub fn layout_gui_with(
+    screen: &Screen,
+    m: &Measure,
+    translate: &dyn Fn(&str) -> String,
+    values: &dyn Fn(&str) -> Option<Bound>,
+    theme: &Theme,
+    area: (i32, i32),
+    gui_per_dp: f32,
+) -> Laid {
     if screen.units != Units::Dp || !(gui_per_dp.is_finite() && gui_per_dp > 0.0) {
-        return layout(screen, m, translate, theme, area);
+        return layout_with(screen, m, translate, values, theme, area);
     }
     let dp = |gui: i32| (gui as f32 / gui_per_dp).round() as i32;
-    let laid = layout(screen, m, translate, theme, (dp(area.0), dp(area.1)));
+    let laid = layout_with(
+        screen,
+        m,
+        translate,
+        values,
+        theme,
+        (dp(area.0), dp(area.1)),
+    );
     let gui = |v: i32| (v as f32 * gui_per_dp).round() as i32;
     let rects = laid
         .rects
@@ -498,6 +531,7 @@ fn build(
     node: &Node,
     m: &Measure,
     translate: &dyn Fn(&str) -> String,
+    values: &dyn Fn(&str) -> Option<Bound>,
     theme: &Theme,
     absolute: bool,
 ) -> taffy::NodeId {
@@ -510,7 +544,7 @@ fn build(
     let children: Vec<NodeId> = node
         .children
         .iter()
-        .map(|c| build(tree, c, m, translate, theme, leaf))
+        .map(|c| build(tree, c, m, translate, values, theme, leaf))
         .collect();
     let mut style = Style {
         display: Display::Flex,
@@ -540,11 +574,11 @@ fn build(
         }
         NodeKind::Label => Some(match label_font(node) {
             Some((font, size)) => {
-                let text = node.text.as_deref().map(translate).unwrap_or_default();
+                let text = label_text(node, translate, values);
                 let (w, h) = screen_fonts::measure(font, size, &text).unwrap_or_default();
                 (w.ceil() as i32, h.ceil() as i32)
             }
-            None => (label_width(node, m, translate), LINE_H),
+            None => (label_width(node, m, translate, values), LINE_H),
         }),
         NodeKind::Image => Some(IMAGE_SIZE),
         // An editor has no content size: it fills what its container gives it (stretched across,
@@ -679,11 +713,30 @@ fn align(word: &str) -> taffy::AlignItems {
     }
 }
 
-fn label_width(node: &Node, m: &Measure, translate: &dyn Fn(&str) -> String) -> i32 {
+fn label_width(
+    node: &Node,
+    m: &Measure,
+    translate: &dyn Fn(&str) -> String,
+    values: &dyn Fn(&str) -> Option<Bound>,
+) -> i32 {
     match (&node.text, &node.bind) {
-        (Some(key), _) => m.width(&Text::literal(translate(key))),
+        (Some(_), _) => m.width(&Text::literal(label_text(node, translate, values))),
         (None, Some(_)) => BOUND_LABEL_W,
         (None, None) => 0,
+    }
+}
+
+/// The text a label with a translation is measured by: the translation with its `args` filled
+/// in, as it draws. Empty for a label with only a bind, which keeps the width it always had.
+fn label_text(
+    node: &Node,
+    translate: &dyn Fn(&str) -> String,
+    values: &dyn Fn(&str) -> Option<Bound>,
+) -> String {
+    if node.text.is_some() {
+        label_string(node, translate, values)
+    } else {
+        String::new()
     }
 }
 
@@ -1821,6 +1874,24 @@ mod tests {
             _ => None,
         };
         assert_eq!(label_string(&n, &translate, &values), "Ln 11, Col ? Lua");
+    }
+
+    /// A label with args is laid out as wide as the text it shows, not as its template.
+    #[test]
+    fn a_label_with_args_is_laid_out_as_wide_as_its_values() {
+        let atlas = atlas();
+        let m = Measure(&atlas.font);
+        let mut n = label("Ln {line}, Col {col}");
+        n.args = [
+            ("line".to_owned(), "@editor.line".to_owned()),
+            ("col".to_owned(), "@editor.col".to_owned()),
+        ]
+        .into();
+        let s = screen(node(NodeKind::Row, None, None, None, vec![n]));
+        let values = |bind: &str| (bind == "@editor.line").then_some(Bound::Number(201.0));
+        let laid = layout_with(&s, &m, &key_text, &values, &Theme::vanilla(), (320, 240));
+        let shown = m.width(&Text::literal("Ln 201, Col ?".to_owned()));
+        assert_eq!(laid.rects()[1].w, shown);
     }
 
     #[test]
