@@ -6,8 +6,17 @@ pub fn owns_namespace(owner: &str, namespace: &str) -> bool {
         || crate::LoadedMods::new()
             .get(owner)
             .is_some_and(|package| package.namespaces().any(|owned| owned == namespace))
-        || (granted(owner, namespace)
-            && (namespace == owner || crate::LoadedMods::new().get(namespace).is_none()))
+        || (granted(owner, namespace) && (namespace == owner || !held_by_code(namespace)))
+}
+
+/// Whether a loaded package with the id `namespace` carries code. A grant goes to a host's own
+/// mods (the Lua host's), which are content packages under that same id: package ids are unique,
+/// so a content package with the granted id is the granted mod's own package, and only a code
+/// package with that id is another mod.
+fn held_by_code(namespace: &str) -> bool {
+    crate::LoadedMods::new()
+        .get(namespace)
+        .is_some_and(|package| package.kind() == crate::PackageKind::Code)
 }
 
 /// Namespaces the package inventory cannot list because they are found at runtime (the Lua
@@ -27,9 +36,10 @@ fn granted(owner: &str, namespace: &str) -> bool {
 
 /// Lets `owner` declare content in `namespace`, which it does not list in its package. Only a
 /// namespace of 1 to 64 lowercase letters, digits or underscores (a Lua mod id) can be granted:
-/// not a reserved one, not the id of another loaded package, and not one another owner already
+/// not a reserved one, not the id of another loaded code package, and not one another owner already
 /// holds. Granting the same pair again changes nothing. A grant is also dropped at check time
-/// when a package with that id is loaded, because a host may grant before the packages are known.
+/// when a code package with that id is loaded, because a host may grant before the packages are
+/// known. A content package with that id is the granted mod's own (a Lua mod's `.hmod`).
 pub fn grant_namespace(owner: &str, namespace: &str) -> Result<(), String> {
     let valid = (1..=64).contains(&namespace.len())
         && namespace
@@ -43,7 +53,7 @@ pub fn grant_namespace(owner: &str, namespace: &str) -> Result<(), String> {
     if RESERVED_GRANTS.contains(&namespace) {
         return Err(format!("namespace {namespace:?} is reserved"));
     }
-    if namespace != owner && crate::LoadedMods::new().get(namespace).is_some() {
+    if namespace != owner && held_by_code(namespace) {
         return Err(format!(
             "namespace {namespace:?} is the id of another loaded package"
         ));
@@ -234,6 +244,31 @@ mod grant_tests {
             crate::world::phase::with_test_packages(&["grant_host_i"], || {
                 grant_namespace("grant_host_i", "grant_host_i").unwrap();
             });
+        });
+    }
+
+    #[test]
+    fn a_granted_mods_own_content_package_keeps_the_grant() {
+        // A Lua mod is loaded as a content package under its own id; the host's grant still holds.
+        let own = crate::PackageInfo::new(
+            "grant_lua_mod".to_owned(),
+            "1".to_owned(),
+            crate::PackageKind::Content,
+            crate::Side::Both,
+            vec!["grant_lua_mod".to_owned()],
+            vec![],
+        );
+        crate::world::phase::with_test_package_inventory(vec![own], || {
+            grant_namespace("grant_host_j", "grant_lua_mod").unwrap();
+            assert!(owns_namespace("grant_host_j", "grant_lua_mod"));
+            assert_eq!(
+                owned_declaration_id("grant_host_j", "grant_lua_mod:box").unwrap(),
+                "grant_lua_mod:box"
+            );
+        });
+        // A code package with that id is another mod: the grant does not reach it.
+        crate::world::phase::with_test_packages(&["grant_lua_mod"], || {
+            assert!(!owns_namespace("grant_host_j", "grant_lua_mod"));
         });
     }
 }
