@@ -21,6 +21,9 @@ use horizon_mod_runtime::attachments::Holder;
 use std::{collections::HashMap, sync::Arc, time::Instant};
 use winit::keyboard::KeyCode;
 
+#[path = "declared_screens/editors.rs"]
+mod editors;
+
 /// The name a declared screen opens under as the owner of `Screen::Mod`; no mod has this id.
 pub(in crate::game) const DECLARED_SCREEN_OWNER: &str = "horizon:declared_screen";
 
@@ -38,7 +41,9 @@ pub(in crate::game) struct DeclaredOpen {
     theme: Theme,
     /// Each text field's editing state, by the field's id.
     fields: HashMap<String, TextField>,
-    /// The text field that takes typing, by id.
+    /// Each code editor's text, by the editor's id.
+    editors: HashMap<String, editors::Editor>,
+    /// The text field or code editor that takes typing, by id.
     focus: Option<String>,
     focus_since: Instant,
 }
@@ -167,11 +172,13 @@ impl Game<'_> {
             return Err("another screen is open, or the world is not showing".to_owned());
         }
         let fields = build_fields(&screen, &theme);
+        let editors = editors::build(&screen, &theme, &|bind| self.declared_synced_text(bind));
         self.declared_screen = Some(DeclaredOpen {
             screen,
             theme_id,
             theme,
             fields,
+            editors,
             focus: None,
             focus_since: Instant::now(),
         });
@@ -218,7 +225,17 @@ impl Game<'_> {
         self.open_declared().is_some()
     }
 
-    /// Whether a declared screen's text field has the focus, so typing and editing keys are its.
+    /// The string a bind (`<namespace>:<name>.<field>`) names in the viewing player's own synced
+    /// attachment.
+    fn declared_synced_text(&self, bind: &str) -> Option<String> {
+        let (attachment, field) = bind.rsplit_once('.')?;
+        let remote = self.remote.as_ref()?;
+        let own = remote.attachments.get(&Holder::Player(remote.profile()))?;
+        synced_text(own, attachment, field)
+    }
+
+    /// Whether a declared screen's text field or code editor has the focus, so typing and editing
+    /// keys are its.
     pub(in crate::game) fn declared_screen_text_focus(&self) -> bool {
         self.open_declared()
             .is_some_and(|open| open.focus.is_some())
@@ -259,6 +276,11 @@ impl Game<'_> {
             .as_ref()
             .and_then(|remote| remote.attachments.get(&Holder::Player(remote.profile())));
         let values = |bind: &str| -> Option<declared_screen::Bound> {
+            if let Some(value) = bind.strip_prefix("@editor.") {
+                return self
+                    .open_declared()
+                    .and_then(|open| editors::value(open, value));
+            }
             let (attachment, field) = bind.rsplit_once('.')?;
             let own = own?;
             synced_number(own, attachment, field)
@@ -306,6 +328,7 @@ impl Game<'_> {
                 field.focused = open.focus.as_deref() == Some(id.as_str());
                 field.draw(&mut draws, m, blink, None);
             }
+            Self::draw_declared_editors(open, &laid, m, &mut draws);
             horizon_client::screen_draw::paint(batch, &self.gui.atlas, &draws);
         });
     }
@@ -346,6 +369,9 @@ impl Game<'_> {
     /// server (`horizon:ui_action`), which answers only for a screen it opened on this window.
     pub(in crate::game) fn declared_screen_click(&mut self) -> Option<String> {
         self.open_declared()?;
+        if self.declared_editor_click() {
+            return None;
+        }
         let (w, h) = self.gui_size();
         let area = (w as i32, h as i32);
         let rects = self.declared_field_rects(area);
@@ -410,6 +436,9 @@ impl Game<'_> {
     /// closes the screen, and the editing keys (Backspace, Delete, arrows, Home, End, Ctrl+A) edit; any other
     /// key types the text it carries.
     pub(in crate::game) fn declared_screen_key(&mut self, key: KeyCode, text: Option<&str>) {
+        if self.declared_editor_focused() {
+            return self.declared_editor_key(key, text);
+        }
         match key {
             KeyCode::Escape => return self.mod_screen_close(DECLARED_SCREEN_OWNER),
             KeyCode::Enter | KeyCode::NumpadEnter => return self.declared_screen_submit(),
@@ -437,6 +466,9 @@ impl Game<'_> {
 
     /// Text typed into the focused text field (a committed character, or `horizon-ctl type`).
     pub(in crate::game) fn declared_screen_type(&mut self, text: &str) {
+        if self.declared_editor_type(text) {
+            return;
+        }
         let clean: String = text.chars().filter(|c| !c.is_control()).collect();
         if clean.is_empty() {
             return;
@@ -569,12 +601,24 @@ impl Game<'_> {
                 field.highlight = len;
             }
         }
-        let focus = old.focus.filter(|id| fields.contains_key(id));
+        // An editor still on the screen keeps its text, caret and undo; a new one starts afresh.
+        let mut kept = old.editors;
+        let editors = editors::build(&screen, &theme, &|bind| self.declared_synced_text(bind))
+            .into_iter()
+            .map(|(id, fresh)| {
+                let editor = kept.remove(&id).unwrap_or(fresh);
+                (id, editor)
+            })
+            .collect::<HashMap<_, _>>();
+        let focus = old
+            .focus
+            .filter(|id| fields.contains_key(id) || editors.contains_key(id));
         self.declared_screen = Some(DeclaredOpen {
             screen,
             theme_id: old.theme_id,
             theme,
             fields,
+            editors,
             focus,
             focus_since: old.focus_since,
         });
@@ -626,6 +670,7 @@ impl Game<'_> {
             "gui": [w as i32, h as i32],
             "nodes": nodes,
             "fields": fields,
+            "editors": Self::declared_editors_inspect(open),
         }))
     }
 }
@@ -663,6 +708,7 @@ mod declared_menu_tests {
             text: None,
             bind: None,
             args: Default::default(),
+            language: None,
             max_length: None,
             slot,
             style: Default::default(),

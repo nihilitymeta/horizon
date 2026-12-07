@@ -24,6 +24,8 @@ const BOUND_LABEL_W: i32 = 40;
 const IMAGE_SIZE: (i32, i32) = (16, 16);
 /// A label's text size, in the screen's units, when it names a font without a `size`.
 const DEFAULT_TEXT_SIZE: f32 = 8.0;
+/// A code editor's size when its style gives none.
+const EDITOR_SIZE: (i32, i32) = (160, 90);
 /// How many themes a theme may build on, counting itself.
 const MAX_THEME_DEPTH: usize = 8;
 const BUILTIN_VANILLA: &str = "minecraft:vanilla";
@@ -102,6 +104,51 @@ pub struct SlotStyle {
     pub height: i32,
 }
 
+/// The look of a code editor: its background and text, its gutter, the caret line, the selection,
+/// the caret, one colour per kind of token, and how many spaces Tab inserts.
+#[derive(Clone, Debug, PartialEq)]
+pub struct CodeEditorStyle {
+    pub fill: i32,
+    pub color: i32,
+    pub gutter: i32,
+    pub line_number: i32,
+    pub line_number_current: i32,
+    pub current_line: i32,
+    pub selection: i32,
+    pub caret: i32,
+    pub keyword: i32,
+    pub builtin: i32,
+    pub function: i32,
+    pub string: i32,
+    pub number: i32,
+    pub comment: i32,
+    pub tab_size: i32,
+}
+
+impl CodeEditorStyle {
+    /// A dark terminal: green keywords and caret, grey comments and numbers in the gutter.
+    pub fn terminal() -> Self {
+        let c = |argb: u32| argb as i32;
+        Self {
+            fill: c(0xFF00_0000),
+            color: c(0xFFE6_E6E6),
+            gutter: 0,
+            line_number: c(0xFF90_9090),
+            line_number_current: c(0xFF64_F58F),
+            current_line: c(0xFF14_1414),
+            selection: c(0xFF1F_4A2C),
+            caret: c(0xFF64_F58F),
+            keyword: c(0xFF64_F58F),
+            builtin: c(0xFF8F_D6E8),
+            function: c(0xFFA5_D9B4),
+            string: c(0xFFC9_EDB8),
+            number: c(0xFFE8_C88F),
+            comment: c(0xFF90_9090),
+            tab_size: 2,
+        }
+    }
+}
+
 /// The look of a screen: each element's style, and the gap between the children of a row and of
 /// a column (a panel's gap is in its panel style).
 #[derive(Clone, Debug, PartialEq)]
@@ -114,6 +161,7 @@ pub struct Theme {
     pub bar: BarStyle,
     pub text_field: TextFieldStyle,
     pub item_slot: SlotStyle,
+    pub code_editor: CodeEditorStyle,
 }
 
 impl Theme {
@@ -165,6 +213,7 @@ impl Theme {
                 width: 18,
                 height: 18,
             },
+            code_editor: CodeEditorStyle::terminal(),
         }
     }
 
@@ -216,6 +265,23 @@ impl Theme {
                 width: 18,
                 height: 18,
             },
+            code_editor: CodeEditorStyle {
+                fill: WHITE,
+                color: 0xFF1B_1530u32 as i32,
+                gutter: 0xFFF8_F6FDu32 as i32,
+                line_number: 0xFF8A_83A3u32 as i32,
+                line_number_current: 0xFF5B_3FD6u32 as i32,
+                current_line: 0xFFF1_EDFCu32 as i32,
+                selection: 0xFFD9_D0FAu32 as i32,
+                caret: 0xFF5B_3FD6u32 as i32,
+                keyword: 0xFF5B_3FD6u32 as i32,
+                builtin: 0xFF1F_6FB2u32 as i32,
+                function: 0xFF8A_3FB0u32 as i32,
+                string: 0xFF2E_7D4Fu32 as i32,
+                number: 0xFFB0_5A1Fu32 as i32,
+                comment: 0xFF8A_83A3u32 as i32,
+                tab_size: 2,
+            },
         }
     }
 
@@ -261,6 +327,28 @@ impl Theme {
             }
             ("item_slot", "width", StyleValue::Int(v)) => self.item_slot.width = *v,
             ("item_slot", "height", StyleValue::Int(v)) => self.item_slot.height = *v,
+            ("code_editor", "tab_size", StyleValue::Int(v)) => self.code_editor.tab_size = *v,
+            ("code_editor", prop, StyleValue::Color(c)) => {
+                let e = &mut self.code_editor;
+                let slot = match prop {
+                    "fill" => &mut e.fill,
+                    "color" => &mut e.color,
+                    "gutter" => &mut e.gutter,
+                    "line_number" => &mut e.line_number,
+                    "line_number_current" => &mut e.line_number_current,
+                    "current_line" => &mut e.current_line,
+                    "selection" => &mut e.selection,
+                    "caret" => &mut e.caret,
+                    "keyword" => &mut e.keyword,
+                    "builtin" => &mut e.builtin,
+                    "function" => &mut e.function,
+                    "string" => &mut e.string,
+                    "number" => &mut e.number,
+                    "comment" => &mut e.comment,
+                    _ => return,
+                };
+                *slot = *c as i32;
+            }
             _ => {}
         }
     }
@@ -459,6 +547,7 @@ fn build(
             None => (label_width(node, m, translate), LINE_H),
         }),
         NodeKind::Image => Some(IMAGE_SIZE),
+        NodeKind::CodeEditor => Some(EDITOR_SIZE),
         NodeKind::Button => Some((button_width(node, &t.button, m, translate), t.button.height)),
         NodeKind::Bar => Some((t.bar.width, t.bar.height)),
         NodeKind::TextField => Some((t.text_field.width, t.text_field.height)),
@@ -602,6 +691,81 @@ fn button_width(
 ) -> i32 {
     let text = m.width(&Text::literal(button_label(node, translate)));
     b.min_width.max(text.saturating_add(BUTTON_TEXT_PAD))
+}
+
+/// Where a code editor of the laid-out screen is, and how it is drawn: the game keeps its text
+/// ([`crate::code_editor::Buffer`]) and draws it here over the screen.
+#[derive(Clone, Debug, PartialEq)]
+pub struct EditorSpot {
+    pub id: String,
+    /// `lua` or `plain`.
+    pub language: String,
+    /// The synced text it starts with (`<namespace>:<name>.<field>`).
+    pub bind: Option<String>,
+    pub style: CodeEditorStyle,
+    face: crate::code_editor::Face,
+    rect: [f32; 4],
+    unit: f32,
+    line_height: Option<f32>,
+    padding: [f32; 4],
+}
+
+impl EditorSpot {
+    /// The editor's geometry for a text of `lines` lines.
+    pub fn view(&self, m: &Measure, lines: usize) -> crate::code_editor::View {
+        crate::code_editor::View::new(
+            self.rect,
+            self.unit,
+            self.face.clone(),
+            self.line_height,
+            self.padding,
+            m,
+            lines,
+        )
+    }
+
+    pub fn tab_size(&self) -> usize {
+        self.style.tab_size.clamp(1, 8) as usize
+    }
+}
+
+/// The screen's code editors, in preorder, where `laid` put them.
+pub fn editors(screen: &Screen, laid: &Laid, theme: &Theme) -> Vec<EditorSpot> {
+    preorder(&screen.root)
+        .into_iter()
+        .enumerate()
+        .filter(|(_, node)| node.kind == NodeKind::CodeEditor)
+        .filter_map(|(i, node)| {
+            let t = styled(theme, node);
+            let unit = laid.unit;
+            let face = match label_font(node) {
+                Some((font, size)) => crate::code_editor::Face::Font {
+                    id: font.to_owned(),
+                    size: size * unit,
+                },
+                None => crate::code_editor::Face::Vanilla,
+            };
+            let line_height = match node.style.get("line_height") {
+                Some(StyleValue::Int(n)) => Some(*n as f32 * unit),
+                _ => None,
+            };
+            let padding = match node.style.get("padding") {
+                Some(StyleValue::Edges(v)) => v.map(|x| x as f32 * unit),
+                _ => [0.0; 4],
+            };
+            Some(EditorSpot {
+                id: node.id.clone()?,
+                language: node.language.clone().unwrap_or_else(|| "plain".into()),
+                bind: node.bind.clone(),
+                style: t.code_editor,
+                face,
+                rect: *laid.exact.get(i)?,
+                unit,
+                line_height,
+                padding,
+            })
+        })
+        .collect()
 }
 
 /// The registered font and the size (in the screen's units) a label is drawn in, if its style
@@ -975,6 +1139,8 @@ pub fn draw(
                 }
                 None => draw_button(&mut out, m, node, &t.button, r, translate, mouse, now_ms),
             },
+            // The game draws an editor over the screen with its text ([`editors`]).
+            NodeKind::CodeEditor => {}
             NodeKind::Image => {
                 if let Some(StyleValue::Sprite(sprite)) = node.style.get("sprite") {
                     let color = match node.style.get("color") {
@@ -1277,6 +1443,7 @@ mod tests {
             text: text.map(str::to_owned),
             bind: bind.map(str::to_owned),
             args: BTreeMap::new(),
+            language: None,
             style: BTreeMap::new(),
             max_length: None,
             slot: None,

@@ -9935,6 +9935,9 @@ impl Game<'_> {
                         if self.screen == Screen::HudEditor {
                             self.hud_editor_drag();
                         }
+                        if self.screen == Screen::Mod {
+                            self.declared_screen_drag();
+                        }
                         if self.screen == Screen::WorldOptions {
                             self.world_options_drag();
                         }
@@ -10107,6 +10110,9 @@ impl Game<'_> {
                     }
                     if self.screen == Screen::HudEditor && d != 0.0 {
                         self.hud_editor_scroll(f64::from(d));
+                    }
+                    if self.screen == Screen::Mod && (d != 0.0 || raw_x != 0.0) {
+                        self.declared_screen_scroll(scaled(raw_x) as f32, d);
                     }
                     if self.screen == Screen::Advancements {
                         self.advancements_scroll(scaled(raw_x) as f32, d);
@@ -10398,6 +10404,11 @@ impl Game<'_> {
                                 && self.declared_screen_open() =>
                         {
                             self.declared_screen_click();
+                        }
+                        Screen::Mod
+                            if button == MouseButton::Left && self.declared_screen_open() =>
+                        {
+                            self.declared_screen_release();
                         }
                         Screen::BlockEditor if pressed && button == MouseButton::Left => {
                             self.block_editor_click()

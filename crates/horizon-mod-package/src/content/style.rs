@@ -86,7 +86,8 @@ fn layout_kind(element: &str, prop: &str) -> Option<Kind> {
         "width" | "height" | "min_width" | "min_height" | "max_width" | "max_height" => Length,
         "grow" | "shrink" => Factor,
         "clip" => Bool,
-        "padding" if container => Edges,
+        // A code_editor's padding insets its text from its box (the gutter stays at its left edge).
+        "padding" if container || element == "code_editor" => Edges,
         "gap" if container => Int,
         "justify" if container => Keyword(JUSTIFY),
         "align" if container => Keyword(ALIGN),
@@ -95,8 +96,10 @@ fn layout_kind(element: &str, prop: &str) -> Option<Kind> {
         // Corners: top left, top right, bottom right, bottom left, as CSS's `border-radius`.
         "radius" if boxed => Edges,
         "border_width" if boxed => Edges,
-        "font" if element == "label" => Font,
-        "size" if element == "label" => TextSize,
+        "font" if matches!(element, "label" | "code_editor") => Font,
+        "size" if matches!(element, "label" | "code_editor") => TextSize,
+        // A code_editor's line pitch, in the screen's units.
+        "line_height" if element == "code_editor" => TextSize,
         "sprite" if element == "image" => Sprite,
         "color" if element == "image" => Color,
         _ => return None,
@@ -104,7 +107,7 @@ fn layout_kind(element: &str, prop: &str) -> Option<Kind> {
 }
 
 /// The elements a style can name, and each one's properties.
-pub const ELEMENTS: [&str; 8] = [
+pub const ELEMENTS: [&str; 9] = [
     "panel",
     "row",
     "column",
@@ -113,6 +116,27 @@ pub const ELEMENTS: [&str; 8] = [
     "bar",
     "text_field",
     "item_slot",
+    "code_editor",
+];
+
+/// A code_editor's colours, as a theme or a node's style names them: its background and text, the
+/// gutter (its background, its line numbers and the caret line's number), the caret line's fill,
+/// the selection, the caret, and one colour per kind of token.
+pub const CODE_EDITOR_COLORS: &[&str] = &[
+    "fill",
+    "color",
+    "gutter",
+    "line_number",
+    "line_number_current",
+    "current_line",
+    "selection",
+    "caret",
+    "keyword",
+    "builtin",
+    "function",
+    "string",
+    "number",
+    "comment",
 ];
 
 fn kind_of(element: &str, prop: &str) -> Option<Kind> {
@@ -134,6 +158,9 @@ fn kind_of(element: &str, prop: &str) -> Option<Kind> {
         ("item_slot", "fill" | "border") => Color,
         ("item_slot", "sprite") => Sprite,
         ("item_slot", "width" | "height") => Int,
+        ("code_editor", prop) if CODE_EDITOR_COLORS.contains(&prop) => Color,
+        // Spaces a Tab inserts and a tab stop is wide.
+        ("code_editor", "tab_size") => Int,
         _ => return None,
     })
 }

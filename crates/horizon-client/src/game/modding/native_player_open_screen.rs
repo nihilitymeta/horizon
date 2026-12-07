@@ -215,6 +215,7 @@ mod tests {
             text: None,
             bind: None,
             args: Default::default(),
+            language: None,
             children,
             max_length: None,
             slot: None,
