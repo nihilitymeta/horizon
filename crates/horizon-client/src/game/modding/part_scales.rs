@@ -7,6 +7,23 @@ use super::Game;
 use horizon_core::nbt::Tag;
 use horizon_mod_runtime::attachments::{Attachments, Holder};
 
+/// The string in `field` of the attachment `<namespace>:<name>` the server synced; none when it is
+/// absent or not a string.
+pub(super) fn synced_text(
+    attachments: &Attachments,
+    attachment: &str,
+    field: &str,
+) -> Option<String> {
+    let (namespace, name) = attachment.split_once(':')?;
+    match attachments
+        .encoded_value(namespace, name)?
+        .get(&field.into())?
+    {
+        Tag::String(s) => Some(s.to_string_lossy()),
+        _ => None,
+    }
+}
+
 /// A numeric tag as a number: what a Lua number or an integer becomes in an attachment value.
 fn tag_number(tag: &Tag) -> Option<f64> {
     Some(match tag {
@@ -21,7 +38,11 @@ fn tag_number(tag: &Tag) -> Option<f64> {
 }
 
 /// The number in `field` of the attachment `<namespace>:<name>` the server synced; none when it is absent.
-pub(super) fn synced_number(attachments: &Attachments, attachment: &str, field: &str) -> Option<f64> {
+pub(super) fn synced_number(
+    attachments: &Attachments,
+    attachment: &str,
+    field: &str,
+) -> Option<f64> {
     let (namespace, name) = attachment.split_once(':')?;
     attachments
         .encoded_value(namespace, name)?

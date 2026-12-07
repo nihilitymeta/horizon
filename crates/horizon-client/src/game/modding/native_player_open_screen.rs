@@ -192,7 +192,9 @@ impl Game<'_> {
             return;
         };
         match message {
-            Action::Press { screen, button } => self.native_ui_screen_action(player, &screen, &button),
+            Action::Press { screen, button } => {
+                self.native_ui_screen_action(player, &screen, &button)
+            }
             Action::Text {
                 screen,
                 field,
@@ -212,6 +214,7 @@ mod tests {
             id: id.map(str::to_owned),
             text: None,
             bind: None,
+            args: Default::default(),
             children,
             max_length: None,
             slot: None,
@@ -231,7 +234,10 @@ mod tests {
         }
         assert!(!open.press_allowed(110), "the eleventh press in the window");
         assert!(!open.press_allowed(119), "still the same window");
-        assert!(open.press_allowed(120), "a new window, 20 ticks after it began");
+        assert!(
+            open.press_allowed(120),
+            "a new window, 20 ticks after it began"
+        );
         assert_eq!(open.presses, 1);
     }
 
@@ -258,7 +264,10 @@ mod tests {
             None,
             vec![node(NodeKind::Label, Some("go"), vec![])],
         );
-        assert!(!has_button(&labels_only, "go"), "a label with that id is not a button");
+        assert!(
+            !has_button(&labels_only, "go"),
+            "a label with that id is not a button"
+        );
     }
 
     #[test]
@@ -273,7 +282,11 @@ mod tests {
             ],
         );
         let found = find_field(&tree, "name").expect("the nested text field");
-        assert_eq!(found.kind, NodeKind::TextField, "not the button with that id");
+        assert_eq!(
+            found.kind,
+            NodeKind::TextField,
+            "not the button with that id"
+        );
         assert_eq!(field_limit(found), 32, "the default limit");
         field.max_length = Some(5);
         assert_eq!(field_limit(&field), 5);

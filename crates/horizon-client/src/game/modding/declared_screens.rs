@@ -5,7 +5,10 @@
 //! resolved once when the screen opens. A text field's editing state (the value, the caret) is a
 //! `screen_draw::TextField` kept here; the themed box is drawn by the module, the text and caret by the widget.
 
-use super::{Game, part_scales::synced_number};
+use super::{
+    Game,
+    part_scales::{synced_number, synced_text},
+};
 use crate::game::Screen;
 use horizon_client::{
     declared_screen::{self, Rect, Theme},
@@ -243,7 +246,11 @@ impl Game<'_> {
     /// (`<namespace>:<name>.<field>`) reads the viewing player's own synced attachment.
     fn with_declared_inputs<R>(
         &self,
-        draw: impl FnOnce(&Measure<'_>, &dyn Fn(&str) -> String, &dyn Fn(&str) -> Option<f64>) -> R,
+        draw: impl FnOnce(
+            &Measure<'_>,
+            &dyn Fn(&str) -> String,
+            &dyn Fn(&str) -> Option<declared_screen::Bound>,
+        ) -> R,
     ) -> R {
         let m = Measure(&self.gui.atlas.font);
         let translate = |key: &str| horizon_client::lang::get(key);
@@ -251,9 +258,12 @@ impl Game<'_> {
             .remote
             .as_ref()
             .and_then(|remote| remote.attachments.get(&Holder::Player(remote.profile())));
-        let values = |bind: &str| -> Option<f64> {
+        let values = |bind: &str| -> Option<declared_screen::Bound> {
             let (attachment, field) = bind.rsplit_once('.')?;
-            synced_number(own?, attachment, field)
+            let own = own?;
+            synced_number(own, attachment, field)
+                .map(declared_screen::Bound::Number)
+                .or_else(|| synced_text(own, attachment, field).map(declared_screen::Bound::Text))
         };
         draw(&m, &translate, &values)
     }
@@ -652,6 +662,7 @@ mod declared_menu_tests {
             id: None,
             text: None,
             bind: None,
+            args: Default::default(),
             max_length: None,
             slot,
             style: Default::default(),

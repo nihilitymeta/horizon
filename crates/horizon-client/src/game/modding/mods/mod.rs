@@ -1282,7 +1282,9 @@ fn register_block_entity_types(
             && let Some(owner) = types.type_for(block)
             && owner != kind
         {
-            return Err(format!("block {block} is already owned by block entity type {owner}").into());
+            return Err(
+                format!("block {block} is already owned by block entity type {owner}").into(),
+            );
         }
         if let Some(base) = bases.get(kind)
             && !classes
@@ -1301,7 +1303,9 @@ fn register_block_entity_types(
 /// The compiled mods the join check announces. Both the server and the client build their list
 /// this way; `mod_list::compare` then looks at the `both` entries only, so a `server` entry (the
 /// Lua host) never keeps a client out.
-fn built_announcements(built: &[mod_api::__private::native::BuiltMod]) -> Vec<horizon_protocol::mod_list::Entry> {
+fn built_announcements(
+    built: &[mod_api::__private::native::BuiltMod],
+) -> Vec<horizon_protocol::mod_list::Entry> {
     built
         .iter()
         .map(|m| announced_entry(m.id, m.version, m.side))
@@ -1322,7 +1326,9 @@ fn server_side_refusal(
         return None;
     }
     let requirement = mod_api::__private::client_requirement(id)?;
-    Some(format!("{id}: a side = \"server\" mod {requirement}; declare side = \"both\""))
+    Some(format!(
+        "{id}: a side = \"server\" mod {requirement}; declare side = \"both\""
+    ))
 }
 
 fn announced_entry(
@@ -1363,7 +1369,13 @@ fn register_mob_effects(mods: &[horizon_client::mod_content::ContentMod]) {
             EffectCategory::Harmful => Category::Harmful,
             EffectCategory::Neutral => Category::Neutral,
         };
-        (owner.to_owned(), e.id.clone(), e.color, category, e.sort_order)
+        (
+            owner.to_owned(),
+            e.id.clone(),
+            e.color,
+            category,
+            e.sort_order,
+        )
     }));
     if !set
         && brewing::mod_effects()
@@ -1407,6 +1419,9 @@ fn register_entity_types(mods: &[horizon_client::mod_content::ContentMod]) {
 
 /// the mods' UI screens and themes, from the startup root (`screen-reload` replaces them later).
 fn register_declared_screens(mods: &[horizon_client::mod_content::ContentMod]) {
+    for m in mods {
+        horizon_client::mod_content::register_screen_fonts(&m.content);
+    }
     horizon_client::declared_screen::set_themes(
         horizon_client::mod_content::themes(mods)
             .into_iter()
@@ -3491,7 +3506,10 @@ mod server_side_tests {
         mod_platform::testing::with_mods(mods, || {
             let refused = super::server_side_refusal("reloads", Side::Server, false).unwrap();
             assert!(refused.contains("listens to the client hook add_client_reload_listeners"));
-            assert_eq!(super::server_side_refusal("reloads", Side::Both, false), None);
+            assert_eq!(
+                super::server_side_refusal("reloads", Side::Both, false),
+                None
+            );
             assert!(super::server_side_refusal("event_horizon_lua", Side::Server, false).is_some());
             assert_eq!(
                 super::server_side_refusal("event_horizon_lua", Side::Server, true),

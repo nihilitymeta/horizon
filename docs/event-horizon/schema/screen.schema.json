@@ -96,6 +96,25 @@
           "enum": ["column", "row"]
         },
         "clip": { "$ref": "#/definitions/flag" },
+        "radius": {
+          "description": "Corner radius of a panel, row, column or button: one length or four (top left, top right, bottom right, bottom left).",
+          "$ref": "#/definitions/edges"
+        },
+        "border_width": {
+          "description": "Border widths of a panel, row, column or button: one length or four (top right bottom left). The border takes room inside the node.",
+          "$ref": "#/definitions/edges"
+        },
+        "font": {
+          "description": "A label's TrueType font, <namespace>:<path>: the mod's assets/<namespace>/font/<path>.ttf. A font the mod does not ship draws in the pack's font.",
+          "$ref": "#/definitions/sprite"
+        },
+        "size": {
+          "description": "A label's text size in the screen's units, 1 to 256 (8 by default with a font).",
+          "anyOf": [
+            { "type": "integer", "minimum": 1, "maximum": 256 },
+            { "type": "string", "pattern": "^[0-9]{1,3}$" }
+          ]
+        },
         "shadow": { "$ref": "#/definitions/flag" }
       }
     },
@@ -104,7 +123,7 @@
       "additionalProperties": false,
       "required": ["type"],
       "properties": {
-        "type": { "enum": ["panel", "row", "column", "label", "button", "bar", "text_field", "item_slot", "player_inventory"] },
+        "type": { "enum": ["panel", "row", "column", "label", "button", "bar", "text_field", "item_slot", "player_inventory", "image"] },
         "id": {
           "description": "Required on a button and a text_field. Optional on an item_slot and a player_inventory.",
           "type": "string",
@@ -131,6 +150,13 @@
           "description": "<namespace>:<name>.<field>: a synced attachment field, read only. Only a label or bar has bind; a text_field has neither bind nor children.",
           "type": "string",
           "pattern": "^[a-z0-9_.-]+:[a-z0-9_./-]{1,64}\\.[a-z0-9_]{1,32}$"
+        },
+        "args": {
+          "description": "A label's translation arguments (only a label with text, at most 8): {name} in its text is the value the bind reads, a number or a string.",
+          "type": "object",
+          "maxProperties": 8,
+          "propertyNames": { "pattern": "^[a-z0-9_]{1,32}$" },
+          "additionalProperties": { "type": "string", "pattern": "^[a-z0-9_.-]+:[a-z0-9_./-]{1,64}\\.[a-z0-9_]{1,32}$" }
         },
         "style": {
           "$ref": "#/definitions/style"

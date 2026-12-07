@@ -61,6 +61,8 @@ pub fn encode(draws: &[Draw]) -> Value {
                 Draw::Tooltip { lines, x, y } => {
                     json!({"type": "tooltip", "lines": lines.iter().map(runs).collect::<Vec<_>>(), "x": x, "y": y})
                 }
+                // Only declared screens draw looks; vanilla's pack screen has none.
+                Draw::Look(_) => json!({"type": "look"}),
             })
             .collect(),
     )

@@ -1099,6 +1099,13 @@ impl HudAtlas {
         }
         // The on-screen keyboard's text and corner masks (ui_theme), rasterized at run time.
         images.push(("horizon/ui-text".into(), 2048, 1024, Vec::new()));
+        // Declared screens' TrueType text and corner masks (screen_fonts), rasterized at run time.
+        images.push((
+            crate::screen_fonts::ATLAS_REGION.into(),
+            1024,
+            1024,
+            Vec::new(),
+        ));
     }
     /// Only the font's metrics, for a game that draws nothing (the
     /// integrated or dedicated server): text measures as with the full atlas,

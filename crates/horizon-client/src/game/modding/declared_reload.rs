@@ -78,6 +78,7 @@ pub(in crate::game) fn reload(only: Option<&str>) -> Result<Report, String> {
     let mut themes: Vec<ThemeDef> = Vec::new();
     let mut take = |id: &str, manifest: &Manifest, content: Content| {
         mods.push(id.to_owned());
+        horizon_client::mod_content::register_screen_fonts(&content);
         namespaces.extend(manifest.owned_namespaces().map(str::to_owned));
         screens.extend(content.screens);
         themes.extend(content.themes);
@@ -89,12 +90,13 @@ pub(in crate::game) fn reload(only: Option<&str>) -> Result<Report, String> {
         take(&source.id, &source.manifest, content);
     }
     // The dev script mods, whose content is published again from their folder first.
-    for published in declared_screen::republish_dev_content(only.map(|id| id.strip_prefix("lua_").unwrap_or(id))) {
+    for published in
+        declared_screen::republish_dev_content(only.map(|id| id.strip_prefix("lua_").unwrap_or(id)))
+    {
         let dir = published?;
         let text = std::fs::read_to_string(dir.join("horizon-mod.toml"))
             .map_err(|e| format!("{}: {e}", dir.display()))?;
-        let manifest =
-            Manifest::parse(&text).map_err(|e| format!("{}: {e}", dir.display()))?;
+        let manifest = Manifest::parse(&text).map_err(|e| format!("{}: {e}", dir.display()))?;
         let id = manifest.id.clone();
         if only.is_some_and(|want| want != id && id.strip_prefix("lua_") != Some(want)) {
             continue;
@@ -146,7 +148,11 @@ mod tests {
             &["ruby".to_owned()],
             |s| s.as_str(),
         );
-        assert_eq!(merged, ["jade:c", "ruby:b", "ruby:z"], "ruby:a is gone, jade is kept");
+        assert_eq!(
+            merged,
+            ["jade:c", "ruby:b", "ruby:z"],
+            "ruby:a is gone, jade is kept"
+        );
     }
 
     #[test]
