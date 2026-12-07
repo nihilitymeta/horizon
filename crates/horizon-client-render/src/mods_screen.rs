@@ -89,7 +89,8 @@ struct Entry {
     index: Option<usize>,
     /// It has a settings page for Config to open.
     config: bool,
-    /// A Lua mod: its index in the provider's entries, which its Config opens.
+    /// A Lua mod's provider entry, which its Config opens (settings and powers). Set on the
+    /// regular installed-mod row too: one Mods list, with Lua's concerns on the same panel.
     lua: Option<usize>,
     /// A Lua mod that is on or off (not refused): the state its panel button changes.
     toggle: Option<bool>,
@@ -97,7 +98,7 @@ struct Entry {
     status: Option<Text>,
     /// Dependency-policy notices, independently scrollable below the status.
     note: Option<Text>,
-    /// The kind of mod, for a Lua mod: shown in the row and in the panel.
+    /// The kind of mod, for a Lua mod: shown in the panel.
     badge: Option<Text>,
     /// The side the mod runs on, as the panel's `Side:` line (a Lua mod).
     side: Option<Text>,
@@ -127,23 +128,42 @@ impl Entry {
     }
 }
 
-/// A Lua mod's row: its icon (decoded into `icons` under `lua/<index>/icon`), its kind and side,
-/// and its status. A refusal reads its translation with the arguments, or its reason when the
-/// language has no such key.
-fn lua_entry(
-    index: usize,
-    lua: &mod_entries::Entry,
-    icons: &mut HashMap<String, Arc<[u8]>>,
-) -> Entry {
+/// A Lua mod's status as a row shows it. A refusal reads its translation with the arguments,
+/// or its reason when the language has no such key.
+fn lua_status(lua: &mod_entries::Entry) -> Option<Text> {
     let off = || Some(tr("horizon.mods.screen.off.lua").with_color(d::GRAY));
-    let status = match &lua.status {
+    match &lua.status {
         mod_entries::Status::Refused { key, args, reason } => {
             Some(refusal_text(key, args, reason).with_color(RED))
         }
         mod_entries::Status::Disabled => off(),
         mod_entries::Status::Loaded if !lua.enabled => off(),
         mod_entries::Status::Loaded => None,
+    }
+}
+
+/// A Lua mod's side, as the panel's `Side:` line.
+fn lua_side(side: mod_entries::Side) -> Text {
+    let side = match side {
+        mod_entries::Side::Client => "client",
+        mod_entries::Side::Server => "server",
+        mod_entries::Side::Both => "both",
     };
+    field(
+        "horizon.mods.screen.side",
+        &crate::lang::get(&format!("horizon.mods.screen.side.{side}")),
+        false,
+    )
+}
+
+/// A provider-only row (a legacy `lua-mods/` package during dual-read): its icon (decoded into
+/// `icons` under `lua/<index>/icon`), status, settings and powers. It is a normal row in the one
+/// list; the Lua-only data lives on the same panel as every other mod.
+fn lua_entry(
+    index: usize,
+    lua: &mod_entries::Entry,
+    icons: &mut HashMap<String, Arc<[u8]>>,
+) -> Entry {
     let icon = lua
         .icon_png
         .as_deref()
@@ -153,11 +173,6 @@ fn lua_entry(
             icons.insert(key.clone(), png);
             key
         });
-    let side = match lua.side {
-        mod_entries::Side::Client => "client",
-        mod_entries::Side::Server => "server",
-        mod_entries::Side::Both => "both",
-    };
     Entry {
         id: lua.id.clone(),
         name: lua.name.clone(),
@@ -165,26 +180,42 @@ fn lua_entry(
         authors: lua.authors.join(", "),
         description: lua.description.clone(),
         icon,
-        status,
+        status: lua_status(lua),
         // A mod that requests powers has a page too: its Powers section is there.
         config: lua.settings || lua.powers,
         lua: Some(index),
         toggle: (!matches!(lua.status, mod_entries::Status::Refused { .. })).then_some(lua.enabled),
         badge: Some(tr("horizon.mods.screen.badge.lua").with_color(d::GRAY)),
-        side: Some(field(
-            "horizon.mods.screen.side",
-            &crate::lang::get(&format!("horizon.mods.screen.side.{side}")),
-            false,
-        )),
+        side: Some(lua_side(lua.side)),
         ..Entry::default()
     }
 }
 
-/// The Config page a row's Config button opens: a native mod's, or a Lua mod's.
+/// Adds a Horizon `.hmod`'s Lua concerns to its normal installed-mod row, instead of a second
+/// Lua row: the same panel, Config page and enable path.
+fn merge_lua(entry: &mut Entry, index: usize, lua: &mod_entries::Entry) {
+    entry.config |= lua.settings || lua.powers;
+    entry.lua = Some(index);
+    entry.badge = Some(tr("horizon.mods.screen.badge.lua").with_color(d::GRAY));
+    entry.side = Some(lua_side(lua.side));
+    match &lua.status {
+        mod_entries::Status::Refused { .. } => entry.status = lua_status(lua),
+        mod_entries::Status::Disabled => {
+            entry.status = Some(tr("horizon.mods.screen.off").with_color(d::GRAY));
+        }
+        mod_entries::Status::Loaded if !lua.enabled => {
+            entry.status = Some(tr("horizon.mods.screen.off").with_color(d::GRAY));
+        }
+        mod_entries::Status::Loaded => {}
+    }
+}
+
+/// The Config page a row's Config button opens: a native mod's, or the Lua settings/powers of a
+/// Horizon package (or a legacy Lua mod).
 fn config_of(e: &Entry) -> Action {
     match (e.config, e.index, e.lua) {
-        (true, Some(index), _) => Action::Config(index),
-        (true, None, Some(index)) => Action::ConfigLua(index),
+        (true, _, Some(index)) => Action::ConfigLua(index),
+        (true, Some(index), None) => Action::Config(index),
         _ => Action::None,
     }
 }
@@ -381,6 +412,11 @@ impl ModsScreen {
                 entry.issues = links.issues.map(str::to_owned);
             }
         }
+        let lua_entries = lua.map(|provider| provider.entries()).unwrap_or_default();
+        let mut lua_by_id: HashMap<&str, usize> = HashMap::new();
+        for (index, lua) in lua_entries.iter().enumerate() {
+            lua_by_id.entry(lua.id.as_str()).or_insert(index);
+        }
         for (index, installed) in mods.installed.iter().enumerate() {
             let info = mods.info.get(&installed.id);
             let key = format!("mod/{index}/icon");
@@ -410,7 +446,7 @@ impl ModsScreen {
             let note = notes
                 .into_iter()
                 .reduce(|left, right| left.append(Text::literal("\n\n")).append(right));
-            entries.push(Entry {
+            let mut entry = Entry {
                 id: installed.id.clone(),
                 name: info.map_or_else(|| installed.title.clone(), |i| i.name.clone()),
                 version: info.map(|i| i.version.clone()).unwrap_or_default(),
@@ -433,17 +469,25 @@ impl ModsScreen {
                 toggle: None,
                 badge: None,
                 side: None,
-            });
+            };
+            // A `.hmod` that declares Lua is one ordinary mod row; its settings, powers,
+            // enable state and refusal belong on that row, not on a second one.
+            if let Some(&lua_index) = lua_by_id.get(installed.id.as_str()) {
+                merge_lua(&mut entry, lua_index, &lua_entries[lua_index]);
+            }
+            entries.push(entry);
         }
-        // The Lua mods come after the installed ones, in the provider's order.
-        if let Some(provider) = lua {
-            entries.extend(
-                provider
-                    .entries()
-                    .iter()
-                    .enumerate()
-                    .map(|(index, lua)| lua_entry(index, lua, &mut icons)),
-            );
+        // Legacy `lua-mods/` packages have no row in the Horizon mod list yet. During the
+        // dual-read window they still appear in this same list, with the same panel; they are
+        // not appended as a separate Lua section, and a `.hmod` is never duplicated.
+        for (index, lua) in lua_entries.iter().enumerate() {
+            if !mods
+                .installed
+                .iter()
+                .any(|installed| installed.id == lua.id)
+            {
+                entries.push(lua_entry(index, lua, &mut icons));
+            }
         }
         let mut search = TextField::new(0, 0, SIDEBAR_W - SORT_W - 4, CONTROL_H);
         search.max_length = 64;
@@ -1329,14 +1373,6 @@ impl ModsScreen {
                 cy + 4,
                 room,
             );
-            // A Lua mod's kind, at the row's right edge when it fits beside the name.
-            if let Some(badge) = &e.badge {
-                let width = m.width(badge);
-                if width < room {
-                    let x = left + row_w - 4 - width;
-                    d::string_widget(out, m, badge, x, cy + 4, width);
-                }
-            }
             if !e.version.is_empty() {
                 let version = Text::colored(e.version.clone(), d::GRAY);
                 d::string_widget(out, m, &version, text_left, cy + 4 + 9, room);
@@ -1887,7 +1923,7 @@ mod tests {
     }
 
     #[test]
-    fn lua_mods_are_rows_after_the_installed_ones_with_their_status() {
+    fn legacy_lua_mods_share_the_one_list_with_their_status() {
         let atlas = atlas();
         let m = Measure(&atlas.font);
         let list = mods(&[installed("zoom", "Zoom", None)]);
@@ -2176,7 +2212,7 @@ mod tests {
     }
 
     #[test]
-    fn a_lua_panel_shows_its_kind_and_side_and_a_native_one_shows_no_badge() {
+    fn a_lua_panel_shows_its_side_and_a_native_one_shows_none() {
         let atlas = atlas();
         let m = Measure(&atlas.font);
         let list = mods(&[installed("zoom", "Zoom", None)]);
@@ -2205,26 +2241,76 @@ mod tests {
             !shows(&screen, 2, &badge),
             "a native mod's panel has no Lua badge"
         );
-        assert_eq!(screen.entries[2].badge, None);
+        assert!(
+            !shows(&screen, 2, &side),
+            "a native mod's panel has no Lua side"
+        );
+        assert_eq!(screen.entries[2].side, None);
         screen.search.value = "zoom".into();
         screen.refresh();
         assert_eq!(names(&screen), ["Zoom"]);
     }
 
     #[test]
-    fn a_lua_mod_with_an_installed_id_adds_a_row_and_hides_nothing() {
-        let list = mods(&[installed("shared", "Shared", None)]);
-        let provider = FakeLua(vec![lua(
+    fn a_lua_mod_with_an_installed_id_shares_the_row_and_hides_nothing() {
+        let atlas = atlas();
+        let m = Measure(&atlas.font);
+        let mut list = mods(&[installed("shared", "Shared", None)]);
+        list.enabled.insert("shared".into());
+        let mut provider_entry = lua(
             "shared",
             "Shared Lua",
-            mod_entries::Status::Loaded,
-            true,
-        )]);
+            mod_entries::Status::Refused {
+                key: String::new(),
+                args: Vec::new(),
+                reason: "Needs Lua 9".into(),
+            },
+            false,
+        );
+        provider_entry.settings = true;
+        provider_entry.powers = true;
+        let provider = FakeLua(vec![provider_entry]);
         let mut screen = ModsScreen::with_links(427, 240, false, &list, &[], Some(&provider));
-        assert_eq!(screen.entries.len(), 4);
+        assert_eq!(screen.entries.len(), 3, "no second Lua row");
         screen.search.value = "shared".into();
         screen.refresh();
-        assert_eq!(names(&screen), ["Shared", "Shared Lua"]);
+        assert_eq!(names(&screen), ["Shared"]);
+        let entry = screen
+            .entries
+            .iter()
+            .find(|entry| entry.id == "shared")
+            .unwrap();
+        assert_eq!(entry.index, Some(0));
+        assert_eq!(entry.lua, Some(0));
+        assert!(entry.config, "Lua settings and powers open from this row");
+        assert_eq!(entry.toggle, None, "a refusal has no switch");
+        assert_eq!(
+            entry.status,
+            Some(Text::literal("Needs Lua 9").with_color(RED))
+        );
+        screen.select(2);
+        let (x, y) = centre(screen.geo().buttons[2]);
+        assert_eq!(screen.click(&m, x, y), (Action::ConfigLua(0), true));
+    }
+
+    #[test]
+    fn a_horizon_hmod_keeps_the_regular_panel_buttons() {
+        let atlas = atlas();
+        let m = Measure(&atlas.font);
+        let mut list = mods(&[installed("shared", "Shared", None)]);
+        list.enabled.insert("shared".into());
+        let mut provider_entry = lua("shared", "Shared Lua", mod_entries::Status::Loaded, true);
+        provider_entry.settings = true;
+        let provider = FakeLua(vec![provider_entry]);
+        let mut screen = ModsScreen::with_links(427, 240, false, &list, &[], Some(&provider));
+        screen.select(2);
+        let (x, y) = centre(screen.geo().buttons[0]);
+        assert_eq!(
+            screen.click(&m, x, y),
+            (Action::Link("https://example.org/zoom".into()), true)
+        );
+        let (x, y) = centre(screen.geo().buttons[2]);
+        assert_eq!(screen.click(&m, x, y), (Action::ConfigLua(0), true));
     }
 
     #[test]

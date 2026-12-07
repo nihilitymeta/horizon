@@ -4,8 +4,10 @@
 //! the mod's `Settings` (checked, written atomically) and then reaches the mod's change handler the
 //! way `LuaHost::set_setting` delivers it.
 //!
-//! The snapshot is taken when the game loads its mods: the enabled file is read again only at the
-//! next start, so [`Provider::set_enabled`] says so in the file, not in the list.
+//! The snapshot is taken when the game loads its mods: a selection change is read again only at the
+//! next start, so [`Provider::set_enabled`] says so in the file, not in the list. Every package is
+//! reported, including Horizon `.hmod` packages; the Mods screen merges those into their ordinary
+//! rows by id and uses the provider for their settings, powers and refusal text.
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -48,7 +50,8 @@ const REFUSED_PREFIX: &str = "refused:";
 
 /// A refused package as the list shows it.
 struct Refused {
-    /// The row's id: `REFUSED_PREFIX` and the folder name.
+    /// The row's id: the manifest id when the package opened, else `REFUSED_PREFIX` and the file
+    /// name.
     id: String,
     /// The folder name, shown as the row's name.
     name: String,
@@ -76,7 +79,10 @@ impl LuaProvider {
                     None => (line.text.clone(), line.text.clone()),
                 };
                 Refused {
-                    id: format!("{REFUSED_PREFIX}{name}"),
+                    id: line
+                        .id
+                        .clone()
+                        .unwrap_or_else(|| format!("{REFUSED_PREFIX}{name}")),
                     name,
                     reason,
                     key: line.key.clone(),
@@ -123,6 +129,45 @@ impl LuaProvider {
         Ok(m)
     }
 
+    /// Writes the shared `horizon-mods.txt` for a Horizon package, keeping its other mods' state.
+    fn write_horizon_list(
+        &self,
+        id: &str,
+        list: &horizon_mod_package::mod_list::ModList,
+    ) -> Result<(), Fault> {
+        std::fs::write(
+            self.game_dir.join(horizon_mod_package::mod_list::FILE),
+            list.serialize(),
+        )
+        .map_err(|error| {
+            fault(
+                FILE,
+                &[
+                    ("mod", id),
+                    ("reason", &format!("cannot write the mod list: {error}")),
+                ],
+            )
+        })
+    }
+
+    /// Whether mod `id` is a Horizon `horizon-mod.toml` package, whose selection lives in
+    /// `horizon-mods.txt` rather than the legacy `lua-mods/enabled.toml`.
+    fn is_horizon_package(&self, id: &str) -> bool {
+        if self.mods.iter().any(|m| m.id() == id && m.is_horizon()) {
+            return true;
+        }
+        let mut paths =
+            horizon_mod_package::find(&self.game_dir.join(horizon_mod_package::mod_list::DIR));
+        paths.extend(horizon_mod_package::find(
+            &self
+                .game_dir
+                .join(horizon_mod_package::mod_list::NATIVE_DIR),
+        ));
+        paths.into_iter().any(|path| {
+            horizon_mod_package::Package::read(&path).is_ok_and(|package| package.manifest.id == id)
+        })
+    }
+
     fn known(&self, id: &str) -> bool {
         self.mods.iter().any(|m| m.id() == id)
             || self.disabled.iter().any(|(d, _)| d == id)
@@ -132,7 +177,7 @@ impl LuaProvider {
 
 impl Provider for LuaProvider {
     fn entries(&self) -> Vec<Entry> {
-        let loaded = self.mods.iter().filter(|m| !m.is_horizon()).map(|m| {
+        let loaded = self.mods.iter().map(|m| {
             let described = m.described();
             Entry {
                 id: m.id().to_owned(),
@@ -188,7 +233,6 @@ impl Provider for LuaProvider {
         let loaded = self
             .mods
             .iter()
-            .filter(|m| !m.is_horizon())
             .map(|m| (m.id().to_owned(), m.described().name.clone()));
         let disabled = self.disabled.iter().map(|(id, _)| (id.clone(), id.clone()));
         let refused = self.refused.iter().map(|r| (r.id.clone(), r.name.clone()));
@@ -237,6 +281,16 @@ impl Provider for LuaProvider {
         if !self.installed(id) {
             return Err(fault(UNKNOWN_MOD, &[("mod", id)]));
         }
+        if self.is_horizon_package(id) {
+            let mut list = horizon_mod_package::mod_list::ModList::load(&self.game_dir);
+            if enabled {
+                list.enabled.insert(id.to_owned());
+            } else {
+                list.enabled.remove(id);
+            }
+            list.disabled.remove(id);
+            return self.write_horizon_list(id, &list);
+        }
         enabled::write(&self.game_dir, id, enabled)
             .map_err(|reason| fault(FILE, &[("mod", id), ("reason", reason.as_str())]))
     }
@@ -247,7 +301,21 @@ impl Provider for LuaProvider {
         if !self.known(id) {
             return Vec::new();
         }
-        let granted = enabled::read(&self.game_dir).granted(id);
+        let mut granted = enabled::read(&self.game_dir).granted(id);
+        if self.is_horizon_package(id) {
+            let list = horizon_mod_package::mod_list::ModList::load(&self.game_dir);
+            for power in list
+                .powers
+                .get(id)
+                .into_iter()
+                .flatten()
+                .filter_map(|name| Power::from_name(name))
+            {
+                if !granted.contains(&power) {
+                    granted.push(power);
+                }
+            }
+        }
         self.requested_of(id)
             .into_iter()
             .map(|power| {
@@ -282,6 +350,7 @@ impl Provider for LuaProvider {
         let Some(p) = Power::from_name(power) else {
             return Err(fault(POWER_UNKNOWN, &[("mod", id), ("power", power)]));
         };
+        let horizon = self.is_horizon_package(id);
         if granted {
             if !self.requested_of(id).contains(&p) {
                 return Err(fault(POWER_NOT_REQUESTED, &[("mod", id), ("power", power)]));
@@ -289,13 +358,45 @@ impl Provider for LuaProvider {
             if powers::is_reserved(p) || !powers::has_ops(p) {
                 return Err(fault(POWER_UNAVAILABLE, &[("mod", id), ("power", power)]));
             }
-        } else {
+        } else if !horizon {
             let state = enabled::read(&self.game_dir);
             // A clean file with no such grant has nothing to remove: leave it alone. Anything the reader
             // ignored goes through the writer, which refuses an unreadable file with the file fault.
             if state.notice.is_none() && !state.granted(id).contains(&p) {
                 return Ok(());
             }
+        }
+        if horizon {
+            let mut list = horizon_mod_package::mod_list::ModList::load(&self.game_dir);
+            if granted {
+                list.powers
+                    .entry(id.to_owned())
+                    .or_default()
+                    .insert(p.name().to_owned());
+                return self.write_horizon_list(id, &list);
+            }
+            let mut shared_removed = false;
+            if let Some(grants) = list.powers.get_mut(id)
+                && grants.remove(p.name())
+            {
+                shared_removed = true;
+                if grants.is_empty() {
+                    list.powers.remove(id);
+                }
+            }
+            let legacy = enabled::read(&self.game_dir);
+            let legacy_granted = legacy.notice.is_none() && legacy.granted(id).contains(&p);
+            if !shared_removed && !legacy_granted {
+                return Ok(());
+            }
+            if shared_removed {
+                self.write_horizon_list(id, &list)?;
+            }
+            if legacy_granted {
+                enabled::grant(&self.game_dir, id, p, false)
+                    .map_err(|reason| fault(FILE, &[("mod", id), ("reason", reason.as_str())]))?;
+            }
+            return Ok(());
         }
         enabled::grant(&self.game_dir, id, p, granted)
             .map_err(|reason| fault(FILE, &[("mod", id), ("reason", reason.as_str())]))
@@ -484,6 +585,7 @@ mod tests {
             vec![("off_mod".to_owned(), "0.4.0".to_owned())],
             &[RefusedLine {
                 text: "bad.hlua: the package is not valid".into(),
+                id: None,
                 key: "lua_mod.refused.bad_id".into(),
                 args: vec![("id".into(), "bad.hlua".into())],
             }],
@@ -719,6 +821,7 @@ mod tests {
             Vec::new(),
             &[RefusedLine {
                 text: "alpha_mod: the package is not valid".into(),
+                id: None,
                 key: "lua_mod.refused.bad_id".into(),
                 args: vec![("id".into(), "alpha_mod".into())],
             }],
@@ -1155,5 +1258,108 @@ mod tests {
         let text = String::from_utf8(snapshot(game.path()).unwrap()).unwrap();
         assert!(text.contains("off_mod = [\"world\"]"), "{text}");
         assert!(text.contains("dev_mod = [\"world\"]"), "{text}");
+    }
+
+    #[test]
+    fn a_horizon_hmod_uses_the_shared_mod_list_for_enable_state_and_powers() {
+        let game = tempfile::tempdir().unwrap();
+        let dir = game.path().join(horizon_mod_package::mod_list::DIR);
+        std::fs::create_dir_all(&dir).unwrap();
+        let manifest = "\
+            id = 'hmod_beh'\n\
+            name = 'Hmod Behavior'\n\
+            version = '0.1.0'\n\
+            api = '0.2'\n\
+            side = 'both'\n\
+            capabilities = ['registries']\n\
+            [lua]\n\
+            entries = ['scripts/main.luau']\n\
+            powers = ['commands']\n";
+        let bytes = horizon_mod_package::Package::write_files(
+            manifest,
+            &[(
+                "scripts/main.luau",
+                b"horizon.on(\"server_tick\", function() end)\n",
+            )],
+        )
+        .unwrap();
+        std::fs::write(dir.join("hmod_beh.hmod"), bytes).unwrap();
+        std::fs::write(
+            game.path().join(horizon_mod_package::mod_list::FILE),
+            "mod.hmod_beh:true\n",
+        )
+        .unwrap();
+        let provider = LuaProvider::new(
+            Arc::from(Vec::new()),
+            game.path(),
+            vec![("hmod_beh".to_owned(), "0.1.0".to_owned())],
+            &[],
+            HashMap::from([("hmod_beh".to_owned(), vec![Power::Commands])]),
+        );
+        assert!(
+            provider
+                .entries()
+                .iter()
+                .any(|entry| { entry.id == "hmod_beh" && entry.status == Status::Disabled })
+        );
+
+        assert_eq!(provider.set_enabled("hmod_beh", false), Ok(()));
+        let list = horizon_mod_package::mod_list::ModList::load(game.path());
+        assert!(!list.enabled.contains("hmod_beh"));
+        assert!(
+            !game.path().join(enabled::FILE).exists(),
+            "the legacy Lua enabled file stays out of it"
+        );
+
+        assert_eq!(provider.set_enabled("hmod_beh", true), Ok(()));
+        let list = horizon_mod_package::mod_list::ModList::load(game.path());
+        assert!(list.enabled.contains("hmod_beh"));
+
+        let powers = provider.powers("hmod_beh");
+        assert_eq!(powers.len(), 1);
+        assert_eq!(powers[0].name, "commands");
+        assert!(!powers[0].granted);
+        assert_eq!(provider.set_power("hmod_beh", "commands", true), Ok(()));
+        let list = horizon_mod_package::mod_list::ModList::load(game.path());
+        assert!(list.powers["hmod_beh"].contains("commands"));
+        assert!(provider.powers("hmod_beh")[0].granted);
+        assert!(
+            !game.path().join(enabled::FILE).exists(),
+            "power grants use the shared mod list too"
+        );
+        // A grant left in the legacy dual-read file still shows, and a revoke clears both stores.
+        let legacy_dir = game.path().join(discover::DIR);
+        std::fs::create_dir_all(&legacy_dir).unwrap();
+        std::fs::write(
+            legacy_dir.join(enabled::FILE),
+            "[grants]\nhmod_beh = [\"commands\"]\n",
+        )
+        .unwrap();
+        assert!(provider.powers("hmod_beh")[0].granted);
+        assert_eq!(provider.set_power("hmod_beh", "commands", false), Ok(()));
+        let list = horizon_mod_package::mod_list::ModList::load(game.path());
+        assert!(!list.powers.contains_key("hmod_beh"));
+        assert!(enabled::read(game.path()).granted("hmod_beh").is_empty());
+        assert!(!provider.powers("hmod_beh")[0].granted);
+    }
+
+    #[test]
+    fn a_refusal_with_a_manifest_id_uses_that_id_for_the_mods_row() {
+        let game = tempfile::tempdir().unwrap();
+        let provider = LuaProvider::new(
+            Arc::from(Vec::new()),
+            game.path(),
+            Vec::new(),
+            &[RefusedLine {
+                text: "broken.hmod: a dependency is missing".into(),
+                id: Some("broken_mod".into()),
+                key: String::new(),
+                args: Vec::new(),
+            }],
+            HashMap::new(),
+        );
+        let entries = provider.entries();
+        assert_eq!(entries[0].id, "broken_mod");
+        assert_eq!(entries[0].name, "broken.hmod");
     }
 }

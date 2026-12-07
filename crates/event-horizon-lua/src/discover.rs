@@ -180,6 +180,8 @@ impl Fault {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Refused {
     pub path: PathBuf,
+    /// The package's manifest id once it could be read. A package that failed to open has none.
+    pub id: Option<String>,
     pub fault: Fault,
 }
 
@@ -349,6 +351,7 @@ fn scan_with_state(
         if k >= MAX_DEV_PATHS {
             out.refused.push(Refused {
                 path: path.clone(),
+                id: None,
                 fault: Fault::DevPathsTooMany { max: MAX_DEV_PATHS },
             });
             continue;
@@ -360,6 +363,7 @@ fn scan_with_state(
             }),
             Err(_) => out.refused.push(Refused {
                 path: path.clone(),
+                id: None,
                 fault: Fault::DevPathMissing,
             }),
         }
@@ -379,6 +383,7 @@ fn scan_with_state(
         if index >= MAX_MODS {
             out.refused.push(Refused {
                 path: candidate.path,
+                id: None,
                 fault: Fault::TooManyMods { max: MAX_MODS },
             });
             continue;
@@ -389,6 +394,7 @@ fn scan_with_state(
             Err(fault) => {
                 out.refused.push(Refused {
                     path: candidate.path,
+                    id: None,
                     fault,
                 });
                 continue;
@@ -427,6 +433,17 @@ fn scan_with_state(
         match fault {
             Some(fault) => out.refused.push(Refused {
                 path: candidate.path,
+                // An id shared with the row that won cannot name this refused package.
+                id: if matches!(
+                    &fault,
+                    Fault::DuplicateId { .. }
+                        | Fault::TakenByMod { .. }
+                        | Fault::ReplacedByDev { .. }
+                ) {
+                    None
+                } else {
+                    Some(id)
+                },
                 fault,
             }),
             None => {
@@ -498,6 +515,7 @@ fn scan_with_state(
             );
             out.refused.push(Refused {
                 path: item.found.dir,
+                id: Some(item.found.id.clone()),
                 fault,
             });
         }
@@ -553,6 +571,7 @@ fn installed(game_dir: &Path, refused: &mut Vec<Refused>) -> Vec<PathBuf> {
             if names_package || points_at_package {
                 refused.push(Refused {
                     path,
+                    id: None,
                     fault: Fault::Package(Refusal::Symlink),
                 });
             }
