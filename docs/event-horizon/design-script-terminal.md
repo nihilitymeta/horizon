@@ -110,16 +110,39 @@ Cards 1 to 3 are client-only and generic. Card 4 needs a Lua verb (`update_scree
 
 ## Not part of the UI, but blocking the circuit
 
-The mock's code calls an in-world API (`world:find`, `door:setOpen`, `player:hasItem`, `ui:notify`,
-`door:on("interact")`). That is the in-universe **cortical library**, and running it means running a
-**player's** Lua on the server. It can't run in the mod's own VM (which holds the mod's powers). It needs a
-separate Luau sandbox per circuit: an instruction and memory budget, no `horizon`, no `require`, and only the
-library's calls, which the mod implements. That's an Event Horizon host feature with its own security review,
-separate from these cards.
+The lore's design ([SUB-005 Wetware Circuits](https://github.com/nihilitymeta/lore/blob/main/substrate/SUB-005-wetware-circuits.md),
+ADR-0011 and ADR-0012) makes the circuit an in-world computer. It's a stationary block assembled from parts,
+programmed in Lua against the `cortical` library (`open`, `status`, `stim`, `read`, `loop`, `record`) and a
+curated world interface (use, place, break, attack, interact, containers, redstone on six sides, sensing),
+acting through an invisible proxy body at the block. The mock's code (`world:find`, `door:setOpen`) is that
+kind of API.
 
-## Open questions
+Running it means running a **player's** Lua on the server. It can't run in the mod's own VM, which holds the
+mod's powers. It needs a separate Luau sandbox per circuit: memory, time and instruction budgets, a watchdog that
+stops the program and leaves the circuit alive (the lore's failure table), no `horizon`, no `require` beyond the
+curated libraries, and only the calls the mod exposes. That's an Event Horizon host feature with its own
+security review, separate from these cards.
 
-- Font: ship IBM Plex Mono (OFL) and Inter with the mod, or use Geist Mono and Geist, which the engine already
-  bundles?
-- Where a circuit's files live: on the item (`custom_data`, which bounds their size) or in the socket's block
-  entity with the item holding an id?
+## Decided (2026-12-07, the owner)
+
+- **Font:** IBM Plex Mono (SIL OFL 1.1), shipped in the parasite mod's assets and named by the theme. The
+  folder headers' Inter is drawn in Plex Mono too for now. Icons are placeholders: this screen is a test of
+  what the engine can do, not of art.
+- **Programs live on the item,** so a program can be copied to and from circuits (the lore: programs are
+  copyable, circuits are not). The source goes in the stack's `minecraft:custom_data`.
+- **Simple text editor first.** A node-based editor is a later idea.
+
+## Size limits on a program carried by an item
+
+Event Horizon servers refuse vanilla clients (`require_horizon_clients`), so limits that exist only to stay
+compatible with vanilla clients on our own channels can be raised. What each one is:
+
+| Limit | Where | Can we change it? |
+|---|---|---|
+| One NBT string is at most 65535 bytes (modified UTF-8 with a u16 length) | the NBT format itself, in saves and on the wire | No, not without breaking every NBT reader. Store a long program as a list of string chunks or a byte array, which has no practical limit. |
+| A serverbound custom payload is at most 32767 bytes (`SERVERBOUND_LIMIT`, vanilla's `ServerboundCustomPayloadPacket`) | the save action from the editor | Yes. Either raise it for `horizon:ui_action` only, or send a long program in parts. Parts keep the vanilla rule for everything else. |
+| Network NBT read quota (vanilla's `NbtAccounter`, 2 MiB) | item stacks in packets | Yes, but nothing near it is needed. |
+| Cost, not a limit | an item's components go out with every slot sync, container view, dropped item, and a creative client's slot packet, and are saved wherever the item sits | Keep a default cap (32 KiB of source to start) as a server setting, raisable. |
+
+So nothing here blocks programs on items. The only hard format limit (64 KiB per NBT string) is worked
+around by chunking, and the rest are ours to change.
