@@ -11,6 +11,8 @@ pub const MAX_STYLE_INT: i32 = 512;
 pub const MAX_LENGTH: i32 = 4096;
 /// The largest `grow` or `shrink` factor.
 pub const MAX_FLEX_FACTOR: i32 = 100;
+/// The largest text `size` a label may set, in the screen's units.
+pub const MAX_TEXT_SIZE: i32 = 256;
 
 /// A node's size along one axis: whole units of the screen, or a percentage of its container.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -38,6 +40,8 @@ pub enum StyleValue {
     Edges([i32; 4]),
     /// One word of a fixed set (`justify`, `align`, `direction`).
     Keyword(&'static str),
+    /// `<namespace>:<path>` of a TrueType font a mod ships (`assets/<namespace>/font/<path>.ttf`).
+    Font(String),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -49,6 +53,9 @@ enum Kind {
     Length,
     Edges,
     Factor,
+    /// A text size in the screen's units, 1 to [`MAX_TEXT_SIZE`].
+    TextSize,
+    Font,
     Keyword(&'static [&'static str]),
 }
 
@@ -66,12 +73,15 @@ pub const ALIGN: &[&str] = &["start", "center", "end", "stretch"];
 /// `direction`: which way a panel lays its children out (a row is always across, a column down).
 pub const DIRECTION: &[&str] = &["column", "row"];
 
-/// The layout properties any node of a screen may set in its own style (not a theme: a theme
-/// gives looks, a screen file gives the layout). A property its element also has keeps the
-/// element's meaning (`height` of a button is the theme's whole number).
+/// The properties any node of a screen may set in its own style, not a theme's: the layout (a
+/// theme gives looks, a screen file gives the layout) and the looks the Script terminal needs
+/// (corner radius, border widths, a container's fill, a label's font and size, an image's sprite).
+/// A property its element also has keeps the element's meaning (`height` of a button is the
+/// theme's whole number, `fill` of a panel is the theme's colour).
 fn layout_kind(element: &str, prop: &str) -> Option<Kind> {
     use Kind::*;
     let container = matches!(element, "panel" | "row" | "column");
+    let boxed = container || element == "button";
     Some(match prop {
         "width" | "height" | "min_width" | "min_height" | "max_width" | "max_height" => Length,
         "grow" | "shrink" => Factor,
@@ -81,6 +91,14 @@ fn layout_kind(element: &str, prop: &str) -> Option<Kind> {
         "justify" if container => Keyword(JUSTIFY),
         "align" if container => Keyword(ALIGN),
         "direction" if element == "panel" => Keyword(DIRECTION),
+        "fill" | "fill_hover" | "border" if container => Color,
+        // Corners: top left, top right, bottom right, bottom left, as CSS's `border-radius`.
+        "radius" if boxed => Edges,
+        "border_width" if boxed => Edges,
+        "font" if element == "label" => Font,
+        "size" if element == "label" => TextSize,
+        "sprite" if element == "image" => Sprite,
+        "color" if element == "image" => Color,
         _ => return None,
     })
 }
@@ -213,6 +231,10 @@ fn parse_kind(
             }
         }
         Kind::Factor => Ok(StyleValue::Int(whole(raw, MAX_FLEX_FACTOR)?)),
+        Kind::TextSize => match whole(raw, MAX_TEXT_SIZE)? {
+            0 => Err(bad(&format!("1 to {MAX_TEXT_SIZE}"))),
+            n => Ok(StyleValue::Int(n)),
+        },
         Kind::Keyword(words) => words
             .iter()
             .find(|w| **w == raw)
@@ -223,14 +245,16 @@ fn parse_kind(
             "false" => Ok(StyleValue::Bool(false)),
             _ => Err(bad("true or false")),
         },
-        Kind::Sprite => {
+        Kind::Sprite | Kind::Font => {
             let ok = raw.split_once(':').is_some_and(|(namespace, path)| {
                 only(namespace, b"_.-") && only(path, b"_./-") && !path.contains("..")
             });
-            if ok && raw.len() <= 128 {
-                Ok(StyleValue::Sprite(raw.to_owned()))
-            } else {
+            if !ok || raw.len() > 128 {
                 Err(bad("<namespace>:<path> of [a-z0-9_.-] and [a-z0-9_./-]"))
+            } else if kind == Kind::Font {
+                Ok(StyleValue::Font(raw.to_owned()))
+            } else {
+                Ok(StyleValue::Sprite(raw.to_owned()))
             }
         }
     }

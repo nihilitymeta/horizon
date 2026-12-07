@@ -27,7 +27,7 @@
   </xs:simpleType>
 
   <xs:simpleType name="style">
-    <xs:annotation><xs:documentation>name:value pairs split on ';', each at its first ':'; the names are the properties of the node's element (a label with fill is refused when the package loads). Colours #RRGGBB or #AARRGGBB, ints 0 to 512, flags true or false, sprites namespace:path. Layout: width, height, min_/max_width, min_/max_height take a length 0 to 4096 or a percent (50%); grow and shrink 0 to 100; padding one length or four (top right bottom left); justify start|center|end|space_between|space_around|space_evenly; align start|center|end|stretch; a panel's direction row|column; clip true|false.</xs:documentation></xs:annotation>
+    <xs:annotation><xs:documentation>name:value pairs split on ';', each at its first ':'; the names are the properties of the node's element (a label with fill is refused when the package loads). Colours #RRGGBB or #AARRGGBB, ints 0 to 512, flags true or false, sprites namespace:path. Layout: width, height, min_/max_width, min_/max_height take a length 0 to 4096 or a percent (50%); grow and shrink 0 to 100; padding one length or four (top right bottom left); justify start|center|end|space_between|space_around|space_evenly; align start|center|end|stretch; a panel's direction row|column; clip true|false. Looks: a panel, row or column's fill, fill_hover and border colours; radius (one or four corners: top left, top right, bottom right, bottom left) and border_width (one or four sides) on a panel, row, column or button; a label's font (namespace:path, the mod's assets/namespace/font/path.ttf) and size 1 to 256; an image's sprite and color.</xs:documentation></xs:annotation>
     <xs:restriction base="xs:string"><xs:pattern value="\s*([a-z_]+\s*:[^;]*)?(\s*;\s*([a-z_]+\s*:[^;]*)?)*\s*"/></xs:restriction>
   </xs:simpleType>
 
@@ -36,6 +36,7 @@
       <xs:element ref="panel"/><xs:element ref="row"/><xs:element ref="column"/>
       <xs:element ref="label"/><xs:element ref="button"/><xs:element ref="bar"/>
       <xs:element ref="text_field"/><xs:element ref="item_slot"/><xs:element ref="player_inventory"/>
+      <xs:element ref="image"/>
     </xs:choice>
   </xs:group>
   <xs:complexType name="container">
@@ -52,6 +53,10 @@
       <xs:attribute name="id" type="id"/>
       <xs:attribute name="text" type="key"/>
       <xs:attribute name="bind" type="bind"/>
+      <xs:attribute name="args">
+        <xs:annotation><xs:documentation>A label's translation arguments: name:bind pairs split on ';' (at most 8); {name} in the text is the value the bind reads. Only a label with text.</xs:documentation></xs:annotation>
+        <xs:simpleType><xs:restriction base="xs:string"><xs:pattern value="\s*([a-z0-9_]{1,32}\s*:[^;]*)?(\s*;\s*([a-z0-9_]{1,32}\s*:[^;]*)?)*\s*"/></xs:restriction></xs:simpleType>
+      </xs:attribute>
       <xs:attribute name="style" type="style"/>
     </xs:complexType>
   </xs:element>
@@ -82,6 +87,13 @@
       <xs:attribute name="id" type="id"/>
       <xs:attribute name="slot" type="slot" use="required"/>
       <xs:attribute name="style" type="style"/>
+    </xs:complexType>
+  </xs:element>
+  <xs:element name="image">
+    <xs:annotation><xs:documentation>A GUI sprite (style sprite, required) at a size (16 by 16 without width or height), tinted by style color.</xs:documentation></xs:annotation>
+    <xs:complexType>
+      <xs:attribute name="id" type="id"/>
+      <xs:attribute name="style" type="style" use="required"/>
     </xs:complexType>
   </xs:element>
   <xs:element name="player_inventory">
