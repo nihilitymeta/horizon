@@ -44,21 +44,21 @@ class GameBinary(unittest.TestCase):
     def test_it_prefers_the_checkouts_event_horizon(self):
         with tempfile.TemporaryDirectory() as folder:
             bins = Path(folder)
-            (bins / 'event-horizon').write_text('')
-            (bins / 'horizon-client').write_text('')
-            self.assertEqual(e2e.event_horizon_game(bins), bins / 'event-horizon')
+            (bins / f'event-horizon{e2e.EXE}').write_text('')
+            (bins / f'horizon-client{e2e.EXE}').write_text('')
+            self.assertEqual(e2e.event_horizon_game(bins), bins / f'event-horizon{e2e.EXE}')
 
     def test_a_release_folder_uses_its_renamed_horizon_client(self):
         with tempfile.TemporaryDirectory() as folder:
             bins = Path(folder)
-            (bins / 'horizon-client').write_text('')
+            (bins / f'horizon-client{e2e.EXE}').write_text('')
             (bins / 'THIRD_PARTY_NOTICES.md').write_text('')
-            self.assertEqual(e2e.event_horizon_game(bins), bins / 'horizon-client')
+            self.assertEqual(e2e.event_horizon_game(bins), bins / f'horizon-client{e2e.EXE}')
 
     def test_a_bare_horizon_client_is_not_accepted_as_event_horizon(self):
         with tempfile.TemporaryDirectory() as folder:
             bins = Path(folder)
-            (bins / 'horizon-client').write_text('')
+            (bins / f'horizon-client{e2e.EXE}').write_text('')
             self.assertIsNone(e2e.event_horizon_game(bins))
 
 

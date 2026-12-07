@@ -37,6 +37,7 @@ except ImportError:
 
 FIXTURES = Path(__file__).resolve().parent / 'lua_host_e2e' / 'horizon-mods'
 MODS = ['loot-function', 'loot-probe']
+EXE = '.exe' if os.name == 'nt' else ''
 TIMEOUT = 400  # seconds, as the other end-to-end scripts give the game on a software renderer
 DROPS_WAIT = 120  # seconds to wait for the zombie's drops line after the kill
 # Each check passes when one log line matches all of its regular expressions.
@@ -70,10 +71,10 @@ def scratch_game(work):
 
 def event_horizon_game(bins):
     """The checkout's event-horizon, or a release folder's horizon-client; None when neither is there."""
-    built = bins / 'event-horizon'
+    built = bins / f'event-horizon{EXE}'
     if built.exists():
         return built
-    release = bins / 'horizon-client'
+    release = bins / f'horizon-client{EXE}'
     if release.exists() and (bins / 'THIRD_PARTY_NOTICES.md').is_file():
         return release
     return None
@@ -97,7 +98,7 @@ def main():
 
     bins = Path(args.bin_dir).resolve() if args.bin_dir else lab.cargo_target().resolve() / 'fast'
     client = Path(args.game).resolve() if args.game else event_horizon_game(bins)
-    ctl = bins / 'horizon-ctl'
+    ctl = bins / f'horizon-ctl{EXE}'
     resources = Path(args.resources).resolve() if args.resources else lab.RESOURCES.resolve()
     if client is None:
         sys.exit(f'no Event Horizon game in {bins}: build with cargo eh, or pass --game PATH')
