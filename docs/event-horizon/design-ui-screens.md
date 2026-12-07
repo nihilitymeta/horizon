@@ -366,7 +366,33 @@ the screen saves it (EVE-70).
   scroll.
 - **Try it:** the parasite mod's `horizon_parasite_mod:script_terminal_editor` is the mock with a live editor
   for its buffer: `horizon-ctl screen-open horizon_parasite_mod:script_terminal_editor`, click in the buffer, then
-  `horizon-ctl type "$(cat some.lua)"`.
+  type, or paste a file with Ctrl+V (`horizon-ctl type` sends one line: the control socket is line-based).
+- **A label with `args`** is laid out as wide as the text it shows, its values filled in, not as its template:
+  the game lays the open screen out with the values it draws with, so clicks land where things are drawn.
+
+## Figma frames to screen files (built, 2026-12-07, EVE-72)
+
+`tools/figma_screen.py` (a dev tool) turns a Figma auto-layout frame into a `units: "dp"` screen file, its text
+into translation keys and its icons into a list to export. Its input is Figma's REST answer for the frame
+(`GET /v1/files/<key>/nodes?ids=<frame>`, or `--figma-file <key>` with `FIGMA_TOKEN`).
+
+- **What maps one to one:** a horizontal frame is a `row`, a vertical one a `column`, with its padding, gap,
+  `justify` and `align`; a child set to fill grows along its parent or stretches across it, a fixed one keeps its
+  size, a hugging one takes its content's; fills, inside strokes (per side too) and corner radii become `fill`,
+  `border`, `border_width` and `radius`; a clipping frame whose children overflow it clips.
+- **What it works out:** text is a `label` per run of one colour (a row of them when a text has several);
+  `--font "Family/Style=<font id>"` picks each face's font. A frame with no fill or stroke that holds only vector
+  shapes is an `image` (`<namespace>:<icon dir>/<name>`, or `--icon name=sprite`). A clipping rounded frame gives
+  its radius, less its border, to the children in its corners, since a screen's clip is square.
+- **Live nodes, by layer name** (or `--name <id>=<name>` without touching the design): `editor:<id>[:<language>]`
+  is a `code_editor` whose font, line height, padding, gutter and token colours come from the sample lines drawn
+  inside it; a text named `@Ln {@editor.line}, Col {@editor.col}` is a label with those `args`. `list:` waits for
+  EVE-69. `--style <id>:<key>=<value>` adds what Figma has no field for (an editor's `selection`).
+- **Checking it:** `--rects-out` writes each screen node's rect in the frame; `screen-inspect` gives the rects the
+  game lays out. The Script terminal frame (file `2dYgZLW5MdqgnBzGiK8W04`, frame `2:2`) converts to 169 nodes with no
+  warnings, and 111 of its 120 rects land within 2 dp of Figma's. The rest: "scripts" and "lib" are Inter in Figma
+  and Plex Mono here, and a code line split into coloured runs drifts up to 5 dp, each run's width being
+  rounded up to a whole dp.
 
 ## Slots and menus (built, 2026-12-02, issue #99)
 
