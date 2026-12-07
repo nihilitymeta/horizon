@@ -43,11 +43,14 @@ pub enum Look {
         y: f32,
         color: u32,
     },
-    /// A GUI sprite (`<namespace>:<path>`) stretched (or nine-sliced) over `rect`, tinted.
+    /// A GUI sprite (`<namespace>:<path>`) over `rect`, tinted. With `slice` a sprite without
+    /// `gui.scaling` metadata keeps a one-pixel nine-slice border (a panel's background);
+    /// without it, it stretches as vanilla's `blitSprite` does (an `image` node's icon).
     Image {
         sprite: String,
         rect: [f32; 4],
         color: u32,
+        slice: bool,
     },
 }
 
@@ -328,11 +331,17 @@ pub fn paint(batch: &mut HudBatch, atlas: &HudAtlas, look: &Look) {
             sprite,
             rect: [x, y, w, h],
             color,
+            slice,
         } => {
             let s = batch.scale.max(f32::EPSILON);
             let snap = |v: f32| (v * s).round() / s;
             let (x0, y0) = (snap(*x), snap(*y));
-            crate::ui::nine_slice(
+            let draw = if *slice {
+                crate::ui::nine_slice
+            } else {
+                crate::ui::blit_sprite
+            };
+            draw(
                 batch,
                 atlas,
                 &crate::screen_draw::sprite_atlas_key(sprite),
@@ -603,5 +612,42 @@ mod tests {
                 "{x},{y} outside the box"
             );
         }
+    }
+
+    /// An image node's icon, packed larger than it is drawn and without `gui.scaling`, shows
+    /// whole: stretched over its rect, not the top-left corner of a nine-slice's tiled middle.
+    #[test]
+    fn an_unannotated_image_sprite_stretches_whole_over_a_smaller_rect() {
+        let mut atlas = atlas();
+        let r = crate::hud::Rect {
+            u0: 0.5,
+            v0: 0.25,
+            u1: 0.5625,
+            v1: 0.3125,
+            w: 64,
+            h: 64,
+        };
+        atlas.sprites.insert("test:gui/sprites/icon/add".into(), r);
+        let mut batch = HudBatch::new(
+            [800, 600],
+            crate::hud::GuiScale {
+                requested: 2,
+                unicode: false,
+            },
+        );
+        let image = |slice| Look::Image {
+            sprite: "test:icon/add".into(),
+            rect: [10.0, 10.0, 12.0, 12.0],
+            color: u32::MAX,
+            slice,
+        };
+        paint(&mut batch, &atlas, &image(false));
+        assert_eq!(batch.vertices.len(), 6, "one quad");
+        let us = batch.vertices.iter().map(|v| v.uv[0]);
+        let (lo, hi) = us.fold((f32::MAX, f32::MIN), |(a, b), u| (a.min(u), b.max(u)));
+        assert_eq!((lo, hi), (r.u0, r.u1), "the whole sprite's width");
+        let xs = batch.vertices.iter().map(|v| v.pos[0]);
+        let (lo, hi) = xs.fold((f32::MAX, f32::MIN), |(a, b), x| (a.min(x), b.max(x)));
+        assert_eq!((lo, hi), (10.0, 22.0));
     }
 }

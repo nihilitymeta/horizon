@@ -936,6 +936,7 @@ pub fn draw(
                                 sprite: sprite.clone(),
                                 rect: e,
                                 color: u32::MAX,
+                                slice: true,
                             }));
                         }
                     }
@@ -984,6 +985,7 @@ pub fn draw(
                         sprite: sprite.clone(),
                         rect: e,
                         color,
+                        slice: false,
                     }));
                 }
             }
