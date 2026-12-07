@@ -9,7 +9,11 @@ reads the game's log: the mods load, the four loot hooks reach Lua, the custom c
 function run, and the zombie's drops hold the emerald and the doubled diamonds.
 
     python3 tools/lua_host_e2e.py                                  # target/fast and .local resources
-    python3 tools/lua_host_e2e.py --bin-dir DIR --resources DIR --out DIR [--keep]
+    python3 tools/lua_host_e2e.py [--bin-dir DIR] [--game PATH] [--resources DIR] [--out DIR] [--keep]
+
+`--bin-dir` holds `event-horizon`, `horizon-ctl` and `horizon-native-mods/` (default
+`target/fast`). A release folder's `horizon-client` is accepted too, when the release's
+`THIRD_PARTY_NOTICES.md` sits beside it. `--game` names any other game executable.
 
 The game needs a display: without DISPLAY or WAYLAND_DISPLAY the script re-runs itself under
 xvfb-run -a, so the whole run lives in one process (xvfb-run stops the game when it ends).
@@ -33,6 +37,7 @@ except ImportError:
 
 FIXTURES = Path(__file__).resolve().parent / 'lua_host_e2e' / 'horizon-mods'
 MODS = ['loot-function', 'loot-probe']
+EXE = '.exe' if os.name == 'nt' else ''
 TIMEOUT = 400  # seconds, as the other end-to-end scripts give the game on a software renderer
 DROPS_WAIT = 120  # seconds to wait for the zombie's drops line after the kill
 # Each check passes when one log line matches all of its regular expressions.
@@ -64,9 +69,21 @@ def scratch_game(work):
     return game
 
 
+def event_horizon_game(bins):
+    """The checkout's event-horizon, or a release folder's horizon-client; None when neither is there."""
+    built = bins / f'event-horizon{EXE}'
+    if built.exists():
+        return built
+    release = bins / f'horizon-client{EXE}'
+    if release.exists() and (bins / 'THIRD_PARTY_NOTICES.md').is_file():
+        return release
+    return None
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument('--bin-dir', help='horizon-client, horizon-ctl and horizon-native-mods/ (default: target/fast)')
+    parser.add_argument('--bin-dir', help='event-horizon (or a release horizon-client), horizon-ctl and horizon-native-mods/ (default: target/fast)')
+    parser.add_argument('--game', help='the Event Horizon executable, instead of the one in --bin-dir')
     parser.add_argument('--resources', help='prepared resources (default: .local/horizon-client/<version>)')
     parser.add_argument('--out', default=str(lab.ROOT / '.local/lua-host-e2e'),
                         help='the game log copy and the result JSON go here')
@@ -80,11 +97,13 @@ def main():
         os.execvp('xvfb-run', ['xvfb-run', '-a', sys.executable, str(Path(__file__).resolve()), *sys.argv[1:]])
 
     bins = Path(args.bin_dir).resolve() if args.bin_dir else lab.cargo_target().resolve() / 'fast'
-    client, ctl = bins / 'horizon-client', bins / 'horizon-ctl'
+    client = Path(args.game).resolve() if args.game else event_horizon_game(bins)
+    ctl = bins / f'horizon-ctl{EXE}'
     resources = Path(args.resources).resolve() if args.resources else lab.RESOURCES.resolve()
-    for path in (client, ctl):
-        if not path.exists():
-            sys.exit(f'missing {path}: build with cargo build --profile fast -p horizon-client -p horizon-client-lib')
+    if client is None:
+        sys.exit(f'no Event Horizon game in {bins}: build with cargo eh, or pass --game PATH')
+    if not ctl.exists():
+        sys.exit(f'missing {ctl}: build with cargo eh')
     if not (resources / 'horizon-resources.json').exists():
         sys.exit(f'no prepared resources in {resources}')
     out = Path(args.out).resolve()
@@ -101,7 +120,7 @@ def main():
 
     log_path = home / 'logs' / 'latest.log'
     try:
-        launch = ctl_run('launch', '--world', 'LootE2E', '--creative', '--test-terrain', '--offscreen', '--wait',
+        launch = ctl_run('launch', '--game', str(client), '--world', 'LootE2E', '--creative', '--test-terrain', '--offscreen', '--wait',
                          '--resources', str(resources), '--game-dir', str(game))
         (out / 'launch.out').write_text(launch.stdout + launch.stderr)
         ctl_run('wait-ready')

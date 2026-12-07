@@ -3,6 +3,7 @@
 Event Horizon's builds are published as GitHub releases of this repository, for Windows x64 and Linux x86_64. They are
 built by the `event horizon release` workflow (`.github/workflows/event-horizon-release.yml`) on GitHub-hosted runners.
 Nothing is built on a schedule: a release exists only when a version tag is pushed or the workflow is started by hand.
+For a local build of the same programs, see [building.md](building.md).
 
 ## What a release holds
 

@@ -1,6 +1,7 @@
 """tools/lua_host_e2e.py: the pass/fail rule over a game log, its command line, and its fixture mods."""
 import subprocess
 import sys
+import tempfile
 import tomllib
 import unittest
 from pathlib import Path
@@ -36,6 +37,29 @@ class CommandLine(unittest.TestCase):
                               capture_output=True, text=True, timeout=60)
         self.assertEqual(done.returncode, 0, done.stderr)
         self.assertIn('--bin-dir', done.stdout)
+        self.assertIn('--game', done.stdout)
+
+
+class GameBinary(unittest.TestCase):
+    def test_it_prefers_the_checkouts_event_horizon(self):
+        with tempfile.TemporaryDirectory() as folder:
+            bins = Path(folder)
+            (bins / f'event-horizon{e2e.EXE}').write_text('')
+            (bins / f'horizon-client{e2e.EXE}').write_text('')
+            self.assertEqual(e2e.event_horizon_game(bins), bins / f'event-horizon{e2e.EXE}')
+
+    def test_a_release_folder_uses_its_renamed_horizon_client(self):
+        with tempfile.TemporaryDirectory() as folder:
+            bins = Path(folder)
+            (bins / f'horizon-client{e2e.EXE}').write_text('')
+            (bins / 'THIRD_PARTY_NOTICES.md').write_text('')
+            self.assertEqual(e2e.event_horizon_game(bins), bins / f'horizon-client{e2e.EXE}')
+
+    def test_a_bare_horizon_client_is_not_accepted_as_event_horizon(self):
+        with tempfile.TemporaryDirectory() as folder:
+            bins = Path(folder)
+            (bins / f'horizon-client{e2e.EXE}').write_text('')
+            self.assertIsNone(e2e.event_horizon_game(bins))
 
 
 class FixtureMods(unittest.TestCase):

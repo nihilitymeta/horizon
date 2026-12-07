@@ -3,7 +3,7 @@ name: event horizon release
 # and Linux x86_64, built on GitHub-hosted runners and published as a GitHub release. No automatic builds: only a tag or a manual run.
 # - Push a tag: git tag eh-v0.1.0 && git push origin eh-v0.1.0
 # - By hand: Actions, this workflow, Run workflow, with the tag (it must start with eh-v).
-# Another platform is another row in the build matrix (a Linux row needs the apt step below).
+# Another platform is another row in all three build matrices (a Linux row needs the apt step below).
 on:
   push:
     tags: ['eh-v*']
@@ -39,7 +39,7 @@ jobs:
             echo "::error::the tag must look like eh-v0.1.0, not '$tag'"; exit 1
           fi
           echo "tag=$tag" >> "$GITHUB_OUTPUT"
-  build:
+  game:
     needs: decide
     strategy:
       fail-fast: false
@@ -57,6 +57,75 @@ jobs:
             cache: -ubuntu-24.04
     runs-on: ${{ matrix.os }}
     timeout-minutes: 240
+    steps:
+      - uses: actions/checkout@v7
+      - name: Linux audio and input libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends libasound2-dev libudev-dev libxkbcommon-x11-dev \
+            libwayland-dev libx11-xcb-dev libfontconfig-dev libvulkan-dev
+      # Pinned: a stable update changes rust-cache's toolchain hash and rebuilds every crate. Update this
+      # deliberately, with a cold build in mind.
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec
+        with:
+          toolchain: 1.100.1
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: game-${{ matrix.name }}${{ matrix.cache }}
+          workspaces: . -> target
+          # Most of this build is the workspace, not crates.io: cache it too. Watch the repository's
+          # 10 GB cache cap; if it starts evicting, split the cache or drop this again.
+          cache-workspace-crates: true
+      # Built from source (no HORIZON_VERSION): the programs don't call themselves Horizon releases in crash reports.
+      - name: Build the game, horizon-ctl and cargo-horizon-mod
+        shell: bash
+        run: |
+          cargo build --release --locked -p event-horizon -p horizon-client-lib --bin event-horizon --bin horizon-ctl
+          cargo build --release --locked -p cargo-horizon-mod
+      - name: The game starts
+        shell: bash
+        run: target/release/event-horizon${{ matrix.exe }} --help | grep -q -- '--resources'
+      - name: Stage the game
+        shell: bash
+        run: |
+          mkdir -p staging
+          # The game ships under the name the launcher and the docs use: horizon-client.
+          cp "target/release/event-horizon${{ matrix.exe }}" "staging/horizon-client${{ matrix.exe }}"
+          for program in horizon-ctl cargo-horizon-mod; do
+            cp "target/release/$program${{ matrix.exe }}" staging/
+          done
+          # cargo-horizon-mod links MPL-2.0 libraries (StyLua, selene): the notice says where their source is.
+          cp THIRD_PARTY_NOTICES.md staging/
+          # The Lua host's and the developer tools' packages, which the game loads from beside its
+          # executable (horizon-native-mods/). event-horizon's build script writes them; a restored
+          # cache may not keep them, so fall back to xtask.
+          if [[ -d target/release/horizon-native-mods/event_horizon_lua && -d target/release/horizon-native-mods/event_horizon_dev_tools ]]; then
+            cp -R target/release/horizon-native-mods staging/
+          else
+            cargo run --release --locked -p xtask -- lua-host staging
+          fi
+      - uses: actions/upload-artifact@v7
+        with:
+          name: game-${{ matrix.name }}
+          path: staging
+          if-no-files-found: error
+          retention-days: 3
+  launcher:
+    needs: decide
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            name: windows-x64
+            exe: .exe
+          - os: ubuntu-24.04
+            name: linux-x86_64
+            exe: ''
+            cache: -ubuntu-24.04
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
     env:
       # The app registration for Microsoft sign-in is a repository variable, set on the fork. Unset, the launcher
       # builds but can't sign in.
@@ -70,56 +139,73 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends libasound2-dev libudev-dev libxkbcommon-x11-dev \
             libwayland-dev libx11-xcb-dev libfontconfig-dev libvulkan-dev
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec
+        with:
+          toolchain: 1.100.1
       - uses: Swatinem/rust-cache@v2
         with:
-          key: ${{ matrix.name }}${{ matrix.cache }}
-          workspaces: |
-            . -> target
-            launcher -> target
-      # Built from source (no HORIZON_VERSION): the programs don't call themselves Horizon releases in crash reports.
-      - name: Build the game, horizon-ctl and cargo-horizon-mod
-        shell: bash
-        run: |
-          cargo build --release --locked -p event-horizon -p horizon-client-lib --bin event-horizon --bin horizon-ctl
-          cargo build --release --locked -p cargo-horizon-mod
-      - name: The game starts
-        shell: bash
-        run: target/release/event-horizon${{ matrix.exe }} --help | grep -q -- '--resources'
+          key: launcher-${{ matrix.name }}${{ matrix.cache }}
+          workspaces: launcher -> target
+          cache-workspace-crates: true
+      # The release it belongs to, and when it was built: the launcher updates itself to a release published after
+      # it was built.
       - name: Build the launcher
         shell: bash
         working-directory: launcher
-        # The release it belongs to, and when it was built: the launcher updates itself to a release published after
-        # it was built.
         run: |
           [[ -n "$HORIZON_MSA_CLIENT_ID" ]] || echo "::warning::HORIZON_MSA_CLIENT_ID is not set: this launcher can't sign in to Microsoft"
           export HORIZON_LAUNCHER_TAG="$TAG" HORIZON_LAUNCHER_VERSION="${TAG#eh-}"
           export HORIZON_LAUNCHER_BUILT="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
           cargo build --release --locked
+      - name: Stage the launcher
+        shell: bash
+        run: |
+          mkdir -p staging
+          cp "launcher/target/release/horizon-launcher${{ matrix.exe }}" staging/
+      - uses: actions/upload-artifact@v7
+        with:
+          name: launcher-${{ matrix.name }}
+          path: staging
+          if-no-files-found: error
+          retention-days: 3
+  package:
+    needs: [game, launcher]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            name: windows-x64
+          - os: ubuntu-24.04
+            name: linux-x86_64
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: game-${{ matrix.name }}
+          path: parts/game
+      - uses: actions/download-artifact@v8
+        with:
+          name: launcher-${{ matrix.name }}
+          path: parts/launcher
       - name: Package
         shell: bash
         run: |
           dir="event-horizon-${{ matrix.name }}"
           mkdir -p "dist/$dir"
-          # The game ships under the name the launcher and the docs use: horizon-client.
-          cp "target/release/event-horizon${{ matrix.exe }}" "dist/$dir/horizon-client${{ matrix.exe }}"
-          for program in horizon-ctl cargo-horizon-mod; do
-            cp "target/release/$program${{ matrix.exe }}" "dist/$dir/"
-          done
-          cp "launcher/target/release/horizon-launcher${{ matrix.exe }}" "dist/$dir/"
-          # cargo-horizon-mod links MPL-2.0 libraries (StyLua, selene): the notice says where their source is.
-          cp THIRD_PARTY_NOTICES.md "dist/$dir/"
-          # The Lua host's and the developer tools' packages, which the game loads from beside its executable (horizon-native-mods/).
-          cargo run --release --locked -p xtask -- lua-host "dist/$dir"
+          cp -R parts/game/. "dist/$dir/"
+          cp -R parts/launcher/. "dist/$dir/"
           cd dist
           if [[ "${{ runner.os }}" == Windows ]]; then 7z a -tzip "$dir.zip" "$dir" >/dev/null; else tar -czf "$dir.tar.gz" "$dir"; fi
       - uses: actions/upload-artifact@v7
         with:
-          name: ${{ matrix.name }}
+          name: release-${{ matrix.name }}
           path: dist/event-horizon-${{ matrix.name }}.*
           if-no-files-found: error
+          retention-days: 3
   publish:
-    needs: [decide, build]
+    needs: [decide, package]
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -127,6 +213,7 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           path: dist
+          pattern: release-*
           merge-multiple: true
       - name: Checksums
         working-directory: dist

@@ -2,6 +2,14 @@
 
 Read [DIRECTION.md](DIRECTION.md) first. This page is only the short rules.
 
+## Build
+
+- The fork's game is `event-horizon`, not `horizon-game` (the platform's `horizon-client`) or
+  `horizon-official`. `cargo eh` builds the game and `horizon-ctl`; `cargo eh-check` checks them.
+  [building.md](building.md) has the other programs, profiles and the run command.
+- Run `target/fast/event-horizon` through `horizon-ctl --game` instead of copying it under another
+  name. Its build script writes the built-in packages into `target/fast/horizon-native-mods/`.
+
 ## Do
 
 - Work from a **blocked need** in [horizon-parasite-mod](https://github.com/nihilitymeta/horizon-parasite-mod)
