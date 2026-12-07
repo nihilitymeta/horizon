@@ -61,6 +61,7 @@ To play, use [the launcher](../launcher/README.md); the project site is [playhor
 - [The modding book](modding/src/introduction.md): content mods (data) and native mods (Rust), how to make, install and publish them. [Native mods](modding/src/how-to/native-mods.md): how the launcher builds them. [Hook counterparts](https://github.com/horizon-rust/horizon/tree/main/crates/horizon-mod-vocab/src/hooks): the NeoForge and Fabric catalog conventions.
 - [Event Horizon direction](event-horizon/DIRECTION.md): product shape, modkit obsolete, demand-driven API, one Mods identity, and forbidden agent-process patterns.
 - [Event Horizon agents](event-horizon/AGENTS.md): short rules for agents on this fork (read direction first).
+- [Building Event Horizon](event-horizon/building.md): the fork's `event-horizon` executable, `cargo eh`, profiles, running without copies, and keeping the disk small.
 - [Lua packaging migration](event-horizon/packaging.md): one `.hmod` / one Mods list; the compatibility window for the old `.hlua` / `lua-mods` shape.
 - [Rust or Lua](event-horizon/rust-or-lua.md): where a feature goes (verbs vs composition).
 - [Lua mods](event-horizon/lua-modding.md): Event Horizon's sandboxed Luau mods as `.hmod` packages: package, discovery, limits, powers, Mods screen.

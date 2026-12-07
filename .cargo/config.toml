@@ -17,3 +17,8 @@ RUSTC_BOOTSTRAP = "1"
 
 [build]
 rustflags = ["-Zthreads=8"]
+
+# Event Horizon's own game (the Lua host and developer tools) and its control tool. Upstream's
+# `dev` alias builds the platform's `horizon-game`; `eh` builds this fork's `event-horizon`.
+eh = "build --locked --profile fast -p event-horizon -p horizon-client-lib --bin event-horizon --bin horizon-ctl"
+eh-check = "check --locked --profile fast -p event-horizon -p horizon-client-lib --bin event-horizon --bin horizon-ctl"

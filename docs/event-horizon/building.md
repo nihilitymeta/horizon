@@ -1,0 +1,109 @@
+# Building Event Horizon
+
+Event Horizon is the `event-horizon` executable: the platform's game with the Lua host and the
+developer tools compiled in. Build that, not the platform's or upstream Horizon's executables.
+
+## The programs
+
+| Need | Cargo package | Binary / output |
+|---|---|---|
+| The Event Horizon game | `-p event-horizon` | `event-horizon` |
+| Drive a running game, MCP and checks | `-p horizon-client-lib --bin horizon-ctl` | `horizon-ctl` |
+| Make, check and pack mods | `-p cargo-horizon-mod` | `cargo-horizon-mod` |
+| Check a Lua mod headless | `-p event-horizon-lua-check` | `event-horizon-lua-check` |
+| Prepare resources from your own Minecraft | `-p horizon-prepare` | `horizon-prepare` |
+| A dedicated server | `-p horizon-server` | `horizon-server` |
+
+`horizon-game` builds the platform's `horizon-client`, and `horizon-official` builds upstream
+Horizon's executable. Neither contains Event Horizon's built-in Lua host or developer tools. The
+`horizon-client` package is a library and has no binary target: `cargo build -p horizon-client`
+does not build a game.
+
+The release archive renames `event-horizon` to `horizon-client`, which is why a release folder
+contains a `horizon-client` that is the Event Horizon game. Do not copy or rename local builds to
+match: run `event-horizon` directly, or pass its path to `horizon-ctl --game`.
+
+## Build what the task needs
+
+The short form is `cargo eh` (an alias in `.cargo/config.toml`):
+
+```sh
+cargo eh
+```
+
+That is exactly:
+
+```sh
+cargo build --locked --profile fast -p event-horizon -p horizon-client-lib \
+  --bin event-horizon --bin horizon-ctl
+```
+
+Build the other programs only when the task uses them:
+
+```sh
+cargo build --locked --profile fast -p cargo-horizon-mod
+cargo build --locked --profile fast -p event-horizon-lua-check
+cargo build --locked --profile fast -p horizon-prepare
+```
+
+While editing, `cargo check` is the cheap answer: it checks without linking. `cargo eh-check` checks
+the game and `horizon-ctl`; for a smaller change, name just the crate you touched:
+
+```sh
+cargo check -p event-horizon-lua
+cargo check -p event-horizon-dev-tools
+```
+
+Profiles:
+
+- `dev` (the default of a bare `cargo build` or `cargo test`) is for tests. It is unoptimized and
+  leaves the largest target folders.
+- `fast` inherits `release`, turns LTO off and uses more codegen units. Use it to run the game
+  while developing. It builds and links much faster than `release`; its binaries can be larger.
+- `release` is what CI builds for players. Use it locally only to reproduce a release problem.
+
+Do not run `cargo build --workspace`, `cargo build --release --workspace`, or a bare `cargo build`
+as a generic "build". They compile crates, probes and examples the task does not need.
+
+## Run it without copying binaries
+
+`event-horizon`'s build script writes the Lua host's and developer tools' packages into
+`target/<profile>/horizon-native-mods/`. They must sit beside the executable, so keep them with
+`target/fast/event-horizon` and let `horizon-ctl` name that executable:
+
+```sh
+target/fast/horizon-ctl --socket /tmp/eh.sock launch \
+  --game "$PWD/target/fast/event-horizon" \
+  --resources "$PWD/.local/horizon-client/26.3" \
+  --world Dev --creative --offscreen --wait
+```
+
+Use the scratch homes and game folder the root [AGENTS.md](../../AGENTS.md) requires
+(`HORIZON_HOME`, `HORIZON_LAUNCHER_HOME`, `XDG_DATA_HOME`, `XDG_CONFIG_HOME`, `--game-dir`, and the
+other isolation variables). Never run the game or launcher against real player data.
+
+`tools/lua_host_e2e.py` follows the same rule: its default is `target/fast/event-horizon`; a release
+folder's `horizon-client` is accepted when it has the release's `THIRD_PARTY_NOTICES.md`. Use
+`--game` for any other layout.
+
+## Keep the disk small
+
+- Build into one persistent `target/` per checkout. Avoid per-task `CARGO_TARGET_DIR`s and do not
+  make `horizon-client-<hash>` copies of the game; `horizon-ctl --game` runs the binary where it
+  was built.
+- `cargo clean` is not the answer: it removes the cache that makes the next build cheap. Delete
+  old release/artifact folders and, when space is short, the debug profile's `incremental/`
+  folders (a speed cache only).
+- Do not commit build output, prepared resources, or copies of Mojang's files.
+
+## Releases
+
+`.github/workflows/event-horizon-release.yml` builds the release programs with `--release --locked`
+on GitHub-hosted runners and publishes the archives. Its contents are described in
+[releases.md](releases.md). A local release build is only for reproducing a release problem:
+
+```sh
+cargo build --release --locked -p event-horizon -p horizon-client-lib \
+  --bin event-horizon --bin horizon-ctl
+cargo build --release --locked -p cargo-horizon-mod
+```
