@@ -33,6 +33,7 @@ except ImportError:
 
 FIXTURES = Path(__file__).resolve().parent / 'lua_host_e2e' / 'horizon-mods'
 MODS = ['loot-function', 'loot-probe']
+EXE = '.exe' if os.name == 'nt' else ''
 TIMEOUT = 400  # seconds, as the other end-to-end scripts give the game on a software renderer
 DROPS_WAIT = 120  # seconds to wait for the zombie's drops line after the kill
 # Each check passes when one log line matches all of its regular expressions.
@@ -81,7 +82,7 @@ def main():
 
     bins = Path(args.bin_dir).resolve() if args.bin_dir else lab.cargo_target().resolve() / 'fast'
     # Event Horizon's game bin is `event-horizon` (Lua host). Upstream `horizon-client` omits it.
-    client, ctl = bins / 'event-horizon', bins / 'horizon-ctl'
+    client, ctl = bins / f'event-horizon{EXE}', bins / f'horizon-ctl{EXE}'
     resources = Path(args.resources).resolve() if args.resources else lab.RESOURCES.resolve()
     for path in (client, ctl):
         if not path.exists():
