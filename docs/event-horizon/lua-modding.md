@@ -7,30 +7,29 @@ files, start processes or read the environment. It reaches the game only through
 format, how mods are found and ordered, the limits on what a script may use, the
 write powers the owner grants, and the Mods screen.
 
-Direction: [DIRECTION.md](DIRECTION.md). **Decided packaging:** drop the separate Lua
-identity — migration plan [packaging.md](packaging.md). This page is the runtime
-reference for the code as it still runs today (`lua-mods/`, `.hlua`, Lua rows on the
-Mods screen). Do not treat that storefront as the end state.
+Direction: [DIRECTION.md](DIRECTION.md). **Packaging:** Lua mods are Horizon mod
+packages; see [packaging.md](packaging.md). This page is the runtime reference for
+`.hmod` packages with a `[lua]` declaration. The old `lua-mods/` and `.hlua` shapes
+remain a compatibility read path for existing installs, not a second storefront.
 
 Everything here is read from the code in `crates/event-horizon-lua`. Where a number
 matters, the source constant is named so you can check it.
 
 ## Where mods live
 
-Installed Lua mods are the packages in `<game folder>/lua-mods/`. A package is either
-a folder or a `.hlua` file (a zip archive, with the extension in lower case).
-Anything else in that folder is ignored. A symbolic link that names a package, or
-points at a folder, is refused by name (`discover.rs`, `DIR`, `ARCHIVE_EXT`).
+Installed Lua mods are Horizon mod packages in `<game folder>/horizon-mods/`: a folder or
+a `.hmod` zip whose root `horizon-mod.toml` has a `[lua]` section. They appear in the
+same Mods list as every other Horizon mod, and the same `horizon-mods.txt` selection turns
+them on or off.
 
 While developing, a folder can be loaded from anywhere with a dev path:
 
-- `--lua-mod PATH` or `--lua-mod=PATH` on the command line, repeatable;
-- the `EH_LUA_MODS` environment variable, a list of paths separated by the system's
-  path separator.
+- `--dev-mod PATH` or `--dev-mod=PATH` on the command line, repeatable;
+- the legacy `--lua-mod` / `EH_LUA_MODS` aliases during the compatibility window.
 
 Up to 8 dev paths are read; the rest are refused (`discover.rs`, `MAX_DEV_PATHS`).
 A dev mod replaces an installed mod with the same id. Dev mods can be reloaded in the
-game with `/luareload` (see the [developer tools](dev-tools.md)). Installed `.hlua`
+game with `/luareload` (see the [developer tools](dev-tools.md)). Installed `.hmod`
 archives cannot be reloaded.
 
 A scan reads at most 1024 mods, dev paths and installed packages together
@@ -38,21 +37,22 @@ A scan reads at most 1024 mods, dev paths and installed packages together
 
 ## The package
 
-A package has one root manifest, `lua-mod.toml`. The root holds:
+A package has one root manifest, `horizon-mod.toml`. Its `[lua]` section names the
+entry scripts (default `main.luau`) and requests powers. The root holds:
 
-- `lua-mod.toml`, the manifest;
-- `main.luau`, the default script (used when the manifest lists no `entries`);
+- `horizon-mod.toml`, the manifest;
+- `main.luau`, the default script (used when `[lua]` lists no `entries`);
 - `icon.png`, `LICENSE*` and `README*` files;
-- any script the manifest lists in `entries`;
-- the folders `assets/`, `data/` and `lang/`, with any files under them.
+- any script `[lua]` lists in `entries`;
+- `assets/` and `data/`, with the mod's namespace folders under them.
 
-Anything else refuses the whole package by name (`hlua.rs`, layout notes at the top).
+Anything else refuses the whole package by name.
 
 Limits a package must respect (`hlua.rs`):
 
 | Limit | Value | Constant |
 |---|---|---|
-| `.hlua` file on disk | 64 MiB | `MAX_ARCHIVE` |
+| `.hmod` file on disk | 64 MiB | `MAX_ARCHIVE` |
 | entries (files and folders) | 4096 | `MAX_ENTRIES` |
 | path depth | 16 segments | `MAX_DEPTH` |
 | one entry, uncompressed | 8 MiB | `MAX_ENTRY` |
@@ -68,21 +68,32 @@ refused whole, and the other mods still load.
 
 ## The manifest
 
-`lua-mod.toml` must name the mod's `id`, `version` and `side`. Every key is known;
-an unknown key, a reserved id, an unknown power or a wrong type refuses the manifest
-with a named reason (`manifest.rs`).
+`horizon-mod.toml` must name the mod's `id`, `version`, `api` and `capabilities`. A
+`[lua]` section opts the package into the Lua host and names its scripts and powers. Every
+key is known; an unknown key, a reserved id, an unknown power or a wrong type refuses the
+manifest with a named reason (`manifest.rs`).
 
 ```toml
 id = "alpha"
-version = "1.0.0"
-side = "both"              # "client", "server" or "both"
 name = "Alpha Mod"
+version = "1.0.0"
+api = "0.2"
+side = "both"              # "client", "server" or "both"
+capabilities = ["registries"]
 authors = ["Ann"]
 license = "MIT"
 description = "What the mod does."
+dependencies = { beta = "^1" }
+
+[lua]
 entries = ["main.luau"]
 powers = ["commands"]      # write powers the mod asks for (see below)
-dependencies = { beta = "^1" }
+
+[[lua.settings]]
+key = "loud"
+type = "toggle"
+label = "Shout"
+default = false
 ```
 
 | Key | Rule | Constant |
@@ -92,14 +103,15 @@ dependencies = { beta = "^1" }
 | `authors` | up to 16 names of 64 bytes | `MAX_AUTHORS`, `MAX_AUTHOR` |
 | `description` | up to 1024 bytes; line breaks and tabs kept | `MAX_DESCRIPTION` |
 | `dependencies` | up to 32 entries; a requirement up to 64 bytes with at most 4 comparators | `MAX_DEPENDENCIES`, `MAX_REQUIREMENT`, `MAX_COMPARATORS` |
-| `entries` | up to 16 scripts | `MAX_ENTRIES` |
-| `powers` | up to 16 names, none repeated | `MAX_POWERS` |
-| `settings` | up to 64 settings; nesting up to 4 levels; strings up to 256 bytes | `MAX_SETTINGS`, `MAX_SETTING_DEPTH`, `MAX_SETTING_TEXT` |
+| `[lua] entries` | up to 16 scripts | `MAX_ENTRIES` |
+| `[lua] powers` | up to 16 names, none repeated | `MAX_POWERS` |
+| `[lua] settings` | up to 64 settings; nesting up to 4 levels; strings up to 256 bytes | `MAX_SETTINGS`, `MAX_SETTING_DEPTH`, `MAX_SETTING_TEXT` |
 
-The manifest is read only up to 64 KiB (`MAX_MANIFEST`). The ids `minecraft`, `c` and
+The package reader caps `horizon-mod.toml` (`MAX_MANIFEST` in `horizon-mod-package`), and
+the Lua host checks the `[lua]` section with its own limits. The ids `minecraft`, `c` and
 `horizon` are reserved and refused (`RESERVED_IDS`). An id that an installed code mod or
-content mod already uses is refused too: the Lua mod shows as refused on the Mods screen, and
-the other mods still load.
+content mod already uses is refused too: the Lua package shows as refused on the Mods
+screen, and the other mods still load.
 
 `side` decides where the mod runs. On a dedicated server a client-only mod is not
 loaded; it is listed with a notice, not a refusal (`discover.rs`,
@@ -121,14 +133,11 @@ kept (`discover.rs`).
 
 ## Turning mods on and off
 
-A mod with no entry in `lua-mods/enabled.toml` is enabled. The file's `[mods]` table
-holds `id = false` for a mod that is off. The game writes that file when you use the
-Mods screen. A file that is missing is read as "every mod enabled", with no notice. A file that is a symlink, over
-64 KiB, not UTF-8, or not valid TOML is read the same way, and the game starts with one notice in the
-log (`enabled.rs`).
+A `.hmod` Lua mod follows the ordinary Horizon mod selection: it is off until
+`horizon-mods.txt` has `mod.<id>:true`, written by the Mods screen or launcher. A missing
+file selects nothing. The same toggle covers Lua, content and native mods.
 
-A change takes effect at the next start. The Mods screen shows a restart note
-(`mods_screen.rs`, `toggle_lua`; `provider.rs`, `set_enabled`, writes the file).
+A change takes effect at the next start. The Mods screen shows a restart note.
 
 ## Write powers
 
@@ -137,12 +146,12 @@ power; the plain writes need none (each was reviewed by name, see
 `crates/event-horizon-lua/src/reviewed_writes.txt`), and a write that is not bound
 at all is denied. A power is effective only when two things both hold (`powers.rs`):
 
-1. the mod's manifest asks for it (`powers = [...]`), and
-2. the owner grants it in `lua-mods/enabled.toml`:
+1. the mod's `[lua]` section asks for it (`powers = [...]`), and
+2. the owner grants it in the Mods screen, stored in `horizon-mods.txt`:
 
-```toml
-[grants]
-alpha = ["world"]
+```text
+mod.alpha:true
+power.alpha.world:true
 ```
 
 Anything not granted is refused. A mod that holds no power keeps every read and
@@ -188,10 +197,10 @@ Known limits of the power check:
 - A refused call raises a plain Lua error, which `pcall` can catch. The refusal
   costs one unit of the turn's budget. The warning goes to the log, once per mod and
   power, without the arguments. Nothing is shown on screen.
-- `[grants]` allows at most 64 mods, and each up to 16 powers. A longer list for one
-  mod refuses that mod's list as a whole.
+- The legacy `[grants]` table allows at most 64 mods, and each up to 16 powers. A longer list for one
+  mod refuses that mod's list as a whole. `horizon-mods.txt` power lines have no such table.
 
-### Owner limits (`enabled.toml` `[limits]`)
+### Owner limits (compatibility `enabled.toml` `[limits]`)
 
 The owner may change the caps the guard applies to the gated writes:
 
@@ -224,7 +233,7 @@ way Bukkit's `kick` removes anyone not protected by a permission level. A second
 player on a LAN or dedicated server was not tested here. Grant `players` only to a mod you
 trust with that.
 
-### Command allowlist (`enabled.toml` `[command_allow]`)
+### Command allowlist (compatibility `enabled.toml` `[command_allow]`)
 
 A mod granted `commands` runs `entity:run_command(line, level)` through this allowlist (`command_guard.rs`):
 
@@ -256,7 +265,8 @@ The refusals are plain Lua errors that `pcall` can catch, and the host is not ca
 ### Showing errors on screen
 
 By default a mod's runtime errors and refused power calls go to the log only. The
-owner can ask for one chat line instead, in `lua-mods/enabled.toml`:
+owner can ask for one chat line instead, using the display setting (still read from the
+legacy `enabled.toml` during the compatibility window):
 
 ```toml
 [display]
@@ -715,21 +725,20 @@ It loads the mod headless through the Lua host, lints its scripts with selene an
 checks their format with StyLua. Exit code 0 means fine, 1 is a finding (a refused load,
 a syntax or lint error, a failure of the script check itself, or a warning with `--strict`; `emit-types`
 also returns 1 when it cannot write or an existing file differs and `--force` is not given), and 2 is a
-usage error or a path that is neither a folder nor a `.hlua` archive.
+usage error or a path that is neither a folder nor a `.hmod` archive.
 `--list` shows which Lua mods a game folder and dev paths give, and their status.
 `emit-types <dir>` writes `horizon.d.luau` and a `.luaurc` for `luau-lsp`.
 
 ## The Mods screen
 
-The Mods screen lists every installed mod. Lua mods come after the others, each with
-a Lua badge. The row shows the mod's icon, kind and side; a mod that is off or
-refused says so (`crates/horizon-client-render/src/mods_screen.rs`).
+The Mods screen lists every installed mod once, in one list. A Lua `.hmod` is an
+ordinary row; its panel adds a Lua badge and the side the mod runs on. An off or refused
+mod says so on that same row (`crates/horizon-client-render/src/mods_screen.rs`). There
+is no separate Lua row type and no Lua-only enable toggle: the ordinary mod selection
+(`horizon-mods.txt` / the launcher and Mods screen) turns it on or off.
 
-For a selected Lua mod, the panel offers:
-
-- **Turn off / Turn on**, unless the mod was refused. It writes `enabled.toml` and
-  shows the restart note (`mods_screen.rs`, `toggle_lua`).
-- **Config**, for a mod that has settings or requests a power.
+For a selected Lua mod, the panel offers **Config** when it has settings or requests a
+power.
 
 The Config page of a mod that requests a power has a Powers section. For each power
 it shows whether it is granted and gives one button:
@@ -746,13 +755,13 @@ the page (`crates/horizon-client-render/src/options_ui.rs`).
 ## Checking a mod end to end
 
 `tools/lua_host_e2e.py` runs the Lua host in a real game: it copies two fixture mods
-(`tools/lua_host_e2e/lua-mods/`) into a scratch game folder, launches the game through
+(`tools/lua_host_e2e/horizon-mods/`) into a scratch game folder, launches the game through
 `horizon-ctl`, spawns loot rolls and kills a zombie, quits, and reads the game's log. It passes
 when the log shows both mods loaded, the table-load, condition and function hooks reached Lua,
 and the zombie's drops hold the gated emerald and the doubled diamonds. It needs a display (it
 re-runs itself under `xvfb-run` when there is none) and the prepared resources.
 
-Four small sample mods to copy and start from are in [`lua-samples/`](lua-samples/README.md).
+Seven small sample mods to copy and start from are in [`lua-samples/`](lua-samples/README.md).
 
     python3 tools/lua_host_e2e.py [--bin-dir DIR] [--resources DIR] [--out DIR] [--keep]
 

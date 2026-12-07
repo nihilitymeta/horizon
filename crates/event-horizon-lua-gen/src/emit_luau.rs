@@ -298,7 +298,7 @@ fn family_type(
         let op = format!("{family}::{}", member.name);
         if let Some((_, power)) = gated.iter().find(|(gated_op, _)| *gated_op == op) {
             text.push_str(&format!(
-                "\t-- needs the \"{power}\" power (granted by the owner in lua-mods/enabled.toml)\n"
+                "\t-- needs the \"{power}\" power (granted by the owner in horizon-mods.txt)\n"
             ));
         }
         let skip = usize::from(member.params.first().is_some_and(|first| {
@@ -832,7 +832,7 @@ mod tests {
         assert_eq!(
             family_type("PlayerRef", &[&write], &gated, &mut m),
             "export type PlayerRef = {\n\
-             \t-- needs the \"world\" power (granted by the owner in lua-mods/enabled.toml)\n\
+             \t-- needs the \"world\" power (granted by the owner in horizon-mods.txt)\n\
              \tset_name: (PlayerRef, string) -> (),\n\
              }\n\n"
         );

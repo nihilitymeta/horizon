@@ -43,10 +43,11 @@ class FixtureMods(unittest.TestCase):
         for mod in e2e.MODS:
             folder = e2e.FIXTURES / mod
             with self.subTest(mod=mod):
-                manifest = tomllib.loads((folder / 'lua-mod.toml').read_text())
+                manifest = tomllib.loads((folder / 'horizon-mod.toml').read_text())
                 self.assertTrue(manifest.get('id'), 'the manifest names no id')
-                self.assertTrue(manifest.get('entries'), 'the manifest lists no entries')
-                for entry in manifest['entries']:
+                entries = manifest.get('lua', {}).get('entries')
+                self.assertTrue(entries, 'the manifest lists no entries')
+                for entry in entries:
                     self.assertTrue((folder / entry).is_file(), f'missing entry {entry}')
 
 

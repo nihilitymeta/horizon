@@ -104,8 +104,8 @@ pub(in crate::game) fn reload(only: Option<&str>) -> Result<Report, String> {
     }
     if mods.is_empty() {
         return Err(match only {
-            Some(id) => format!("no mod {id} read from a folder (or run with --lua-mod) to reload"),
-            None => "no mod read from a folder (or run with --lua-mod) to reload".to_owned(),
+            Some(id) => format!("no mod {id} read from a folder (or run with --dev-mod) to reload"),
+            None => "no mod read from a folder (or run with --dev-mod) to reload".to_owned(),
         });
     }
     let report = Report {

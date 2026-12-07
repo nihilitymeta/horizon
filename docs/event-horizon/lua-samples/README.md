@@ -1,6 +1,6 @@
 # Lua sample mods
 
-Seven small Event Horizon Lua mods, each a folder with its `lua-mod.toml` and `main.luau`.
+Seven small Event Horizon Lua mods, each a folder with its `horizon-mod.toml` and `main.luau`.
 They are **engine samples and checks**, not the real game mod. The real mod is
 [horizon-parasite-mod](https://github.com/nihilitymeta/horizon-parasite-mod) (use its
 feature branches as the latest versions). Direction:
@@ -8,14 +8,15 @@ feature branches as the latest versions). Direction:
 
 They are checked with `event-horizon-lua-check check <folder>`.
 
-To install one, copy its folder to `lua-mods/<id>/` in the game folder, where `<id>` is the
-`id` in its `lua-mod.toml` (for example `lua-mods/loot_hook_sample/`).
+To install one, copy its folder to `horizon-mods/<id>/` in the game folder, where `<id>` is the
+`id` in its `horizon-mod.toml` (for example `horizon-mods/loot_hook_sample/`), and enable it in
+the Mods screen (or add `mod.<id>:true` to `horizon-mods.txt`).
 
 - `loot-hook/`: uses the `container_loot_filled` hook (listen, answer field `drops`). For the
   vanilla table `minecraft:chests/simple_dungeon` it keeps the rolled drops and adds one diamond.
 - `asset-settings/`: declares one toggle setting, `loud`, read with `horizon.setting`. The command
   `greet` (run through `run_mod_command`) answers in capitals when it is on. It also ships
-  `lang/en_us.json`, published under the mod's namespace.
+  `assets/asset_settings_sample/lang/en_us.json`, published under the mod's namespace.
 - `loot-function/`: uses `loot_table_load` to add the function `loot_function_sample:double` to the modifier
   list of every entry in `minecraft:chests/simple_dungeon`, and `loot_function` to double the count of that
   stack (capped at 64).
@@ -50,7 +51,8 @@ Known and accepted in the sample (checked in a real game on 2026-12-01):
 - `organ-box/`: a menu with two slots whose items the server moves (card #103). `data/` declares the menu type
   (`organ_box:box`, 2 slots) and a screen for it; `main.luau` opens it with `/organ_box` and does everything a click
   does in a `menu_clicked` handler: take and drop a stack with the cursor, and shift-click between the box and the
-  inventory. It needs the `players` and `inventory` powers (the owner grants them in `lua-mods/enabled.toml`).
+  inventory. It needs the `players` and `inventory` powers (the owner grants them in the Mods
+screen, stored in `horizon-mods.txt`).
 
 - `vertical-sight/`: the reads a tactical mob needs (#58, #59): `LevelRef:heights` for a ring of columns in one call,
   `LevelRef:clip` to each column top and `LivingRef:has_line_of_sight`, with the policy (dy, pitch, what counts as high

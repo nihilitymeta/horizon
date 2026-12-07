@@ -1,13 +1,13 @@
 //! The Lua host's side of the Mods screen's provider (`horizon_hooks::mod_entries`). It answers from
-//! data the host already holds: the loaded mods' manifests and settings, the ids the enabled file
+//! data the host already holds: the loaded mods' manifests and settings, the ids the mod selection
 //! turns off, and the refusals `builtin` kept. Reads call no Lua state. A setting write goes through
 //! the mod's `Settings` (checked, written atomically) and then reaches the mod's change handler the
 //! way `LuaHost::set_setting` delivers it.
 //!
 //! The snapshot is taken when the game loads its mods: a selection change is read again only at the
-//! next start, so [`Provider::set_enabled`] says so in the file, not in the list. Every package is
-//! reported, including Horizon `.hmod` packages; the Mods screen merges those into their ordinary
-//! rows by id and uses the provider for their settings, powers and refusal text.
+//! next start. Every package is reported, including Horizon `.hmod` packages; the Mods screen merges
+//! those into their ordinary rows by id and uses the provider for their settings, powers and refusal
+//! text. Provider-only legacy `lua-mods/` packages are not shown.
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -30,12 +30,12 @@ use crate::powers;
 use crate::setting_api;
 use crate::settings::{Change, Kind, Setting, SettingError, SettingSide, Value};
 
-/// The Mods screen's provider for the Lua mods of one game.
+/// The Lua details for ordinary `.hmod` rows on the Mods screen of one game.
 pub struct LuaProvider {
     /// The loaded mods, shared with the host (`LuaHost::shared_mods`).
     mods: Arc<[LuaMod]>,
     game_dir: PathBuf,
-    /// The installed mods the enabled file turns off: (id, version).
+    /// The installed mods the selection turns off: (id, version).
     disabled: Vec<(String, String)>,
     /// The refused packages: the name before the reason, the reason, and the key with its args.
     refused: Vec<Refused>,
@@ -106,11 +106,6 @@ impl LuaProvider {
         powers
     }
 
-    /// An installed mod, loaded or turned off: a row that the enabled file can change.
-    fn installed(&self, id: &str) -> bool {
-        self.mods.iter().any(|m| m.id() == id) || self.disabled.iter().any(|(d, _)| d == id)
-    }
-
     /// The loaded mod `id`.
     fn loaded(&self, id: &str) -> Result<&LuaMod, Fault> {
         self.mods
@@ -177,6 +172,8 @@ impl LuaProvider {
 
 impl Provider for LuaProvider {
     fn entries(&self) -> Vec<Entry> {
+        // Provider-only legacy packages are still reported for compatibility; the Mods screen
+        // deliberately drops entries with no ordinary mod row.
         let loaded = self.mods.iter().map(|m| {
             let described = m.described();
             Entry {
@@ -193,7 +190,7 @@ impl Provider for LuaProvider {
                 icon_png: m.icon().map(<[u8]>::to_vec),
             }
         });
-        // The enabled file turns these off; their manifests are not read, so the id and the version
+        // The selection turns these off; their manifests are not read, so the id and the version
         // the scan found are known, and the name is the id.
         let disabled = self.disabled.iter().map(|(id, version)| Entry {
             id: id.clone(),
@@ -277,24 +274,6 @@ impl Provider for LuaProvider {
         Ok(())
     }
 
-    fn set_enabled(&self, id: &str, enabled: bool) -> Result<(), Fault> {
-        if !self.installed(id) {
-            return Err(fault(UNKNOWN_MOD, &[("mod", id)]));
-        }
-        if self.is_horizon_package(id) {
-            let mut list = horizon_mod_package::mod_list::ModList::load(&self.game_dir);
-            if enabled {
-                list.enabled.insert(id.to_owned());
-            } else {
-                list.enabled.remove(id);
-            }
-            list.disabled.remove(id);
-            return self.write_horizon_list(id, &list);
-        }
-        enabled::write(&self.game_dir, id, enabled)
-            .map_err(|reason| fault(FILE, &[("mod", id), ("reason", reason.as_str())]))
-    }
-
     /// The powers mod `id` requests, in rank order, each with whether the file grants it now (read
     /// from the file, so a change shows at once). Empty for an unknown mod.
     fn powers(&self, id: &str) -> Vec<PowerView> {
@@ -333,8 +312,9 @@ impl Provider for LuaProvider {
             .collect()
     }
 
-    /// Grants or revokes `power` for mod `id` in the enabled file. The change takes effect at the next
-    /// start: a loaded mod keeps its powers until then, and the screen says so.
+    /// Grants or revokes `power` for mod `id` in the mod selection (`horizon-mods.txt` for a
+    /// Horizon package, the legacy enabled file for a legacy one). The change takes effect at the
+    /// next start: a loaded mod keeps its powers until then, and the screen says so.
     ///
     /// A refusal writes nothing. Both directions are refused for an unknown mod and a name that is not
     /// a power. Granting is also refused for a power the mod does not request (so the screen can never
@@ -844,23 +824,11 @@ mod tests {
                 .set(&refused_id, "on", ViewValue::Bool(false))
                 .is_err()
         );
-        assert!(provider.set_enabled(&refused_id, false).is_err());
         assert!(
             !enabled_file(game.path()).exists(),
             "nothing is written for a refused row"
         );
         assert_eq!(provider.lookup(1).map(|(id, _)| id), Some(refused_id));
-    }
-
-    #[test]
-    fn enabling_writes_the_enabled_file_for_the_next_start() {
-        let (_root, game, provider) = host();
-        provider.set_enabled("off_mod", true).unwrap();
-        assert!(enabled::read(game.path()).is_enabled("off_mod"));
-        provider.set_enabled("alpha_mod", false).unwrap();
-        assert!(!enabled::read(game.path()).is_enabled("alpha_mod"));
-        let unknown = provider.set_enabled("nobody", false).unwrap_err();
-        assert_eq!(unknown.key, keys::UNKNOWN_MOD);
     }
 
     /// The name of the variant `value` is.
@@ -1261,7 +1229,7 @@ mod tests {
     }
 
     #[test]
-    fn a_horizon_hmod_uses_the_shared_mod_list_for_enable_state_and_powers() {
+    fn a_horizon_hmod_uses_the_shared_mod_list_for_powers() {
         let game = tempfile::tempdir().unwrap();
         let dir = game.path().join(horizon_mod_package::mod_list::DIR);
         std::fs::create_dir_all(&dir).unwrap();
@@ -1303,17 +1271,10 @@ mod tests {
                 .any(|entry| { entry.id == "hmod_beh" && entry.status == Status::Disabled })
         );
 
-        assert_eq!(provider.set_enabled("hmod_beh", false), Ok(()));
-        let list = horizon_mod_package::mod_list::ModList::load(game.path());
-        assert!(!list.enabled.contains("hmod_beh"));
         assert!(
             !game.path().join(enabled::FILE).exists(),
             "the legacy Lua enabled file stays out of it"
         );
-
-        assert_eq!(provider.set_enabled("hmod_beh", true), Ok(()));
-        let list = horizon_mod_package::mod_list::ModList::load(game.path());
-        assert!(list.enabled.contains("hmod_beh"));
 
         let powers = provider.powers("hmod_beh");
         assert_eq!(powers.len(), 1);

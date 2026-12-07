@@ -61,9 +61,9 @@ To play, use [the launcher](../launcher/README.md); the project site is [playhor
 - [The modding book](modding/src/introduction.md): content mods (data) and native mods (Rust), how to make, install and publish them. [Native mods](modding/src/how-to/native-mods.md): how the launcher builds them. [Hook counterparts](https://github.com/horizon-rust/horizon/tree/main/crates/horizon-mod-vocab/src/hooks): the NeoForge and Fabric catalog conventions.
 - [Event Horizon direction](event-horizon/DIRECTION.md): product shape, modkit obsolete, demand-driven API, one Mods identity, and forbidden agent-process patterns.
 - [Event Horizon agents](event-horizon/AGENTS.md): short rules for agents on this fork (read direction first).
-- [Lua packaging migration](event-horizon/packaging.md): decided drop of `.hlua` / separate Lua menu; phases toward `.hmod` + one Mods list.
+- [Lua packaging migration](event-horizon/packaging.md): one `.hmod` / one Mods list; the compatibility window for the old `.hlua` / `lua-mods` shape.
 - [Rust or Lua](event-horizon/rust-or-lua.md): where a feature goes (verbs vs composition).
-- [Lua mods](event-horizon/lua-modding.md): Event Horizon's sandboxed Luau mods as implemented today (pre-migration storefront): package, discovery, limits, powers, Mods screen.
+- [Lua mods](event-horizon/lua-modding.md): Event Horizon's sandboxed Luau mods as `.hmod` packages: package, discovery, limits, powers, Mods screen.
 - [Lua sample mods](event-horizon/lua-samples/README.md): engine samples/tests only (not the real parasite mod), checked with `event-horizon-lua-check`.
 - [Developer tools](event-horizon/dev-tools.md): the in-game windows and owner-only commands for mod makers (`/inspect`, `/goals`, `/nav`, `/watch`, `/blockinfo`, `/lua`, `/console`, `/luareload`), how to turn them on, and the Lua console.
 - [Taking a new upstream version](event-horizon/sync.md): finding the pin, the by-hand merge, regenerating the Lua bindings, the contract hashes and the checks to run.

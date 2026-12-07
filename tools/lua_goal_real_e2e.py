@@ -41,10 +41,11 @@ def write_mod(root, goals, behavior=False):
     mod = root / ('lua_goal_behavior' if behavior else f'lua_goal_perf_{goals}')
     mod.mkdir(parents=True)
     mod_id = mod.name
-    powers = '\npowers = ["world"]' if behavior else ''
-    (mod / 'lua-mod.toml').write_text(
+    powers = 'powers = ["world"]\n' if behavior else ''
+    (mod / 'horizon-mod.toml').write_text(
         f'id = "{mod_id}"\nname = "Lua goal real-world probe"\nversion = "1.0.0"\n'
-        f'side = "server"\nentries = ["main.luau"]{powers}\n')
+        f'api = "0.2"\nside = "server"\ncapabilities = ["registries"]\n'
+        f'[lua]\nentries = ["main.luau"]\n{powers}')
     if behavior:
         source = f'''
 local removed = {{}}
@@ -148,14 +149,13 @@ def setup_server(bins, scratch, out, mod=None, grant=False):
     (folder / 'server.properties').write_text(''.join(f'{k}={v}\n' for k, v in PROPERTIES.items()))
     (folder / 'eula.txt').write_text('eula=true\n')
     if grant:
-        enabled = folder / 'lua-mods' / 'enabled.toml'
-        enabled.parent.mkdir()
-        enabled.write_text('[grants]\nlua_goal_behavior = ["world"]\n')
+        (folder / 'horizon-mods.txt').write_text(
+            'mod.lua_goal_behavior:true\npower.lua_goal_behavior.world:true\n')
     command = [
         bins / f'horizon-client{EXE}', '--resources', lab.RESOURCES, '--dedicated', '--nogui',
     ]
     if mod is not None:
-        command += ['--lua-mod', mod]
+        command += ['--dev-mod', mod]
     server = Server(command, folder, out / 'server.log')
     server.wait_for(DONE, 300)
     for command_line in (

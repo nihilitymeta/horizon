@@ -1,7 +1,11 @@
 id = "parasite_slice"
 name = "Parasite Slice"
 version = "0.2.0"
+api = "0.2"
 side = "both"
-entries = ["main.luau"]
+capabilities = ["registries"]
 description = "Leech infection level; drops an organ that carries the level at death."
-powers = ["players"]   # PlayerRef:open_screen opens the status screen; the owner grants it in enabled.toml
+
+[lua]
+entries = ["main.luau"]
+powers = ["players"]

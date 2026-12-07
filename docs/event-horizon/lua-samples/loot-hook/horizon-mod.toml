@@ -1,6 +1,10 @@
 id = "loot_hook_sample"
 name = "Loot Hook Sample"
 version = "1.0.0"
+api = "0.2"
 side = "server"
+capabilities = ["registries"]
 description = "Adds one diamond to the simple dungeon chest loot table through container_loot_filled."
+
+[lua]
 entries = ["main.luau"]

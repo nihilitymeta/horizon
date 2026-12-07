@@ -1076,6 +1076,33 @@ fn a_lua_mod_with_the_id_of_a_content_mod_in_the_game_folder_is_refused() {
 }
 
 #[test]
+fn a_horizon_hmod_with_a_content_mods_id_keeps_its_id_on_the_refusal() {
+    let root = tempfile::tempdir().unwrap();
+    let mods_dir = root.path().join(horizon_mod_package::mod_list::DIR);
+    std::fs::create_dir_all(&mods_dir).unwrap();
+    content_mod_folder(&mods_dir.join("content_clash"), "content_clash");
+    let manifest = "\
+        id = 'content_clash'\n\
+        name = 'Lua Clash'\n\
+        version = '0.1.0'\n\
+        api = '0.2'\n\
+        side = 'both'\n\
+        capabilities = ['registries']\n\
+        [lua]\n\
+        entries = ['main.luau']\n";
+    let bytes = horizon_mod_package::Package::write_files(
+        manifest,
+        &[("main.luau", b"horizon.log('clash')\n")],
+    )
+    .unwrap();
+    std::fs::write(mods_dir.join("clash.hmod"), bytes).unwrap();
+    let scan = scan_with_natives(root.path(), &[], false, None);
+    assert!(loaded_ids(&scan).is_empty(), "{:?}", loaded_ids(&scan));
+    assert_eq!(scan.refused.len(), 1, "{:?}", refused_keys(&scan));
+    assert_eq!(scan.refused[0].id.as_deref(), Some("content_clash"));
+}
+
+#[test]
 fn a_horizon_hmod_declaring_lua_follows_horizon_mods_selection_and_grants() {
     let root = tempfile::tempdir().unwrap();
     let mods_dir = root.path().join(horizon_mod_package::mod_list::DIR);

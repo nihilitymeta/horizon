@@ -1,14 +1,15 @@
-//! The Mods screen's view of the Lua mods, as plain data. The engine (horizon-client-render) lists
-//! the mods and reads and changes their settings through [`Provider`] without naming a type of
-//! `event-horizon-lua`: the Lua host (platform layer) implements it and registers it before the
-//! game runs. With nothing registered, [`engine::provider`] is `None` and the screen shows no Lua
-//! mods.
+//! The Lua details for ordinary `.hmod` rows on the Mods screen, as plain data. The engine
+//! (horizon-client-render) lists the mods and asks this provider for those details without naming a
+//! type of `event-horizon-lua`: the Lua host (platform layer) implements it and registers it
+//! before the game runs. With nothing registered, [`engine::provider`] is `None` and no Lua
+//! details are shown. Legacy `lua-mods/` packages load through their compatibility path; the
+//! screen ignores provider-only legacy entries.
 //!
 //! Reads come from data the host already holds; nothing here calls into a Lua state. Writes are
 //! checked and delivered by the host, which owns the files and the change events.
 use crate::{TooLate, registry::Registry};
 
-/// One mod in the list: loaded, turned off in the enabled file, or refused.
+/// One mod in the list: loaded, turned off in the mod selection, or refused.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Entry {
     pub id: String,
@@ -17,7 +18,7 @@ pub struct Entry {
     pub authors: Vec<String>,
     pub description: String,
     pub side: Side,
-    /// `false` when the enabled file turns the mod off.
+    /// `false` when the mod selection turns the mod off.
     pub enabled: bool,
     pub status: Status,
     /// Whether the mod declares any setting.
@@ -40,7 +41,7 @@ pub enum Side {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Status {
     Loaded,
-    /// Installed, but the enabled file turns it off.
+    /// Installed, but the mod selection turns it off.
     Disabled,
     /// Found, and not loaded. `key` is the translation key of the refusal with its `args` in
     /// order (empty when the refusal has no key); `reason` is the English text the log also has.
@@ -70,13 +71,13 @@ pub struct SettingView {
 /// `label_key` and `description_key` name the screen's own entries.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PowerView {
-    /// The power's name in the manifest and the enabled file, e.g. `"world"`.
+    /// The power's name in the manifest and the mod selection, e.g. `"world"`.
     pub name: String,
     pub label_key: String,
     pub description_key: String,
     /// Always `true` for a listed power: only requested powers are listed.
     pub requested: bool,
-    /// Whether the enabled file grants it to the mod.
+    /// Whether the mod selection grants it to the mod.
     pub granted: bool,
     /// Whether this build has at least one write behind the power, so a grant does something.
     pub available: bool,
@@ -172,8 +173,6 @@ pub trait Provider: Sync {
     fn reset(&self, id: &str, key: &str) -> Result<(), Fault>;
     /// Resets every setting of mod `id`.
     fn reset_all(&self, id: &str) -> Result<(), Fault>;
-    /// Writes the mod's state to the enabled file. It takes effect at the next start.
-    fn set_enabled(&self, id: &str, enabled: bool) -> Result<(), Fault>;
     /// The powers mod `id` requests, in rank order; empty for an unknown mod or one that requests
     /// none. Only requested powers are listed.
     fn powers(&self, _id: &str) -> Vec<PowerView> {
@@ -239,9 +238,6 @@ mod tests {
             Ok(())
         }
         fn reset_all(&self, _: &str) -> Result<(), Fault> {
-            Ok(())
-        }
-        fn set_enabled(&self, _: &str, _: bool) -> Result<(), Fault> {
             Ok(())
         }
     }
