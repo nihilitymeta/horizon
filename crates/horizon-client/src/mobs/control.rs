@@ -468,10 +468,10 @@ impl Mob {
             self.ai.body.head_stable_time = 0;
             return;
         }
-        // A content type's `body_rotation` (Event Horizon); vanilla types take
-        // the first arm. The type is the same row on the server and every
-        // client, so both sides turn the unsynced body alike.
-        match self.kind.flags.body_rotation {
+        // A content type's or attached EntityPart's `body_rotation` (Event Horizon);
+        // vanilla types without a part override take the first arm. Both sides evaluate
+        // this from the same declaration at construction so unsynced body yaw matches.
+        match self.body_rotation {
             BodyRotationMode::Vanilla => self.vanilla_standing_body(max),
             BodyRotationMode::Smooth { degrees_per_tick } => {
                 self.head_yaw = rotate_if_necessary(self.head_yaw, self.body_yaw, max);

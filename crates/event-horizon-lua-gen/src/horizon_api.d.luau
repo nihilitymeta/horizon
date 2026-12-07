@@ -294,6 +294,8 @@ export type ConfigRecord = {
 -- types are content files, and a Lua package has none), so the menu it names must come from another mod.
 -- Outside its own handler, `horizon.<name>` raises
 -- "not available yet" (host.rs runtime_table).
+export type BodyRotationSpec = "vanilla" | "smooth" | "frozen" | { mode: "vanilla" | "smooth" | "frozen", degrees_per_tick: number? }
+
 export type HorizonApi = {
 	on: OnHook,
 	block: (record: BlockRecord) -> (),
@@ -306,7 +308,7 @@ export type HorizonApi = {
 	item_part: (id: string, handlers: ItemPartHandlers) -> (),
 	block_entity_part: (id: string, handlers: BlockEntityPartHandlers) -> (),
 	fluid_part: (id: string, handlers: FluidPartHandlers) -> (),
-	entity_part: (id: string, handlers: EntityPartHandlers & { goals: { EntityGoalSpec }?, behaviors: { BehaviorSpec }? }) -> (),
+	entity_part: (id: string, handlers: EntityPartHandlers & { goals: { EntityGoalSpec }?, behaviors: { BehaviorSpec }?, replace_goals: boolean?, body_rotation: BodyRotationSpec? }) -> (),
 	-- A menu part's id is the mod menu type's id (`<mod>:<path>`, any namespace); it is not checked
 	-- against the game's menus, so a part on a menu that never opens is never asked.
 	menu_part: (id: string, handlers: MenuPartHandlers) -> (),

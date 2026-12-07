@@ -139,6 +139,26 @@ pub trait Goal: Send + Sync + 'static {
     }
 }
 
+/// How a living mob's torso follows its head while standing still
+/// (`EntityPart::body_rotation`), matching the entity type `body_rotation`
+/// setting.
+#[derive(Clone, Copy, Debug, Default, PartialEq, horizon_mod_api_macros::Wire)]
+pub enum BodyRotation {
+    /// `BodyRotationControl`: after a 10 tick pause the torso catches up with
+    /// the head over 10 ticks.
+    #[default]
+    Vanilla,
+    /// The head stays within `getMaxHeadYRot` of the torso, and the torso
+    /// turns toward the head at most `degrees_per_tick` a tick.
+    Smooth {
+        /// Maximum degrees the torso rotates toward the head per tick.
+        degrees_per_tick: f32,
+    },
+    /// The head stays within `getMaxHeadYRot` of the torso; the torso does
+    /// not turn.
+    Frozen,
+}
+
 // no wire: borrowed host or registrar backend; access stays scoped to the owning call.
 /// What the game hands an [`crate::EntityPart`]: the two selectors of the mob being
 /// built, as vanilla's `registerGoals` fills them.
@@ -160,6 +180,15 @@ impl<'a> GoalRegistrar<'a> {
     /// nearest-hurt-target kinds, as vanilla's second selector holds them.
     pub fn add_target_goal<P: Goal>(&mut self, priority: i32, goal: P) {
         self.inner.add_target_goal(priority, Box::new(goal));
+    }
+    /// Removes every goal previously registered on the mob's goal selector
+    /// (for example vanilla goals added before this part ran).
+    pub fn clear_goals(&mut self) {
+        self.inner.clear_goals();
+    }
+    /// Removes every goal previously registered on the mob's target selector.
+    pub fn clear_target_goals(&mut self) {
+        self.inner.clear_target_goals();
     }
     /// The mob being built, as far as construction goes: its entity type, the
     /// datum vanilla's per-species `registerGoals` branches on.
@@ -196,6 +225,10 @@ pub trait GoalRegistrarBackend {
     fn add_goal(&mut self, priority: i32, goal: Box<dyn Goal>);
     /// `GoalRegistrar::add_target_goal`, the built goal boxed.
     fn add_target_goal(&mut self, priority: i32, goal: Box<dyn Goal>);
+    /// `GoalRegistrar::clear_goals`.
+    fn clear_goals(&mut self);
+    /// `GoalRegistrar::clear_target_goals`.
+    fn clear_target_goals(&mut self);
     /// The entity type id of the mob being built.
     fn mob_id(&self) -> &str;
 }
@@ -322,6 +355,12 @@ mod tests {
         fn add_target_goal(&mut self, priority: i32, goal: Box<dyn Goal>) {
             self.targets.push((priority, goal.name()));
         }
+        fn clear_goals(&mut self) {
+            self.goals.clear();
+        }
+        fn clear_target_goals(&mut self) {
+            self.targets.clear();
+        }
         fn mob_id(&self) -> &str {
             "minecraft:zombie"
         }
@@ -347,12 +386,19 @@ mod tests {
             goals: Vec::new(),
             targets: Vec::new(),
         };
-        let mut goals = GoalRegistrar::new(&mut backend);
-        goals.add_goal(3, Probe);
-        goals.add_target_goal(2, Probe);
-        assert_eq!(goals.mob().id(), "minecraft:zombie");
+        {
+            let mut goals = GoalRegistrar::new(&mut backend);
+            goals.add_goal(3, Probe);
+            goals.add_target_goal(2, Probe);
+            assert_eq!(goals.mob().id(), "minecraft:zombie");
+        }
         assert_eq!(backend.goals, [(3, "Probe")]);
         assert_eq!(backend.targets, [(2, "Probe")]);
+        GoalRegistrar::new(&mut backend).clear_goals();
+        assert!(backend.goals.is_empty());
+        assert_eq!(backend.targets, [(2, "Probe")]);
+        GoalRegistrar::new(&mut backend).clear_target_goals();
+        assert!(backend.targets.is_empty());
     }
 
     #[test]

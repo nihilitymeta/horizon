@@ -86,6 +86,7 @@ fn records(source: &str) -> Vec<GoalRecord> {
 #[derive(Default)]
 struct Registrar {
     goals: Vec<(i32, Box<dyn Goal>)>,
+    clears: usize,
 }
 
 impl GoalRegistrarBackend for Registrar {
@@ -93,6 +94,11 @@ impl GoalRegistrarBackend for Registrar {
         self.goals.push((priority, goal));
     }
     fn add_target_goal(&mut self, _priority: i32, _goal: Box<dyn Goal>) {}
+    fn clear_goals(&mut self) {
+        self.clears += 1;
+        self.goals.clear();
+    }
+    fn clear_target_goals(&mut self) {}
     fn mob_id(&self) -> &str {
         "minecraft:zombie"
     }
@@ -1025,6 +1031,101 @@ fn the_entity_part_registers_its_declared_goals() {
     mod_api::EntityPart::register_goals(&part, &mut goals);
     assert_eq!(registrar.goals.len(), 1);
     assert_eq!(registrar.goals[0].0, 5);
+}
+
+struct DummyVanillaGoal;
+impl Goal for DummyVanillaGoal {
+    fn flags(&self) -> GoalFlags {
+        GoalFlags::MOVE
+    }
+    fn can_use(&mut self, _: &mut GoalContext<'_>) -> bool {
+        false
+    }
+    fn name(&self) -> &'static str {
+        "VanillaDummy"
+    }
+}
+
+#[test]
+fn entity_part_replace_goals_and_body_rotation_reach_entity_part() {
+    let root = tempfile::tempdir().unwrap();
+    let mods: Arc<[LuaMod]> = Arc::from(vec![load_one(
+        root.path(),
+        "mymod",
+        "horizon.entity_part(\"minecraft:pig\", {\n\
+           replace_goals = true,\n\
+           body_rotation = \"frozen\",\n\
+           goals = {{ name = \"mymod:custom\", priority = 2, can_use = function() return false end }},\n\
+         })\n\
+         horizon.entity_part(\"minecraft:cow\", {\n\
+           body_rotation = { mode = \"smooth\", degrees_per_tick = 12 },\n\
+         })\n\
+         horizon.entity_part(\"minecraft:sheep\", {\n\
+           replace_goals = true,\n\
+         })",
+    )]);
+
+    let pig_part: LuaEntityPart = LuaPart::new(Arc::clone(&mods), 0, 0).unwrap();
+    let mut registrar = Registrar {
+        goals: vec![(0, Box::new(DummyVanillaGoal))],
+        clears: 0,
+    };
+    {
+        let mut goals = GoalRegistrar::new(&mut registrar);
+        mod_api::EntityPart::register_goals(&pig_part, &mut goals);
+    }
+    assert_eq!(registrar.clears, 1);
+    assert_eq!(registrar.goals.len(), 1);
+    assert_eq!(registrar.goals[0].1.name(), "mymod:custom");
+    assert_eq!(
+        mod_api::EntityPart::body_rotation(&pig_part),
+        Some(mod_api::BodyRotation::Frozen)
+    );
+
+    let cow_part: LuaEntityPart = LuaPart::new(Arc::clone(&mods), 0, 1).unwrap();
+    assert_eq!(
+        mod_api::EntityPart::body_rotation(&cow_part),
+        Some(mod_api::BodyRotation::Smooth {
+            degrees_per_tick: 12.0,
+        })
+    );
+
+    let sheep_part: LuaEntityPart = LuaPart::new(Arc::clone(&mods), 0, 2).unwrap();
+    let mut sheep_reg = Registrar {
+        goals: vec![(0, Box::new(DummyVanillaGoal))],
+        clears: 0,
+    };
+    {
+        let mut goals = GoalRegistrar::new(&mut sheep_reg);
+        mod_api::EntityPart::register_goals(&sheep_part, &mut goals);
+    }
+    assert_eq!(sheep_reg.clears, 1);
+    assert!(sheep_reg.goals.is_empty());
+    assert_eq!(mod_api::EntityPart::body_rotation(&sheep_part), None);
+}
+
+#[test]
+fn entity_part_rejects_invalid_replace_goals_and_body_rotation() {
+    assert!(declared("horizon.entity_part(\"minecraft:pig\", { replace_goals = \"yes\" })").is_err());
+    assert!(declared("horizon.entity_part(\"minecraft:pig\", { body_rotation = \"spinning\" })").is_err());
+    assert!(
+        declared(
+            "horizon.entity_part(\"minecraft:pig\", { body_rotation = { mode = \"frozen\", degrees_per_tick = 5 } })"
+        )
+        .is_err()
+    );
+    assert!(
+        declared(
+            "horizon.entity_part(\"minecraft:pig\", { body_rotation = { mode = \"smooth\", degrees_per_tick = 0.05 } })"
+        )
+        .is_err()
+    );
+    assert!(
+        declared(
+            "horizon.entity_part(\"minecraft:pig\", { body_rotation = { mode = \"smooth\", degrees_per_tick = 91 } })"
+        )
+        .is_err()
+    );
 }
 
 // --- The goal actions (e.ctx) ----------------------------------------------------------------

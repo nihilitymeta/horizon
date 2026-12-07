@@ -22,7 +22,8 @@ use mlua::{Error, Function, Lua, Table, Value};
 use crate::budget;
 use crate::declare::{
     self, BehaviorRecord, BlockEntityTypeRecord, BlockRecord, ClientCommandRecord, CommandRecord,
-    Declaration, FluidRecord, GoalRecord, ItemRecord, ListenerOptions, PartKind, PartRecord,
+    Declaration, EntityPartAiRecord, FluidRecord, GoalRecord, ItemRecord, ListenerOptions, PartKind,
+    PartRecord,
 };
 #[cfg(test)]
 use crate::discover::ENTRY;
@@ -102,6 +103,7 @@ pub struct LuaMod {
     /// The entity parts the mod declared with `horizon.entity_part`, and the menu parts with
     /// `horizon.menu_part`.
     entity_parts: Vec<PartRecord>,
+    entity_part_ai: Vec<EntityPartAiRecord>,
     menu_parts: Vec<PartRecord>,
     /// The mob goals the `goals` tables of the mod's entity parts declared (see `goal.rs`).
     goals: Vec<GoalRecord>,
@@ -409,6 +411,7 @@ impl LuaMod {
             fluids: declaration.fluids,
             fluid_parts: declaration.fluid_parts,
             entity_parts: declaration.entity_parts,
+            entity_part_ai: declaration.entity_part_ai,
             menu_parts: declaration.menu_parts,
             goals: declaration.goals,
             behaviors: declaration.behaviors,
@@ -1389,7 +1392,21 @@ impl LuaEntityPart {
     /// The mob goals this part's `goals` table declared, added to the mob's selectors as the game builds
     /// it (the generated `register_goals` calls this): one `LuaGoal` per declared goal of this entity type.
     pub(crate) fn declared_goals(&self, goals: &mut mod_api::GoalRegistrar<'_>) {
+        if self.replace_goals {
+            goals.clear_goals();
+        }
         crate::goal::add_declared(&self.mods, self.index, &self.id, goals);
+    }
+
+    /// The standing body-rotation override this part declared, if any.
+    pub(crate) fn declared_body_rotation(&self) -> Option<mod_api::BodyRotation> {
+        self.body_rotation.map(|mode| match mode {
+            horizon_mod_package::content::BodyRotation::Vanilla => mod_api::BodyRotation::Vanilla,
+            horizon_mod_package::content::BodyRotation::Smooth { degrees_per_tick } => {
+                mod_api::BodyRotation::Smooth { degrees_per_tick }
+            }
+            horizon_mod_package::content::BodyRotation::Frozen => mod_api::BodyRotation::Frozen,
+        })
     }
 
     /// The brain behaviors this part's `behaviors` table declared, added to the brain as it is built (the
@@ -1410,6 +1427,8 @@ pub struct LuaPart<K: PartTag> {
     id: String,
     hooks: Vec<String>,
     subscribed: &'static [Option<mod_api::HookId>],
+    replace_goals: bool,
+    body_rotation: Option<horizon_mod_package::content::BodyRotation>,
     kind: std::marker::PhantomData<K>,
 }
 
@@ -1419,6 +1438,15 @@ impl<K: PartTag> LuaPart<K> {
         let (id, hooks) = {
             let record = &mods[index].part_records(K::KIND)[part];
             (record.id.clone(), record.hooks.clone())
+        };
+        let (replace_goals, body_rotation) = if K::KIND == PartKind::Entity {
+            mods[index]
+                .entity_part_ai
+                .iter()
+                .find(|ai| ai.entity == id)
+                .map_or((false, None), |ai| (ai.replace_goals, ai.body_rotation))
+        } else {
+            (false, None)
         };
         let subscribed = intern_in(
             &mut lock_subscriptions(K::KIND),
@@ -1430,6 +1458,8 @@ impl<K: PartTag> LuaPart<K> {
             id,
             hooks,
             subscribed,
+            replace_goals,
+            body_rotation,
             kind: std::marker::PhantomData,
         })
     }

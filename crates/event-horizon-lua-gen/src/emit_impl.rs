@@ -2095,6 +2095,12 @@ pub fn emit_parts(
         text.push_str(&method_text(method));
     }
     text.push_str(&hand);
+    if part == PartTrait::Entity {
+        text.push_str(
+            "    fn body_rotation(&self) -> Option<mod_api::BodyRotation> {\n        \
+             self.declared_body_rotation()\n    }\n",
+        );
+    }
     text.push_str("}\n");
     if part == PartTrait::BlockEntity {
         // A block entity part is a BlockPart too (the supertrait), and it subscribes to no block hook:

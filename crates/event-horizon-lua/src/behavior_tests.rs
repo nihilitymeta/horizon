@@ -1020,6 +1020,10 @@ impl GoalRegistrarBackend for GoalSink {
         self.goals.push(goal);
     }
     fn add_target_goal(&mut self, _priority: i32, _goal: Box<dyn Goal>) {}
+    fn clear_goals(&mut self) {
+        self.goals.clear();
+    }
+    fn clear_target_goals(&mut self) {}
     fn mob_id(&self) -> &str {
         "minecraft:zombie"
     }

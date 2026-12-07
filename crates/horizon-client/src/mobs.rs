@@ -1569,6 +1569,9 @@ pub struct Mob {
     pub join: crate::join_seq::JoinSeq,
     pub id: u32,
     pub kind: Arc<MobType>,
+    /// Effective body-rotation mode for this mob: an attached `EntityPart` override, or
+    /// `kind.flags.body_rotation` (copied at construction so server and client sides match).
+    pub(crate) body_rotation: horizon_mod_package::content::BodyRotation,
     pub position: Vec3,
     pub previous: Vec3,
     pub velocity: Vec3,
@@ -3868,6 +3871,7 @@ impl Mob {
                     .unwrap_or(0.0),
                 jump_strength: kind.jump_strength,
             },
+            body_rotation: part_goals::body_rotation(&kind.id).unwrap_or(kind.flags.body_rotation),
             kind,
         };
         // setCanPickUpLoot(true) in the Villager, AbstractPiglin, Dolphin,
