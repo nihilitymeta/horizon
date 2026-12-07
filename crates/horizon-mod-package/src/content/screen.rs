@@ -61,12 +61,25 @@ pub struct Node {
     pub children: Vec<Node>,
 }
 
+/// What a screen's numbers measure.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Units {
+    /// GUI pixels: the screen grows and shrinks with the GUI scale, as vanilla's do.
+    #[default]
+    Gui,
+    /// Logical pixels at the window's scale factor, as the launcher and Horizon's own overlays
+    /// lay out: a design keeps its size whatever the GUI scale.
+    Dp,
+}
+
 #[derive(Clone, Debug, PartialEq)]
 pub struct Screen {
     /// `<namespace>:<path>`, from the file's name (the loader sets it).
     pub id: String,
     pub theme: Option<String>,
     pub menu: Option<String>,
+    /// `"gui"` (the default) or `"dp"`.
+    pub units: Units,
     pub root: Node,
 }
 
@@ -75,6 +88,7 @@ pub struct Screen {
 struct RawScreen {
     theme: Option<String>,
     menu: Option<String>,
+    units: Option<String>,
     root: RawNode,
 }
 
@@ -166,14 +180,14 @@ fn nodes_error(name: &str) -> String {
     format!("{name}: a screen has at most {MAX_SCREEN_NODES} nodes")
 }
 
-/// Reads the XML form into the raw tree. `<screen>` holds exactly one node; only `theme` and
+/// Reads the XML form into the raw tree. `<screen>` holds exactly one node; only `theme`, `units` and
 /// `menu` on `<screen>`, only `id`, `text`, `bind`, `max_length`, `slot` and `style` on a node; no text, DOCTYPE, CDATA or
 /// processing instructions. Depth and count are bounded here too, so a hostile file cannot
 /// build a tree that is too deep to drop.
 fn parse_xml(name: &str, bytes: &[u8]) -> Result<RawScreen, String> {
     let text = std::str::from_utf8(bytes).map_err(|e| format!("{name}: {e}"))?;
     let mut reader = Reader::from_str(text);
-    let mut screen_attrs: Option<(Option<String>, Option<String>)> = None;
+    let mut screen_attrs: Option<(Option<String>, Option<String>, Option<String>)> = None;
     let mut open = false;
     let mut stack: Vec<RawNode> = Vec::new();
     let mut root: Option<RawNode> = None;
@@ -211,15 +225,16 @@ fn parse_xml(name: &str, bytes: &[u8]) -> Result<RawScreen, String> {
                     if empty {
                         return Err(format!("{name}: <screen> holds one node"));
                     }
-                    let (mut theme, mut menu) = (None, None);
+                    let (mut theme, mut menu, mut units) = (None, None, None);
                     for (key, value) in attrs {
                         match key.as_str() {
                             "theme" => theme = Some(value),
                             "menu" => menu = Some(value),
+                            "units" => units = Some(value),
                             _ => return Err(format!("{name}: <screen> has no attribute {key:?}")),
                         }
                     }
-                    screen_attrs = Some((theme, menu));
+                    screen_attrs = Some((theme, menu, units));
                     open = true;
                     continue;
                 }
@@ -295,10 +310,15 @@ fn parse_xml(name: &str, bytes: &[u8]) -> Result<RawScreen, String> {
     if open || !stack.is_empty() {
         return Err(format!("{name}: <screen> is not closed"));
     }
-    let (theme, menu) =
+    let (theme, menu, units) =
         screen_attrs.ok_or_else(|| format!("{name}: the root element is <screen>"))?;
     let root = root.ok_or_else(|| format!("{name}: <screen> holds one node"))?;
-    Ok(RawScreen { theme, menu, root })
+    Ok(RawScreen {
+        theme,
+        menu,
+        units,
+        root,
+    })
 }
 
 fn attach(stack: &mut [RawNode], root: &mut Option<RawNode>, node: RawNode) {
@@ -316,6 +336,11 @@ fn check(name: &str, raw: RawScreen, namespaces: &[String]) -> Result<Screen, St
     if let Some(menu) = &raw.menu {
         check_ref(name, "menu", menu)?;
     }
+    let units = match raw.units.as_deref() {
+        None | Some("gui") => Units::Gui,
+        Some("dp") => Units::Dp,
+        Some(other) => return Err(format!("{name}: units {other:?} is \"gui\" or \"dp\"")),
+    };
     let mut count = 0;
     let mut ids = BTreeSet::new();
     let root = check_node(name, raw.root, 1, namespaces, &mut count, &mut ids)?;
@@ -323,6 +348,7 @@ fn check(name: &str, raw: RawScreen, namespaces: &[String]) -> Result<Screen, St
         id: String::new(),
         theme: raw.theme,
         menu: raw.menu,
+        units,
         root,
     })
 }
@@ -403,7 +429,7 @@ fn check_node(
     for (prop, text) in &raw.style {
         props.insert(
             prop.clone(),
-            style::parse_value(name, kind.name(), prop, text)?,
+            style::parse_node_value(name, kind.name(), prop, text)?,
         );
     }
     if let Some(id) = &raw.id {
