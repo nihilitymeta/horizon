@@ -24,7 +24,7 @@ const BOUND_LABEL_W: i32 = 40;
 const IMAGE_SIZE: (i32, i32) = (16, 16);
 /// A label's text size, in the screen's units, when it names a font without a `size`.
 const DEFAULT_TEXT_SIZE: f32 = 8.0;
-/// A code editor's size when its style gives none.
+/// The least size of a code editor whose style gives none.
 const EDITOR_SIZE: (i32, i32) = (160, 90);
 /// How many themes a theme may build on, counting itself.
 const MAX_THEME_DEPTH: usize = 8;
@@ -547,7 +547,15 @@ fn build(
             None => (label_width(node, m, translate), LINE_H),
         }),
         NodeKind::Image => Some(IMAGE_SIZE),
-        NodeKind::CodeEditor => Some(EDITOR_SIZE),
+        // An editor has no content size: it fills what its container gives it (stretched across,
+        // `grow` along), never less than its least size.
+        NodeKind::CodeEditor => {
+            style.min_size = Size {
+                width: LengthPercentageAuto::length(EDITOR_SIZE.0 as f32),
+                height: LengthPercentageAuto::length(EDITOR_SIZE.1 as f32),
+            };
+            None
+        }
         NodeKind::Button => Some((button_width(node, &t.button, m, translate), t.button.height)),
         NodeKind::Bar => Some((t.bar.width, t.bar.height)),
         NodeKind::TextField => Some((t.text_field.width, t.text_field.height)),
@@ -1680,6 +1688,49 @@ mod tests {
             scissor < text && matches!(draws.last(), Some(Draw::NoScissor)),
             "{draws:?}"
         );
+    }
+
+    /// A code editor has no size of its own: in a stretched column it takes the column's whole
+    /// width and, growing, the height its siblings leave; in a tiny box it keeps its least size.
+    #[test]
+    fn a_code_editor_fills_its_column_and_keeps_its_least_size() {
+        use NodeKind::{CodeEditor, Panel};
+        let atlas = atlas();
+        let m = Measure(&atlas.font);
+        let mut editor = laid_out(CodeEditor, &[("grow", "1")], vec![]);
+        editor.id = Some("buffer".to_owned());
+        let column = laid_out(
+            Panel,
+            &[
+                ("width", "600"),
+                ("height", "400"),
+                ("padding", "0"),
+                ("gap", "0"),
+                ("align", "stretch"),
+            ],
+            vec![laid_out(Panel, &[("height", "40")], vec![]), editor.clone()],
+        );
+        let laid = layout(
+            &screen(column),
+            &m,
+            &key_text,
+            &Theme::vanilla(),
+            (600, 400),
+        );
+        assert_eq!(
+            laid.rects()[2],
+            Rect {
+                x: 0,
+                y: 40,
+                w: 600,
+                h: 360
+            }
+        );
+
+        let tiny = laid_out(Panel, &[("width", "20"), ("height", "20")], vec![editor]);
+        let laid = layout(&screen(tiny), &m, &key_text, &Theme::vanilla(), (600, 400));
+        let r = laid.rects()[1];
+        assert_eq!((r.w, r.h), EDITOR_SIZE, "{r:?}");
     }
 
     /// A dp screen's row with a rounded, bordered box around a TrueType label: the border takes
