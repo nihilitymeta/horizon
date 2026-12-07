@@ -324,7 +324,7 @@ instead of vanilla's GUI. All of these are a node's own style, not a theme's:
   rounded frame's children round their own corners to match (the mock gives its sidebar and status bar
   `radius`); vanilla text (a label without a font, a button's label) is still in GUI pixels.
 - **The static mock:** the parasite mod's `horizon_parasite_mod:script_terminal_mock` (branch
-  `wetware-circuits-test`), IBM Plex Mono (OFL, its licence beside the fonts) and placeholder icons, written by
+  `wetware-circuits-test`), IBM Plex Mono (OFL, its licence at the mod's root: the content fence takes no text file under `assets/`) and placeholder icons, written by
   hand from the Figma frame's values. `horizon-ctl screen-open horizon_parasite_mod:script_terminal_mock`.
 
 ## Slots and menus (built, 2026-12-02, issue #99)
