@@ -242,6 +242,12 @@ impl<'a> GoalContext<'a> {
     pub fn move_to(&mut self, at: [f64; 3], speed: f64) -> bool {
         self.inner.move_to(at, speed)
     }
+    /// `getMoveControl().setWantedPosition(x, y, z, speed)`: steer directly
+    /// toward `at` at `speed` without a pathfinder search. False when the
+    /// numbers are not finite or the speed is outside the accepted range.
+    pub fn move_toward(&mut self, at: [f64; 3], speed: f64) -> bool {
+        self.inner.move_toward(at, speed)
+    }
     /// `getNavigation().moveTo(path, speed)`: follow a path the mod computed,
     /// as [`MobRef::move_to_path`](crate::MobRef::move_to_path) does on the
     /// handle. The engine classifies each node's type on submit and trims the
@@ -286,6 +292,8 @@ pub trait GoalCxBackend {
     fn random(&mut self) -> &mut LegacyRandom;
     /// `GoalContext::move_to`.
     fn move_to(&mut self, at: [f64; 3], speed: f64) -> bool;
+    /// `GoalContext::move_toward`.
+    fn move_toward(&mut self, at: [f64; 3], speed: f64) -> bool;
     /// `GoalContext::move_to_path`.
     fn move_to_path(&mut self, path: Vec<PathNode>, speed: f64) -> Result<(), MoveToPathError>;
     /// `GoalContext::stop_navigation`.

@@ -1,5 +1,6 @@
-//! The actions a goal's handler may take on its mob (#74, B1 round 2): `e.ctx`, a userdata with the five
-//! operations of `GoalContext` (`move_to`, `stop_navigation`, `look_at`, `set_target`, `jump`).
+//! The actions a goal's handler may take on its mob (#74, B1 round 2): `e.ctx`, a userdata with the
+//! operations of `GoalContext` (`move_to`, `move_toward`, `stop_navigation`, `look_at`,
+//! `set_target`, `jump`).
 //!
 //! The userdata holds only the number of the goal call it was made for. A call's actions are queued
 //! by `run_op` in the turn's `TurnHost::Goal` (each costs 10 units of the turn's budget, like a handle
@@ -27,6 +28,7 @@ pub const ACTION_COST: u32 = 10;
 pub const MAX_SPEED: f64 = 3.0;
 
 const MOVE_TO: &str = "GoalCtx::move_to";
+const MOVE_TOWARD: &str = "GoalCtx::move_toward";
 const STOP_NAVIGATION: &str = "GoalCtx::stop_navigation";
 const LOOK_AT: &str = "GoalCtx::look_at";
 const SET_TARGET: &str = "GoalCtx::set_target";
@@ -47,6 +49,7 @@ pub(crate) fn next_call() -> u64 {
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub enum GoalAction {
     MoveTo { at: [f64; 3], speed: f64 },
+    MoveToward { at: [f64; 3], speed: f64 },
     StopNavigation,
     LookAt { at: [f64; 3] },
     SetTarget(Option<LivingRef>),
@@ -81,6 +84,12 @@ impl UserData for GoalCtx {
                 enter(lua, this, MOVE_TO, vec![x, y, z, speed])
             },
         );
+        methods.add_function(
+            "move_toward",
+            |lua, (this, x, y, z, speed): (AnyUserData, Value, Value, Value, Value)| {
+                enter(lua, this, MOVE_TOWARD, vec![x, y, z, speed])
+            },
+        );
         methods.add_function("stop_navigation", |lua, this: AnyUserData| {
             enter(lua, this, STOP_NAVIGATION, Vec::new())
         });
@@ -99,9 +108,12 @@ impl UserData for GoalCtx {
     }
 }
 
-/// Whether `op` is one of the five `e.ctx` operations.
+/// Whether `op` is one of the `e.ctx` operations.
 pub(crate) fn is_op(op: &str) -> bool {
-    matches!(op, MOVE_TO | STOP_NAVIGATION | LOOK_AT | SET_TARGET | JUMP)
+    matches!(
+        op,
+        MOVE_TO | MOVE_TOWARD | STOP_NAVIGATION | LOOK_AT | SET_TARGET | JUMP
+    )
 }
 
 /// What an `e.ctx` operation costs: the turn's units, as a handle write.
@@ -155,6 +167,7 @@ pub(crate) fn run(
 fn parse(op: &str, args: MultiValue) -> mlua::Result<GoalAction> {
     let name = match op {
         MOVE_TO => "e.ctx:move_to",
+        MOVE_TOWARD => "e.ctx:move_toward",
         STOP_NAVIGATION => "e.ctx:stop_navigation",
         LOOK_AT => "e.ctx:look_at",
         SET_TARGET => "e.ctx:set_target",
@@ -163,6 +176,10 @@ fn parse(op: &str, args: MultiValue) -> mlua::Result<GoalAction> {
     let args = Args::new(name, args, 4)?;
     Ok(match op {
         MOVE_TO => GoalAction::MoveTo {
+            at: position(&args, name)?,
+            speed: speed(&args, name)?,
+        },
+        MOVE_TOWARD => GoalAction::MoveToward {
             at: position(&args, name)?,
             speed: speed(&args, name)?,
         },
@@ -232,6 +249,9 @@ pub(crate) fn apply(cx: &mut GoalContext<'_>, actions: Vec<GoalAction>, owner: &
         let done = contained(owner, hook, || match action {
             GoalAction::MoveTo { at, speed } => {
                 cx.move_to(at, speed);
+            }
+            GoalAction::MoveToward { at, speed } => {
+                cx.move_toward(at, speed);
             }
             GoalAction::StopNavigation => cx.stop_navigation(),
             GoalAction::LookAt { at } => cx.look_at(at),
