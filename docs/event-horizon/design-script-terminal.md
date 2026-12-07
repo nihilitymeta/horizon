@@ -162,8 +162,8 @@ The same for circuits:
   disk's volume when one is present, as `disk/` is in ComputerCraft.
 - **Copying programs** is a file copy: from the terminal (copy to or from a program disk) or `fs.copy` in a
   program. A circuit item duplicated by creative pick-block or a dupe shares its volume, as a duplicated
-  ComputerCraft computer does. Whether a second item with a live id should get a copy or be refused is an
-  open question; the lore says circuits are unique.
+  ComputerCraft computer does. Decided (the owner, 2026-12-07): sharing is fine for now; circuits don't need
+  to be unique.
 
 The NBT limits (64 KiB per NBT string, 32 KiB serverbound payload) no longer touch program size. The save action
 (EVE-70) still sends a file up from the editor, in parts when it's large, and its cap is the volume's free space.
