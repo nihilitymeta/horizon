@@ -2590,7 +2590,7 @@ impl OptionsUi {
                     },
                 })
     }
-    /// What the Mods screen asks for: a settings page, a link, a copy, a Lua mod turned on or off.
+    /// What the Mods screen asks for: a settings page, a link, or a copy.
     fn mods_action(&mut self, s: &mut Settings, action: crate::mods_screen::Action) -> Vec<Event> {
         use crate::mods_screen::Action as Do;
         let mut events = Vec::new();
@@ -2603,12 +2603,6 @@ impl OptionsUi {
                 events.push(Event::NativeSettings(i));
             }
             Do::ConfigLua(i) => self.push(Page::LuaMod(i)),
-            Do::SetLua { index, enabled } => {
-                if let (Some(provider), Some(screen)) = (lua_provider(), self.mods_screen.as_mut())
-                {
-                    screen.toggle_lua(provider, index, enabled);
-                }
-            }
             Do::Link(url) => events.push(Event::OpenLink(url)),
             Do::Copy(text) => events.push(Event::CopyText(text)),
         }
@@ -9417,9 +9411,6 @@ mod lua_page_tests {
             }
             Ok(())
         }
-        fn set_enabled(&self, _: &str, _: bool) -> Result<(), mod_entries::Fault> {
-            Ok(())
-        }
         fn powers(&self, _: &str) -> Vec<PowerView> {
             *self.power_reads.lock().unwrap() += 1;
             self.powers.lock().unwrap().clone()
@@ -9449,11 +9440,34 @@ mod lua_page_tests {
         }
     }
 
+    /// `Settings` with one ordinary `.hmod` row, `lua`, for the Mods-list tests of a Lua page.
+    fn settings_with_lua_row() -> Settings {
+        let mut s = Settings::default();
+        s.mods.installed.push(crate::mod_list::Installed {
+            id: "lua".into(),
+            title: "Lua 1".into(),
+            description: String::new(),
+            problem: None,
+            dev: false,
+            native: None,
+        });
+        s.mods.info.insert(
+            "lua".into(),
+            crate::mod_list::ModInfo {
+                name: "Lua".into(),
+                version: "1".into(),
+                ..crate::mod_list::ModInfo::default()
+            },
+        );
+        s.mods.enabled.insert("lua".into());
+        s
+    }
+
     #[test]
     fn enter_on_a_lua_row_with_settings_opens_its_config_page() {
         install(None);
         let atlas = super::tests::atlas();
-        let mut s = Settings::default();
+        let mut s = settings_with_lua_row();
         let mut ui = OptionsUi::default();
         ui.show(Page::Mods);
         // Horizon, then the Lua mod, then Minecraft: two steps down from the top of the list.
@@ -9673,7 +9687,7 @@ mod lua_page_tests {
     #[test]
     fn config_on_a_lua_row_opens_its_page_and_back_returns_to_the_list() {
         install(None);
-        let mut s = Settings::default();
+        let mut s = settings_with_lua_row();
         let mut ui = OptionsUi::default();
         ui.show(Page::Mods);
         // At 480x240 as the native Mods test lays it out: Horizon, Lua, Minecraft by name, so the
@@ -10055,7 +10069,7 @@ mod lua_page_tests {
     #[test]
     fn escape_in_a_lua_text_edit_from_the_mods_list_keeps_the_config_page() {
         install(None);
-        let mut s = Settings::default();
+        let mut s = settings_with_lua_row();
         let mut ui = OptionsUi::default();
         ui.show(Page::Mods);
         let click = |ui: &mut OptionsUi, s: &mut Settings, x: f32, y: f32| {

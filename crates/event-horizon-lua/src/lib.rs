@@ -1,4 +1,5 @@
-//! Event Horizon's Lua runtime: one built-in host mod that runs .hlua mods (sandboxed Luau) on the mod API
+//! Event Horizon's Lua runtime: one built-in host mod that runs Lua mods from `.hmod` packages
+//! (sandboxed Luau) on the mod API
 #![forbid(unsafe_code)]
 mod assets;
 #[cfg(test)]

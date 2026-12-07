@@ -1,4 +1,4 @@
-//! The built-in mod that runs the Lua mods in `<game_dir>/lua-mods/`: the one entry the game starts
+//! The built-in mod that runs the game's Lua mods: the one entry the game starts
 //! with, and the package the loader checks for it beside the executable.
 
 use crate::assets;
@@ -98,7 +98,8 @@ pub fn dev_paths(flags: Vec<PathBuf>, env: Option<&OsStr>) -> Vec<PathBuf> {
         .collect()
 }
 
-/// Scans `<game_dir>/lua-mods/` and `dev_paths`, and loads each mod that passes. A mod that fails
+/// Scans the Horizon packages in `<game_dir>/horizon-mods/`, then the legacy `lua-mods/`
+/// compatibility tree and `dev_paths`, and loads each mod that passes. A mod that fails
 /// is refused and the others still load. A missing folder is fine: the entry then subscribes to
 /// nothing. `dedicated` is the game's role: on a dedicated server a client-only mod is not loaded.
 pub fn builtin(game_dir: &Path, dev_paths: &[PathBuf], dedicated: bool) -> Loaded {
@@ -124,9 +125,9 @@ pub fn builtin(game_dir: &Path, dev_paths: &[PathBuf], dedicated: bool) -> Loade
         .with_skipped(skipped);
     // What `reload` re-reads the dev mods through: the same scan the load made (first call wins).
     crate::reload::publish(host.shared_mods(), game_dir, dev_paths, dedicated);
-    // Horizon `.hmod` Lua mods are managed by Horizon's own Mods selection. The provider carries
-    // every Lua package's details; the Mods screen merges a `.hmod` into its normal mod row and
-    // only lists provider-only legacy `lua-mods/` packages during dual-read.
+    // The provider carries every Lua package's details for the Mods screen. The screen merges
+    // a `.hmod` into its ordinary mod row and no longer lists legacy `lua-mods/` packages:
+    // they keep loading for the compatibility window, but they are not a storefront.
     let provider: &'static LuaProvider = Box::leak(Box::new(LuaProvider::new(
         host.shared_mods(),
         game_dir,

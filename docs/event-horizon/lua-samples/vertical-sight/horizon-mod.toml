@@ -1,6 +1,10 @@
 id = "vertical_sight"
 name = "Vertical Sight"
 version = "0.1.0"
+api = "0.2"
 side = "both"
-entries = ["main.luau"]
+capabilities = ["registries"]
 description = "Reads column heights, clips a ray and asks line of sight, to score a ring of positions around the player by height and visibility. The command vertical_sight prints the scores."
+
+[lua]
+entries = ["main.luau"]

@@ -1,7 +1,7 @@
 -- Asset and settings sample: shows a declared setting that changes behaviour, and a shipped asset.
 -- The manifest declares one toggle, "loud"; horizon.setting reads it (the player's value, or the
 -- default false). The command `greet` answers in capitals when it is on. The mod also ships
--- lang/en_us.json, which the game publishes under this mod's namespace as an asset.
+-- assets/asset_settings_sample/lang/en_us.json, which the game publishes under this mod's namespace.
 -- Shows: horizon.setting, horizon.command with run_mod_command, event.feedback, a shipped lang file.
 
 horizon.command({ usage = "greet" })

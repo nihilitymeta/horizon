@@ -59,11 +59,6 @@ pub enum Action {
     /// Config: the settings page of the Lua mod at this index of the provider's entries
     /// (`mod_entries::Provider::entries`).
     ConfigLua(usize),
-    /// The panel's button of a Lua mod: turn it on or off (see [`ModsScreen::toggle_lua`]).
-    SetLua {
-        index: usize,
-        enabled: bool,
-    },
     /// Homepage, Issues or the license: this link, through a confirmation.
     Link(String),
     /// A click to copy the mod id or version.
@@ -92,8 +87,6 @@ struct Entry {
     /// A Lua mod's provider entry, which its Config opens (settings and powers). Set on the
     /// regular installed-mod row too: one Mods list, with Lua's concerns on the same panel.
     lua: Option<usize>,
-    /// A Lua mod that is on or off (not refused): the state its panel button changes.
-    toggle: Option<bool>,
     /// Why it is not running, or that it is not on; stays above the scroller.
     status: Option<Text>,
     /// Dependency-policy notices, independently scrollable below the status.
@@ -128,17 +121,14 @@ impl Entry {
     }
 }
 
-/// A Lua mod's status as a row shows it. A refusal reads its translation with the arguments,
-/// or its reason when the language has no such key.
-fn lua_status(lua: &mod_entries::Entry) -> Option<Text> {
-    let off = || Some(tr("horizon.mods.screen.off.lua").with_color(d::GRAY));
+/// A Lua mod's refusal as the panel shows it: its translation with the arguments, or its reason
+/// when the language has no such key.
+fn lua_refusal(lua: &mod_entries::Entry) -> Option<Text> {
     match &lua.status {
         mod_entries::Status::Refused { key, args, reason } => {
             Some(refusal_text(key, args, reason).with_color(RED))
         }
-        mod_entries::Status::Disabled => off(),
-        mod_entries::Status::Loaded if !lua.enabled => off(),
-        mod_entries::Status::Loaded => None,
+        _ => None,
     }
 }
 
@@ -156,41 +146,6 @@ fn lua_side(side: mod_entries::Side) -> Text {
     )
 }
 
-/// A provider-only row (a legacy `lua-mods/` package during dual-read): its icon (decoded into
-/// `icons` under `lua/<index>/icon`), status, settings and powers. It is a normal row in the one
-/// list; the Lua-only data lives on the same panel as every other mod.
-fn lua_entry(
-    index: usize,
-    lua: &mod_entries::Entry,
-    icons: &mut HashMap<String, Arc<[u8]>>,
-) -> Entry {
-    let icon = lua
-        .icon_png
-        .as_deref()
-        .and_then(pack_screen::load_icon)
-        .map(|png| {
-            let key = format!("lua/{index}/icon");
-            icons.insert(key.clone(), png);
-            key
-        });
-    Entry {
-        id: lua.id.clone(),
-        name: lua.name.clone(),
-        version: lua.version.clone(),
-        authors: lua.authors.join(", "),
-        description: lua.description.clone(),
-        icon,
-        status: lua_status(lua),
-        // A mod that requests powers has a page too: its Powers section is there.
-        config: lua.settings || lua.powers,
-        lua: Some(index),
-        toggle: (!matches!(lua.status, mod_entries::Status::Refused { .. })).then_some(lua.enabled),
-        badge: Some(tr("horizon.mods.screen.badge.lua").with_color(d::GRAY)),
-        side: Some(lua_side(lua.side)),
-        ..Entry::default()
-    }
-}
-
 /// Adds a Horizon `.hmod`'s Lua concerns to its normal installed-mod row, instead of a second
 /// Lua row: the same panel, Config page and enable path.
 fn merge_lua(entry: &mut Entry, index: usize, lua: &mod_entries::Entry) {
@@ -199,7 +154,7 @@ fn merge_lua(entry: &mut Entry, index: usize, lua: &mod_entries::Entry) {
     entry.badge = Some(tr("horizon.mods.screen.badge.lua").with_color(d::GRAY));
     entry.side = Some(lua_side(lua.side));
     match &lua.status {
-        mod_entries::Status::Refused { .. } => entry.status = lua_status(lua),
+        mod_entries::Status::Refused { .. } => entry.status = lua_refusal(lua),
         mod_entries::Status::Disabled => {
             entry.status = Some(tr("horizon.mods.screen.off").with_color(d::GRAY));
         }
@@ -466,7 +421,6 @@ impl ModsScreen {
                 status,
                 note,
                 lua: None,
-                toggle: None,
                 badge: None,
                 side: None,
             };
@@ -477,18 +431,8 @@ impl ModsScreen {
             }
             entries.push(entry);
         }
-        // Legacy `lua-mods/` packages have no row in the Horizon mod list yet. During the
-        // dual-read window they still appear in this same list, with the same panel; they are
-        // not appended as a separate Lua section, and a `.hmod` is never duplicated.
-        for (index, lua) in lua_entries.iter().enumerate() {
-            if !mods
-                .installed
-                .iter()
-                .any(|installed| installed.id == lua.id)
-            {
-                entries.push(lua_entry(index, lua, &mut icons));
-            }
-        }
+        // Legacy `lua-mods/` packages still load for the compatibility window, but they are
+        // no longer a player-facing storefront: only the ordinary mod list is shown.
         let mut search = TextField::new(0, 0, SIDEBAR_W - SORT_W - 4, CONTROL_H);
         search.max_length = 64;
         search.hint = Some(tr("horizon.mods.screen.search").with_color(d::GRAY));
@@ -875,40 +819,6 @@ impl ModsScreen {
         (action != Action::None).then_some(action)
     }
 
-    /// Turns Lua mod `index` on or off through `provider`. On success the panel shows the new
-    /// state and the restart note; on a refusal it shows the provider's fault.
-    pub fn toggle_lua(&mut self, provider: &dyn Provider, index: usize, enabled: bool) {
-        let Some((id, _)) = provider.lookup(index) else {
-            return;
-        };
-        let result = provider.set_enabled(&id, enabled);
-        let Some(entry) = self.entries.iter_mut().find(|e| e.lua == Some(index)) else {
-            return;
-        };
-        let restart = tr("horizon.mods.screen.restart").with_color(GOLD);
-        match result {
-            Ok(()) => {
-                entry.toggle = Some(enabled);
-                entry.status = Some(if enabled {
-                    restart
-                } else {
-                    tr("horizon.mods.screen.off.lua")
-                        .with_color(d::GRAY)
-                        .append(Text::literal("\n"))
-                        .append(restart)
-                });
-            }
-            Err(fault) => {
-                let args: Vec<Text> = fault
-                    .args
-                    .iter()
-                    .map(|(_, value)| Text::literal(value.clone()))
-                    .collect();
-                entry.status = Some(Text::translate(fault.key, &args).with_color(RED));
-            }
-        }
-    }
-
     /// A left click: what it asks of the game, and whether it sounds as a button.
     pub fn click(&mut self, m: &Measure, x: f64, y: f64) -> (Action, bool) {
         self.place();
@@ -965,13 +875,7 @@ impl ModsScreen {
             }
             let link = |url: &Option<String>| url.clone().map_or(Action::None, Action::Link);
             let action = match i {
-                0 => match (e.toggle, e.lua) {
-                    (Some(on), Some(index)) => Action::SetLua {
-                        index,
-                        enabled: !on,
-                    },
-                    _ => link(&e.homepage),
-                },
+                0 => link(&e.homepage),
                 1 => link(&e.issues),
                 _ => config_of(e),
             };
@@ -1234,20 +1138,13 @@ impl ModsScreen {
             );
         }
         let e = selected;
-        // A Lua mod that is on or off has its turn-off or turn-on button where Homepage is.
-        let toggle = e.and_then(|e| e.toggle);
         let enabled = [
-            toggle.is_some() || e.is_some_and(|e| e.homepage.is_some()),
+            e.is_some_and(|e| e.homepage.is_some()),
             e.is_some_and(|e| e.issues.is_some()),
             e.is_some_and(|e| e.config && (e.index.is_some() || e.lua.is_some())),
         ];
-        let first = match toggle {
-            Some(true) => "horizon.mods.screen.turn_off",
-            Some(false) => "horizon.mods.screen.turn_on",
-            None => "horizon.mods.screen.homepage",
-        };
         let labels = [
-            first,
+            "horizon.mods.screen.homepage",
             "horizon.mods.screen.issues",
             "horizon.mods.screen.config",
         ];
@@ -1902,9 +1799,6 @@ mod tests {
         fn reset_all(&self, _: &str) -> Result<(), mod_entries::Fault> {
             Ok(())
         }
-        fn set_enabled(&self, _: &str, _: bool) -> Result<(), mod_entries::Fault> {
-            Ok(())
-        }
     }
     fn lua(id: &str, name: &str, status: mod_entries::Status, enabled: bool) -> mod_entries::Entry {
         mod_entries::Entry {
@@ -1923,9 +1817,7 @@ mod tests {
     }
 
     #[test]
-    fn legacy_lua_mods_share_the_one_list_with_their_status() {
-        let atlas = atlas();
-        let m = Measure(&atlas.font);
+    fn provider_only_legacy_mods_are_not_listed() {
         let list = mods(&[installed("zoom", "Zoom", None)]);
         let provider = FakeLua(vec![
             lua("alpha", "Alpha", mod_entries::Status::Loaded, true),
@@ -1942,98 +1834,29 @@ mod tests {
             ),
         ]);
         let mut screen = ModsScreen::with_links(427, 240, false, &list, &[], Some(&provider));
+        // Legacy `lua-mods/` packages still load through the compatibility path, but they are
+        // no longer a player-facing storefront.
         assert_eq!(
             screen
                 .entries
                 .iter()
                 .map(|e| e.id.as_str())
                 .collect::<Vec<_>>(),
-            ["minecraft", "horizon", "zoom", "alpha", "beta", "gamma"]
+            ["minecraft", "horizon", "zoom"]
         );
-        let alpha = &screen.entries[3];
-        assert_eq!(
-            (
-                alpha.version.as_str(),
-                alpha.authors.as_str(),
-                alpha.description.as_str()
-            ),
-            ("2.0", "Kim, Lee", "Alpha is Lua.")
-        );
-        assert!(alpha.status.is_none() && alpha.index.is_none() && !alpha.config);
-        let off = tr("horizon.mods.screen.off.lua").with_color(d::GRAY);
-        assert_eq!(screen.entries[4].status, Some(off));
-        assert_eq!(
-            screen.entries[5].status,
-            Some(Text::literal("Needs Lua 9").with_color(RED))
-        );
-        // Search and sort reach the Lua rows like the others.
-        screen.search.value = "gam".into();
+        screen.search.value = "alpha".into();
         screen.refresh();
-        assert_eq!(names(&screen), ["Gamma"]);
-        screen.search.value.clear();
-        screen.descending = true;
-        screen.refresh();
-        assert_eq!(
-            names(&screen),
-            [
-                "Zoom",
-                "Minecraft",
-                "Gamma",
-                "Event Horizon",
-                "Beta",
-                "Alpha"
-            ]
-        );
-        // A Lua row has no settings page, so its Config button does nothing.
-        screen.descending = false;
-        screen.refresh();
-        screen.select(3);
-        let (x, y) = centre(screen.geo().buttons[2]);
-        assert_eq!(screen.click(&m, x, y), (Action::None, false));
-    }
-
-    /// A provider that records each `set_enabled` call and refuses one with a fault when asked.
-    struct Switch {
-        mods: Vec<mod_entries::Entry>,
-        refuse: bool,
-        calls: std::sync::Mutex<Vec<(String, bool)>>,
-    }
-    impl Provider for Switch {
-        fn entries(&self) -> Vec<mod_entries::Entry> {
-            self.mods.clone()
-        }
-        fn settings(&self, _: &str) -> Vec<mod_entries::SettingView> {
-            Vec::new()
-        }
-        fn set(
-            &self,
-            _: &str,
-            _: &str,
-            _: mod_entries::ViewValue,
-        ) -> Result<(), mod_entries::Fault> {
-            Ok(())
-        }
-        fn reset(&self, _: &str, _: &str) -> Result<(), mod_entries::Fault> {
-            Ok(())
-        }
-        fn reset_all(&self, _: &str) -> Result<(), mod_entries::Fault> {
-            Ok(())
-        }
-        fn set_enabled(&self, id: &str, enabled: bool) -> Result<(), mod_entries::Fault> {
-            self.calls.lock().unwrap().push((id.into(), enabled));
-            if self.refuse {
-                return Err(mod_entries::fault(
-                    mod_entries::keys::FILE,
-                    &[("mod", id), ("reason", "read only")],
-                ));
-            }
-            Ok(())
-        }
+        assert!(names(&screen).is_empty());
     }
 
     #[test]
     fn enter_opens_the_config_of_a_lua_row_that_has_settings_and_nothing_else() {
-        let list = ModList::default();
+        let mut list = mods(&[
+            installed("alpha", "Alpha", None),
+            installed("beta", "Beta", None),
+        ]);
+        list.enabled.insert("alpha".into());
+        list.enabled.insert("beta".into());
         let mut with_settings = lua("alpha", "Alpha", mod_entries::Status::Loaded, true);
         with_settings.settings = true;
         let provider = FakeLua(vec![
@@ -2049,76 +1872,6 @@ mod tests {
         screen.select(2);
         screen.search.focused = true;
         assert_eq!(screen.enter(), None);
-    }
-
-    #[test]
-    fn the_panel_button_turns_a_lua_mod_off_and_on_and_shows_the_restart_note() {
-        let atlas = atlas();
-        let m = Measure(&atlas.font);
-        let list = ModList::default();
-        let provider = Switch {
-            mods: vec![lua("alpha", "Alpha", mod_entries::Status::Loaded, true)],
-            refuse: false,
-            calls: Default::default(),
-        };
-        let mut screen = ModsScreen::with_links(427, 240, false, &list, &[], Some(&provider));
-        screen.select(2);
-        let (x, y) = centre(screen.geo().buttons[0]);
-        let toggle = |screen: &mut ModsScreen| {
-            let (action, _) = screen.click(&m, x, y);
-            let Action::SetLua { index, enabled } = action else {
-                panic!("expected a switch, got {action:?}");
-            };
-            screen.toggle_lua(&provider, index, enabled);
-        };
-        toggle(&mut screen);
-        let note = tr("horizon.mods.screen.restart").with_color(GOLD);
-        let off = tr("horizon.mods.screen.off.lua").with_color(d::GRAY);
-        assert_eq!(
-            screen.entries[2].status,
-            Some(off.append(Text::literal("\n")).append(note.clone()))
-        );
-        assert_eq!(screen.entries[2].toggle, Some(false));
-        toggle(&mut screen);
-        assert_eq!(screen.entries[2].status, Some(note));
-        assert_eq!(screen.entries[2].toggle, Some(true));
-        assert_eq!(
-            *provider.calls.lock().unwrap(),
-            [("alpha".to_owned(), false), ("alpha".to_owned(), true)]
-        );
-    }
-
-    #[test]
-    fn a_refused_switch_shows_the_provider_fault_and_keeps_the_state() {
-        let atlas = atlas();
-        let m = Measure(&atlas.font);
-        let list = ModList::default();
-        let provider = Switch {
-            mods: vec![lua("alpha", "Alpha", mod_entries::Status::Loaded, true)],
-            refuse: true,
-            calls: Default::default(),
-        };
-        let mut screen = ModsScreen::with_links(427, 240, false, &list, &[], Some(&provider));
-        screen.select(2);
-        let (x, y) = centre(screen.geo().buttons[0]);
-        let (action, _) = screen.click(&m, x, y);
-        assert_eq!(
-            action,
-            Action::SetLua {
-                index: 0,
-                enabled: false
-            }
-        );
-        let Action::SetLua { index, enabled } = action else {
-            unreachable!()
-        };
-        screen.toggle_lua(&provider, index, enabled);
-        let fault = Text::translate(
-            "mods.provider.file",
-            &[Text::literal("alpha"), Text::literal("read only")],
-        );
-        assert_eq!(screen.entries[2].status, Some(fault.with_color(RED)));
-        assert_eq!(screen.entries[2].toggle, Some(true));
     }
 
     /// A `w`x`h` opaque PNG, made in the test.
@@ -2138,10 +1891,10 @@ mod tests {
 
     #[test]
     fn a_refusal_shows_its_translation_with_the_arguments_or_its_reason_without_a_key() {
-        let refused = |key: &str, args: Vec<(String, String)>| {
+        let refused = |id: &str, key: &str, args: Vec<(String, String)>| {
             lua(
-                "gamma",
-                "Gamma",
+                id,
+                id,
                 mod_entries::Status::Refused {
                     key: key.into(),
                     args,
@@ -2150,9 +1903,15 @@ mod tests {
                 false,
             )
         };
-        let list = ModList::default();
+        let mut list = mods(&[
+            installed("gamma", "Gamma", None),
+            installed("unknown", "Unknown", None),
+        ]);
+        list.enabled.insert("gamma".into());
+        list.enabled.insert("unknown".into());
         let provider = FakeLua(vec![
             refused(
+                "gamma",
                 "lua_mod.refused.dependency_missing",
                 vec![
                     ("id".into(), "Zed".into()),
@@ -2160,6 +1919,7 @@ mod tests {
                 ],
             ),
             refused(
+                "unknown",
                 "lua_mod.refused.no_such_key",
                 vec![("id".into(), "x".into())],
             ),
@@ -2197,25 +1957,28 @@ mod tests {
     }
 
     #[test]
-    fn a_lua_icon_is_decoded_into_a_texture_and_a_bad_one_leaves_the_row() {
-        let list = ModList::default();
-        let mut good = lua("good", "Good", mod_entries::Status::Loaded, true);
-        good.icon_png = Some(png(128, 128));
-        let mut bad = lua("bad", "Bad", mod_entries::Status::Loaded, true);
-        bad.icon_png = Some(b"not a png".to_vec());
-        let provider = FakeLua(vec![good, bad]);
-        let screen = ModsScreen::with_links(427, 240, false, &list, &[], Some(&provider));
-        assert_eq!(screen.entries[2].icon.as_deref(), Some("lua/0/icon"));
-        assert!(screen.icons.contains_key("lua/0/icon"));
+    fn a_mod_icon_is_decoded_into_a_texture_and_a_bad_one_leaves_the_row() {
+        let mut good = installed("good", "Good", None);
+        good.1.icon = Some(std::sync::Arc::from(png(128, 128)));
+        let mut bad = installed("bad", "Bad", None);
+        bad.1.icon = Some(std::sync::Arc::from(b"not a png".to_vec()));
+        let screen = ModsScreen::with_links(427, 240, false, &mods(&[good, bad]), &[], None);
+        assert_eq!(screen.entries[2].icon.as_deref(), Some("mod/0/icon"));
+        assert!(screen.icons.contains_key("mod/0/icon"));
         assert_eq!(screen.entries[3].icon, None);
         assert_eq!(screen.entries.len(), 4, "the row is still listed");
     }
 
     #[test]
-    fn a_lua_panel_shows_its_side_and_a_native_one_shows_none() {
+    fn a_lua_hmod_panel_shows_its_badge_and_side_and_a_native_one_shows_none() {
         let atlas = atlas();
         let m = Measure(&atlas.font);
-        let list = mods(&[installed("zoom", "Zoom", None)]);
+        let mut list = mods(&[
+            installed("zoom", "Zoom", None),
+            installed("alpha", "Alpha", None),
+        ]);
+        list.enabled.insert("zoom".into());
+        list.enabled.insert("alpha".into());
         let provider = FakeLua(vec![lua(
             "alpha",
             "Alpha",
@@ -2283,7 +2046,6 @@ mod tests {
         assert_eq!(entry.index, Some(0));
         assert_eq!(entry.lua, Some(0));
         assert!(entry.config, "Lua settings and powers open from this row");
-        assert_eq!(entry.toggle, None, "a refusal has no switch");
         assert_eq!(
             entry.status,
             Some(Text::literal("Needs Lua 9").with_color(RED))
@@ -2538,22 +2300,37 @@ mod tests {
         assert!(frame < list, "frame at {frame}, list at {list}");
     }
 
-    /// `n` Lua mods named `Lua 00`, `Lua 01`..., each with `icon` as its PNG when given.
-    fn lua_mods(n: usize, icon: Option<&[u8]>) -> FakeLua {
-        FakeLua(
-            (0..n)
-                .map(|i| {
-                    let mut entry = lua(
-                        &format!("lua{i:02}"),
-                        &format!("Lua {i:02}"),
-                        mod_entries::Status::Loaded,
-                        true,
-                    );
-                    entry.icon_png = icon.map(<[u8]>::to_vec);
-                    entry
-                })
-                .collect(),
-        )
+    /// `n` Lua `.hmod` mods named `Lua 00`, `Lua 01`... in the ordinary mod list, each with `icon`
+    /// as its PNG when given, plus the provider entries that enrich them.
+    fn lua_mods(n: usize, icon: Option<&[u8]>) -> (ModList, FakeLua) {
+        let mut list = ModList::default();
+        let mut provider = Vec::new();
+        for i in 0..n {
+            let id = format!("lua{i:02}");
+            let name = format!("Lua {i:02}");
+            list.installed.push(Installed {
+                id: id.clone(),
+                title: format!("{name} 1.0"),
+                description: format!("{name} is Lua."),
+                problem: None,
+                dev: false,
+                native: None,
+            });
+            list.info.insert(
+                id.clone(),
+                ModInfo {
+                    name: name.clone(),
+                    version: "1.0".into(),
+                    icon: icon.map(std::sync::Arc::from),
+                    ..ModInfo::default()
+                },
+            );
+            list.enabled.insert(id.clone());
+            let mut entry = lua(&id, &name, mod_entries::Status::Loaded, true);
+            entry.icon_png = icon.map(<[u8]>::to_vec);
+            provider.push(entry);
+        }
+        (list, FakeLua(provider))
     }
 
     /// A `side`x`side` RGBA PNG of pseudo-random pixels, which deflate cannot shrink: its encoded
@@ -2602,8 +2379,7 @@ mod tests {
     fn time_screen(label: &str, n: usize, icon: Option<&[u8]>) -> Timings {
         let atlas = atlas();
         let m = Measure(&atlas.font);
-        let list = ModList::default();
-        let provider = lua_mods(n, icon);
+        let (list, provider) = lua_mods(n, icon);
 
         let start = std::time::Instant::now();
         let mut screen = ModsScreen::with_links(427, 240, false, &list, &[], Some(&provider));

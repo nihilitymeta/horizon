@@ -1,11 +1,15 @@
 id = "asset_settings_sample"
 name = "Asset and Settings Sample"
 version = "1.0.0"
+api = "0.2"
 side = "both"
+capabilities = ["registries"]
 description = "One toggle setting that changes a command's reply, and one lang file the mod ships."
+
+[lua]
 entries = ["main.luau"]
 
-[[settings]]
+[[lua.settings]]
 key = "loud"
 type = "toggle"
 label = "Shout the greeting"

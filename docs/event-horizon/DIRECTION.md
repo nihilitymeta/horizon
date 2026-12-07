@@ -28,9 +28,9 @@ Old parasite branches and the modkit repo may still say otherwise. That is migra
 debt, not the current design.
 
 **A separate Lua install identity is also obsolete as a product goal.** Shipping via
-`lua-mods/`, `.hlua`, and Lua-only Mods screen rows was a temporary shape. The decided
-target is one Mods list and `.hmod` packages — see [packaging.md](packaging.md). Until
-that lands, [lua-modding.md](lua-modding.md) still describes the code that runs today.
+`lua-mods/`, `.hlua`, and Lua-only Mods screen rows was a temporary shape. The current
+shape is one Mods list and `.hmod` packages — see [packaging.md](packaging.md) and
+[lua-modding.md](lua-modding.md). The old shapes remain a compatibility read path only.
 
 ## Product shape (decided)
 

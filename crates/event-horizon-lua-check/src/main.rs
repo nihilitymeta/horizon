@@ -1,6 +1,6 @@
 //! `event-horizon-lua-check`: the checker a Lua mod author runs on a mod.
 //!
-//! - `check <path>` loads a mod folder or `.hlua` archive headless through the Lua host, lints its
+//! - `check <path>` loads a mod folder or `.hmod` archive headless through the Lua host, lints its
 //!   scripts with selene and checks their format with StyLua. Nothing is written.
 //! - `--list` (or `list`) prints the Lua mods a game folder and dev paths give: loaded, refused
 //!   (with its translation key and reason) or disabled.
@@ -28,7 +28,7 @@ usage:
   event-horizon-lua-check list [--game-dir DIR] [--dev PATH]...
   event-horizon-lua-check emit-types <dir> [--force]
 
-  check <path>      a mod folder or a .hlua archive: load it, lint and format-check its scripts
+  check <path>      a mod folder or a .hmod archive: load it, lint and format-check its scripts
   --list            the Lua mods the game folder (default: .) and the dev paths give
   emit-types <dir>  writes horizon.d.luau and .luaurc into <dir>
   --strict          a warning (a lint warning, would reformat) fails the check too
@@ -92,7 +92,7 @@ fn parse(args: &[String]) -> Result<Command, String> {
                     _ => return Err("check takes one path".to_owned()),
                 }
             }
-            let path = path.ok_or("check needs a mod folder or a .hlua archive")?;
+            let path = path.ok_or("check needs a mod folder or a .hmod archive")?;
             Ok(Command::Check { path, strict })
         }
         "--list" | "list" => {

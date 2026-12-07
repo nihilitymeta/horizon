@@ -1,4 +1,4 @@
-# Handle coverage (issue 74, H2) from surface 23e10f4df38395f27e853c8759b97965, by event-horizon-lua-gen: do not edit.
+# Handle coverage (issue 74, H2) from surface ee813c31afebcef79d03ec340232a72d, by event-horizon-lua-gen: do not edit.
 # families: BlockEntityRef, BossBarRef, ChunkRef, DisplayRef, DragonRef, EntityRef, FishingHookRef, ItemEntityRef, LevelRef, LivingRef, MenuRef, MerchantRef, MinecartRef, MobRef, OriginalPlayerRef, PlayerRef, ProjectileRef, RaidRef, UnspawnedMobRef
 # not generated (no member binds): InstanceGroupRef, SoundRef
 

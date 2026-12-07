@@ -1,6 +1,10 @@
 id = "loot_probe"
 name = "Loot Probe"
 version = "1.0.0"
+api = "0.2"
 side = "server"
+capabilities = ["registries"]
 description = "Logs what the four loot hooks give, and adds a condition-gated emerald pool to the zombie table."
+
+[lua]
 entries = ["main.luau"]

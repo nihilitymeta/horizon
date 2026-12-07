@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """End-to-end check of the Lua host: two Lua mods in a real game, driven through horizon-ctl.
 
-A scratch game folder gets the two fixture mods (tools/lua_host_e2e/lua-mods): loot-probe adds a
+A scratch game folder gets the two fixture mods (tools/lua_host_e2e/horizon-mods): loot-probe adds a
 condition-gated emerald pool and a diamond entry with a custom loot function to the zombie table,
 and loot-function doubles the stacks of a custom function kind in the simple dungeon chest. The
 script launches the game, spawns three dungeon loot rolls, summons and kills a zombie, quits, and
@@ -31,7 +31,7 @@ try:
 except ImportError:
     import lab
 
-FIXTURES = Path(__file__).resolve().parent / 'lua_host_e2e' / 'lua-mods'
+FIXTURES = Path(__file__).resolve().parent / 'lua_host_e2e' / 'horizon-mods'
 MODS = ['loot-function', 'loot-probe']
 TIMEOUT = 400  # seconds, as the other end-to-end scripts give the game on a software renderer
 DROPS_WAIT = 120  # seconds to wait for the zombie's drops line after the kill
@@ -54,11 +54,13 @@ def check_log(text):
 
 
 def scratch_game(work):
-    """A game folder with the two fixture mods in lua-mods/."""
+    """A game folder with the two fixture mods in horizon-mods/ and enabled."""
     game = work / 'game'
-    (game / 'lua-mods').mkdir(parents=True)
+    (game / 'horizon-mods').mkdir(parents=True)
     for mod in MODS:
-        shutil.copytree(FIXTURES / mod, game / 'lua-mods' / mod)
+        shutil.copytree(FIXTURES / mod, game / 'horizon-mods' / mod)
+    (game / 'horizon-mods.txt').write_text(
+        'mod.loot_function_sample:true\nmod.loot_probe:true\n')
     return game
 
 

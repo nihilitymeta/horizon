@@ -1,5 +1,7 @@
-//! Finds the Lua mods: the packages in `<game_dir>/lua-mods/` (folders and `.hlua` archives), the
-//! dev mods named by the caller, and the enabled-state file that turns some of them off.
+//! Finds the Lua mods: the Horizon packages in `<game_dir>/horizon-mods/` and
+//! `<game_dir>/horizon-native-mods/` that declare `[lua]`, the legacy `lua-mods/` packages
+//! (folders and `.hlua` archives) kept for the compatibility window, the dev mods named by
+//! the caller, and the enabled-state files that turn some of them off.
 //!
 //! Every package is opened through `hlua::Package`, which is the only reader of untrusted bytes.
 //! A package that does not pass is refused with its translation key and arguments (`Fault`), and
@@ -233,9 +235,10 @@ struct Kept {
     package: Package,
 }
 
-/// Scans `<game_dir>/lua-mods/` and the dev paths. A missing folder is not an error. `dev_paths` are
-/// folders or `.hlua` files; a dev mod is always enabled, is listed first among equals, and replaces
-/// an installed mod with its id.
+/// Scans `<game_dir>/horizon-mods/` for Horizon packages with `[lua]`, then the legacy
+/// `<game_dir>/lua-mods/` compatibility tree and `dev_paths`. A missing folder is not an error.
+/// `dev_paths` are folders or `.hmod` / `.hlua` files; a dev mod is always enabled, is listed
+/// first among equals, and replaces an installed mod with its id.
 pub fn scan(game_dir: &Path, dev_paths: &[PathBuf]) -> Scan {
     scan_on(game_dir, dev_paths, false)
 }
@@ -409,6 +412,14 @@ fn scan_with_state(
             side: manifest.side,
         };
         let name = file_name(&candidate.path);
+        let horizon = candidate
+            .path
+            .extension()
+            .is_some_and(|extension| extension == HMOD_EXT)
+            || candidate
+                .path
+                .join(horizon_mod_package::manifest::MANIFEST)
+                .is_file();
         let fault = if others.contains(&id) {
             Some(Fault::TakenByMod { id: id.clone() })
         } else if candidate.dev {
@@ -433,13 +444,15 @@ fn scan_with_state(
         match fault {
             Some(fault) => out.refused.push(Refused {
                 path: candidate.path,
-                // An id shared with the row that won cannot name this refused package.
-                id: if matches!(
-                    &fault,
-                    Fault::DuplicateId { .. }
-                        | Fault::TakenByMod { .. }
-                        | Fault::ReplacedByDev { .. }
-                ) {
+                // A legacy id shared with the row that won cannot name its package. A Horizon
+                // package keeps its id, so the ordinary `.hmod` row shows the refusal.
+                id: if !horizon
+                    && matches!(
+                        &fault,
+                        Fault::DuplicateId { .. }
+                            | Fault::TakenByMod { .. }
+                            | Fault::ReplacedByDev { .. }
+                    ) {
                     None
                 } else {
                     Some(id)

@@ -1,5 +1,5 @@
 //! Event Horizon's game executable: the platform's game, started with Event Horizon's built-in
-//! mods (the Lua host, which runs the mods in the game folder's `lua-mods/`).
+//! mods (the Lua host, which runs Lua mods from the game folder's Horizon mod packages).
 #![forbid(unsafe_code)]
 
 /// Identifies the executable as the game for launcher imports, as `horizon-official` does.

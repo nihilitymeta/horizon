@@ -4,8 +4,8 @@
 list. A Lua mod is a Horizon mod package, not a second universe under `lua-mods/`
 with `.hlua` and its own menu rows.
 
-Direction overview: [DIRECTION.md](DIRECTION.md). Runtime facts for the *current*
-(pre-migration) host: [lua-modding.md](lua-modding.md).
+Direction overview: [DIRECTION.md](DIRECTION.md). Runtime facts for the current `.hmod`
+host: [lua-modding.md](lua-modding.md).
 
 ## End state
 
@@ -18,7 +18,7 @@ Direction overview: [DIRECTION.md](DIRECTION.md). Runtime facts for the *current
 | Mods screen: installed rows, then Lua rows from `LuaProvider` | One list; no “Lua after the others” append |
 | Dev: `--lua-mod PATH` | Prefer `--dev-mod PATH` (or one alias during transition) |
 | Content namespace `lua_<id>` | Prefer the mod’s own id as namespace (match content mods) |
-| Samples under `docs/event-horizon/lua-samples/` as `lua-mod.toml` folders | Same samples as `.hmod` / `horizon-mod.toml` once the host reads that |
+| Samples under `docs/event-horizon/lua-samples/` as `lua-mod.toml` folders | Same samples as `horizon-mod.toml` folders with `[lua]` |
 
 What stays:
 
@@ -67,7 +67,7 @@ bootable; prefer a short dual-read window over a big bang.
    for other mods, or on the shared settings path — not a parallel row type forever.
 3. Keep refusal reasons visible (bad package, missing dependency, denied power).
 
-### Phase C — Remove the old storefront
+### Phase C — Remove the old storefront (EVE-57)
 
 1. Stop documenting `.hlua` / `lua-mods/` as the install story.
 2. Dual-read `lua-mods/` only if needed for one release, then delete discover of that
@@ -75,6 +75,10 @@ bootable; prefer a short dual-read window over a big bang.
 3. Retire or shrink `horizon_hooks::mod_entries` once nothing needs a Lua-only
    provider.
 4. Convert `docs/event-horizon/lua-samples/` and e2e fixtures to the new package shape.
+
+Status: the player UI no longer lists legacy `lua-mods/` / `.hlua` packages. They remain
+a compatibility read path only; the normal `.hmod` / `horizon-mod.toml` shape is the
+install story, and samples and e2e fixtures use it.
 
 ### Phase D — Parasite
 

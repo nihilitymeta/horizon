@@ -118,14 +118,15 @@ a fresh state. It swaps that state in only when the new declarations equal the o
 ones. Records that are fixed at start-up (hooks, blocks, items, parts, commands,
 goals, settings schema and so on) cannot change while the game runs. A change to one
 of them is refused with the names of what changed, and the old code keeps running.
-Timers set with `horizon.after` do not survive a reload. Installed `.hlua` archives
+Timers set with `horizon.after` do not survive a reload. Installed `.hmod` archives
 are not reloaded (`crates/event-horizon-lua/src/reload.rs`).
 
 ### Reloading screens and themes
 
 `horizon-ctl screen-reload [MOD]` reads the UI screens and themes (`data/<ns>/horizon/screen/`, `theme/`) of the
 mods again and swaps them in, so an edited screen file shows without a restart. It covers the mods started from a
-dev path (`--lua-mod PATH` or `EH_LUA_MODS`, whose content is published again from the folder first) and any mod whose
+dev path (`--dev-mod PATH`, or the legacy `--lua-mod` / `EH_LUA_MODS` aliases during the
+compatibility window, whose content is published again from the folder first) and any mod whose
 package is a folder. A screen that is open is refreshed to the new file and keeps what was typed in its text
 fields; if the screen was removed it closes. It re-reads only screens and themes: their sprites and lang, scripts
 (use `/luareload`) and every other kind of content wait for a restart. The reload is all or nothing: a file that
