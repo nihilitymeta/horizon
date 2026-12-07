@@ -26,7 +26,8 @@ use crate::load_order::{self, Dep, Entry, Presence};
 use crate::manifest::Power;
 use crate::powers;
 
-/// The folder under the game folder that holds the Lua mods.
+/// The legacy compatibility tree under the game folder. New Lua mods live in
+/// `horizon-mods/` as Horizon packages.
 pub const DIR: &str = "lua-mods";
 /// The script a package runs when its manifest lists none.
 pub const ENTRY: &str = "main.luau";

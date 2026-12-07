@@ -1,9 +1,9 @@
-//! The Mods screen's view of the Lua mods, as plain data. The engine (horizon-client-render) lists
-//! the ordinary mods and asks this provider for the Lua details of its `.hmod` rows, without naming
-//! a type of `event-horizon-lua`: the Lua host (platform layer) implements it and registers it
+//! The Lua details for ordinary `.hmod` rows on the Mods screen, as plain data. The engine
+//! (horizon-client-render) lists the mods and asks this provider for those details without naming a
+//! type of `event-horizon-lua`: the Lua host (platform layer) implements it and registers it
 //! before the game runs. With nothing registered, [`engine::provider`] is `None` and no Lua
-//! details are shown. Legacy `lua-mods/` packages load through their compatibility path and are
-//! not part of this listing.
+//! details are shown. Legacy `lua-mods/` packages load through their compatibility path; the
+//! screen ignores provider-only legacy entries.
 //!
 //! Reads come from data the host already holds; nothing here calls into a Lua state. Writes are
 //! checked and delivered by the host, which owns the files and the change events.

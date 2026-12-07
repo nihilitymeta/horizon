@@ -30,7 +30,7 @@ use crate::powers;
 use crate::setting_api;
 use crate::settings::{Change, Kind, Setting, SettingError, SettingSide, Value};
 
-/// The Mods screen's provider for the Lua mods of one game.
+/// The Lua details for ordinary `.hmod` rows on the Mods screen of one game.
 pub struct LuaProvider {
     /// The loaded mods, shared with the host (`LuaHost::shared_mods`).
     mods: Arc<[LuaMod]>,
@@ -172,6 +172,8 @@ impl LuaProvider {
 
 impl Provider for LuaProvider {
     fn entries(&self) -> Vec<Entry> {
+        // Provider-only legacy packages are still reported for compatibility; the Mods screen
+        // deliberately drops entries with no ordinary mod row.
         let loaded = self.mods.iter().map(|m| {
             let described = m.described();
             Entry {

@@ -166,7 +166,7 @@ fn merge_lua(entry: &mut Entry, index: usize, lua: &mod_entries::Entry) {
 }
 
 /// The Config page a row's Config button opens: a native mod's, or the Lua settings/powers of a
-/// Horizon package (or a legacy Lua mod). If a future hybrid sets both, Lua wins.
+/// Horizon `.hmod` package. If a future hybrid sets both, Lua wins.
 fn config_of(e: &Entry) -> Action {
     match (e.config, e.index, e.lua) {
         (true, _, Some(index)) => Action::ConfigLua(index),
