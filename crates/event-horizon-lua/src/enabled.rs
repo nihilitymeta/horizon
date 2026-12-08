@@ -48,7 +48,8 @@ use crate::display::Errors;
 use crate::manifest::{Power, valid_id};
 use crate::powers::{
     EXPLOSION_POWER_CEILING, EXPLOSIONS_PER_TURN_CEILING, KICKS_PER_TURN_CEILING, Limits,
-    MAPS_PER_TURN_CEILING, SPAWNS_PER_TURN_CEILING,
+    MAPS_PER_TURN_CEILING, SPAWNS_PER_TURN_CEILING, VOLUME_BYTES_CEILING, VOLUME_ENTRIES_CEILING,
+    VOLUMES_PER_MOD_CEILING,
 };
 
 /// The file's name, under the `lua-mods` folder.
@@ -279,6 +280,21 @@ fn parse_limits(caps: &toml::Table, out: &mut Limits) -> usize {
                 if (0..=i64::from(KICKS_PER_TURN_CEILING)).contains(count) =>
             {
                 out.kicks_per_turn = *count as u32;
+            }
+            ("volume_bytes", toml::Value::Integer(bytes))
+                if (0..=VOLUME_BYTES_CEILING as i64).contains(bytes) =>
+            {
+                out.volume_bytes = *bytes as u64;
+            }
+            ("volume_entries", toml::Value::Integer(count))
+                if (0..=i64::from(VOLUME_ENTRIES_CEILING)).contains(count) =>
+            {
+                out.volume_entries = *count as u32;
+            }
+            ("volumes_per_mod", toml::Value::Integer(count))
+                if (0..=i64::from(VOLUMES_PER_MOD_CEILING)).contains(count) =>
+            {
+                out.volumes_per_mod = *count as u32;
             }
             _ => ignored += 1,
         }
