@@ -499,9 +499,7 @@ fn check_node(
     }
     if let Some(bind) = &raw.bind {
         if !matches!(kind, NodeKind::Label | NodeKind::Bar | NodeKind::CodeEditor) {
-            return Err(format!(
-                "{name}: only a label, bar or code_editor has bind"
-            ));
+            return Err(format!("{name}: only a label, bar or code_editor has bind"));
         }
         if kind == NodeKind::CodeEditor && bind.starts_with('@') {
             return Err(format!(

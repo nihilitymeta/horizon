@@ -170,7 +170,12 @@ impl SignalAccess for ReadLevel<'_, '_> {
         direct: bool,
         vanilla: i32,
     ) -> i32 {
-        let vanilla = vanilla.max(mod_redstone_output(&self.game.world, pos, direction, direct));
+        let vanilla = vanilla.max(mod_redstone_output(
+            &self.game.world,
+            pos,
+            direction,
+            direct,
+        ));
         if !super::api_values::block_state::block_listens(mod_api::HookId::BlockSignal, state) {
             return vanilla;
         }
