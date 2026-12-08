@@ -77,6 +77,25 @@
       <xs:attribute name="height" type="int"/>
     </xs:complexType>
   </xs:element>
+  <xs:element name="code_editor">
+    <xs:complexType>
+      <xs:attribute name="fill" type="color"/>
+      <xs:attribute name="color" type="color"/>
+      <xs:attribute name="gutter" type="color"/>
+      <xs:attribute name="line_number" type="color"/>
+      <xs:attribute name="line_number_current" type="color"/>
+      <xs:attribute name="current_line" type="color"/>
+      <xs:attribute name="selection" type="color"/>
+      <xs:attribute name="caret" type="color"/>
+      <xs:attribute name="keyword" type="color"/>
+      <xs:attribute name="builtin" type="color"/>
+      <xs:attribute name="function" type="color"/>
+      <xs:attribute name="string" type="color"/>
+      <xs:attribute name="number" type="color"/>
+      <xs:attribute name="comment" type="color"/>
+      <xs:attribute name="tab_size" type="int"/>
+    </xs:complexType>
+  </xs:element>
   <xs:element name="item_slot">
     <xs:complexType>
       <xs:attribute name="fill" type="color"/>
@@ -98,6 +117,7 @@
         <xs:element ref="bar" minOccurs="0"/>
         <xs:element ref="text_field" minOccurs="0"/>
         <xs:element ref="item_slot" minOccurs="0"/>
+        <xs:element ref="code_editor" minOccurs="0"/>
       </xs:all>
       <xs:attribute name="parent" type="ref"/>
     </xs:complexType>

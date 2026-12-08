@@ -1,0 +1,342 @@
+//! A declared screen's code editors on the window: each one's text ([`Buffer`]) is kept with the
+//! open screen and edited here, on the client only; the mouse places the caret, drags a selection
+//! and scrolls, the keys edit, and the clipboard copies, cuts and pastes. The screen's other nodes
+//! read the caret and the edit state as `@editor.*` binds.
+
+use super::{DeclaredOpen, Game};
+use horizon_client::{
+    clipboard::Clipboard,
+    code_editor::{Buffer, Motion},
+    declared_screen::{self, Bound, EditorSpot, Theme},
+    screen_draw::{Draw, Measure},
+};
+use horizon_mod_package::content::{Node, NodeKind, Screen, style::StyleValue};
+use std::{collections::HashMap, time::Instant};
+use winit::keyboard::KeyCode;
+
+/// One editor of the open screen.
+pub(super) struct Editor {
+    pub(super) buffer: Buffer,
+}
+
+fn collect<'a>(node: &'a Node, out: &mut Vec<&'a Node>) {
+    if node.kind == NodeKind::CodeEditor {
+        out.push(node);
+    }
+    for child in &node.children {
+        collect(child, out);
+    }
+}
+
+/// A buffer for each editor of `screen`, by id, holding the synced text its bind names
+/// (`text_of`), or nothing.
+pub(super) fn build(
+    screen: &Screen,
+    theme: &Theme,
+    text_of: &dyn Fn(&str) -> Option<String>,
+) -> HashMap<String, Editor> {
+    let mut nodes = Vec::new();
+    collect(&screen.root, &mut nodes);
+    nodes
+        .into_iter()
+        .filter_map(|node| {
+            let tab = match node.style.get("tab_size") {
+                Some(StyleValue::Int(n)) => *n,
+                _ => theme.code_editor.tab_size,
+            };
+            let text = node.bind.as_deref().and_then(text_of).unwrap_or_default();
+            let buffer = Buffer::new(&text, tab.clamp(1, 8) as usize);
+            Some((node.id.clone()?, Editor { buffer }))
+        })
+        .collect()
+}
+
+/// `@editor.<value>`: the focused editor's, else the screen's first one's.
+pub(super) fn value(open: &DeclaredOpen, value: &str) -> Option<Bound> {
+    let mut nodes = Vec::new();
+    collect(&open.screen.root, &mut nodes);
+    let editor = open
+        .focus
+        .as_ref()
+        .and_then(|id| open.editors.get(id))
+        .or_else(|| {
+            nodes
+                .iter()
+                .find_map(|n| n.id.as_ref().and_then(|id| open.editors.get(id)))
+        })?;
+    let b = &editor.buffer;
+    let (line, col) = b.status();
+    Some(Bound::Number(match value {
+        "line" => line as f64,
+        "col" => col as f64,
+        "dirty" => f64::from(u8::from(b.dirty())),
+        "lines" => b.lines().len() as f64,
+        _ => return None,
+    }))
+}
+
+impl Game<'_> {
+    /// Where the open screen's editors are at the current GUI size.
+    fn declared_editor_spots(&self) -> Vec<EditorSpot> {
+        let Some(open) = self.open_declared() else {
+            return Vec::new();
+        };
+        let (w, h) = self.gui_size();
+        let laid = self.declared_laid(open, (w as i32, h as i32));
+        declared_screen::editors(&open.screen, &laid, &open.theme)
+    }
+
+    /// Draws each editor of `open` with its text over the screen laid out as `laid`.
+    pub(super) fn draw_declared_editors(
+        open: &DeclaredOpen,
+        laid: &declared_screen::Laid,
+        m: &Measure,
+        draws: &mut Vec<Draw>,
+    ) {
+        let blink = open.focus_since.elapsed().as_millis() as u64;
+        for spot in declared_screen::editors(&open.screen, laid, &open.theme) {
+            let Some(editor) = open.editors.get(&spot.id) else {
+                continue;
+            };
+            let view = spot.view(m, editor.buffer.lines().len());
+            let focus = (open.focus.as_deref() == Some(spot.id.as_str())).then_some(blink);
+            view.draw(draws, &editor.buffer, m, &spot.style, &spot.language, focus);
+        }
+    }
+
+    /// Whether an editor has the focus, so the keys and typing are its.
+    pub(super) fn declared_editor_focused(&self) -> bool {
+        self.open_declared().is_some_and(|open| {
+            open.focus
+                .as_ref()
+                .is_some_and(|id| open.editors.contains_key(id))
+        })
+    }
+
+    /// A left press: one in an editor focuses it and puts its caret under the mouse (Shift extends
+    /// the selection) and starts a drag. Whether an editor took it.
+    pub(super) fn declared_editor_click(&mut self) -> bool {
+        let spots = self.declared_editor_spots();
+        let [mx, my] = self.cursor();
+        let shift = self.has_shift_down();
+        let m = Measure(&self.gui.atlas.font);
+        let Some(spot) = self.open_declared().and_then(|open| {
+            spots.iter().rev().find(|s| {
+                open.editors
+                    .get(&s.id)
+                    .is_some_and(|e| s.view(&m, e.buffer.lines().len()).contains((mx, my)))
+            })
+        }) else {
+            return false;
+        };
+        let Some(open) = self.declared_screen.as_mut() else {
+            return false;
+        };
+        for field in open.fields.values_mut() {
+            field.focused = false;
+        }
+        open.focus = Some(spot.id.clone());
+        open.focus_since = Instant::now();
+        if let Some(editor) = open.editors.get_mut(&spot.id) {
+            let view = spot.view(&m, editor.buffer.lines().len());
+            let at = view.hit(&editor.buffer, &m, (mx, my));
+            editor.buffer.click(at, shift);
+            editor.buffer.dragging = true;
+        }
+        true
+    }
+
+    /// The left button let go: no editor drags any more.
+    pub(in crate::game) fn declared_screen_release(&mut self) {
+        if let Some(open) = self.declared_screen.as_mut() {
+            for editor in open.editors.values_mut() {
+                editor.buffer.dragging = false;
+            }
+        }
+    }
+
+    /// The mouse moved: an editor being dragged selects to it, scrolling to keep it in sight.
+    pub(in crate::game) fn declared_screen_drag(&mut self) {
+        if !self.declared_editor_focused() {
+            return;
+        }
+        let spots = self.declared_editor_spots();
+        let [mx, my] = self.cursor();
+        let m = Measure(&self.gui.atlas.font);
+        let Some(open) = self.declared_screen.as_mut() else {
+            return;
+        };
+        let Some(id) = open.focus.clone() else {
+            return;
+        };
+        let (Some(spot), Some(editor)) =
+            (spots.iter().find(|s| s.id == id), open.editors.get_mut(&id))
+        else {
+            return;
+        };
+        if editor.buffer.dragging {
+            let view = spot.view(&m, editor.buffer.lines().len());
+            let at = view.hit(&editor.buffer, &m, (mx, my));
+            editor.buffer.drag(at);
+            view.reveal(&mut editor.buffer, &m);
+        }
+    }
+
+    /// The wheel over an editor scrolls it: `dy` notches down when negative, `dx` across; Shift
+    /// turns the wheel across.
+    pub(in crate::game) fn declared_screen_scroll(&mut self, dx: f32, dy: f32) {
+        if !self.declared_screen_open() {
+            return;
+        }
+        let spots = self.declared_editor_spots();
+        let [mx, my] = self.cursor();
+        let (dx, dy) = if self.has_shift_down() {
+            (dy, 0.0)
+        } else {
+            (dx, dy)
+        };
+        let m = Measure(&self.gui.atlas.font);
+        let Some(open) = self.declared_screen.as_mut() else {
+            return;
+        };
+        for spot in spots.iter().rev() {
+            let Some(editor) = open.editors.get_mut(&spot.id) else {
+                continue;
+            };
+            let view = spot.view(&m, editor.buffer.lines().len());
+            if view.contains((mx, my)) {
+                view.wheel(&mut editor.buffer, &m, dy, dx);
+                return;
+            }
+        }
+    }
+
+    /// A key in the focused editor. Escape closes the screen; the rest edit or move, and keep the
+    /// caret in sight.
+    pub(super) fn declared_editor_key(&mut self, key: KeyCode, text: Option<&str>) {
+        if key == KeyCode::Escape {
+            return self.mod_screen_close(super::DECLARED_SCREEN_OWNER);
+        }
+        let (ctrl, shift) = (self.has_control_down(), self.has_shift_down());
+        let spots = self.declared_editor_spots();
+        let m = Measure(&self.gui.atlas.font);
+        let Some(open) = self.declared_screen.as_mut() else {
+            return;
+        };
+        let Some(id) = open.focus.clone() else {
+            return;
+        };
+        let (Some(spot), Some(editor)) =
+            (spots.iter().find(|s| s.id == id), open.editors.get_mut(&id))
+        else {
+            return;
+        };
+        let view = spot.view(&m, editor.buffer.lines().len());
+        let page = ((view.rect[3] / view.line).floor() as usize).max(1);
+        let b = &mut editor.buffer;
+        let clipboard = &mut self.clipboard;
+        match key {
+            KeyCode::Enter | KeyCode::NumpadEnter => b.newline(),
+            KeyCode::Tab if shift => b.untab(),
+            KeyCode::Tab => b.tab(),
+            KeyCode::Backspace => b.backspace(ctrl),
+            KeyCode::Delete => b.delete(ctrl),
+            KeyCode::ArrowLeft => b.go(Motion::Left { word: ctrl }, shift),
+            KeyCode::ArrowRight => b.go(Motion::Right { word: ctrl }, shift),
+            KeyCode::ArrowUp => b.go(Motion::Up(1), shift),
+            KeyCode::ArrowDown => b.go(Motion::Down(1), shift),
+            KeyCode::PageUp => b.go(Motion::Up(page), shift),
+            KeyCode::PageDown => b.go(Motion::Down(page), shift),
+            KeyCode::Home if ctrl => b.go(Motion::Start, shift),
+            KeyCode::End if ctrl => b.go(Motion::Finish, shift),
+            KeyCode::Home => b.go(Motion::Home, shift),
+            KeyCode::End => b.go(Motion::End, shift),
+            KeyCode::KeyA if ctrl => b.select_all(),
+            KeyCode::KeyC if ctrl => {
+                if let Some(text) = b.selected_text() {
+                    clipboard.set(&text);
+                }
+            }
+            KeyCode::KeyX if ctrl => {
+                if let Some(text) = b.cut() {
+                    clipboard.set(&text);
+                }
+            }
+            KeyCode::KeyV if ctrl => b.insert(&clipboard.get()),
+            KeyCode::KeyZ if ctrl && shift => {
+                b.redo();
+            }
+            KeyCode::KeyZ | KeyCode::KeyY if ctrl => {
+                if key == KeyCode::KeyY {
+                    b.redo();
+                } else {
+                    b.undo();
+                }
+            }
+            _ if ctrl => return,
+            _ => {
+                let Some(text) = text else {
+                    return;
+                };
+                let clean: String = text.chars().filter(|c| !c.is_control()).collect();
+                if clean.is_empty() {
+                    return;
+                }
+                b.insert(&clean);
+            }
+        }
+        view.reveal(b, &m);
+        open.focus_since = Instant::now();
+    }
+
+    /// Text typed into the focused editor (a committed character, an input method's text, or
+    /// `horizon-ctl type`, whose line breaks and tabs are kept). Whether an editor took it.
+    pub(super) fn declared_editor_type(&mut self, text: &str) -> bool {
+        if !self.declared_editor_focused() {
+            return false;
+        }
+        let spots = self.declared_editor_spots();
+        let m = Measure(&self.gui.atlas.font);
+        let Some(open) = self.declared_screen.as_mut() else {
+            return false;
+        };
+        let Some(id) = open.focus.clone() else {
+            return false;
+        };
+        if let (Some(spot), Some(editor)) =
+            (spots.iter().find(|s| s.id == id), open.editors.get_mut(&id))
+        {
+            editor.buffer.insert(text);
+            spot.view(&m, editor.buffer.lines().len())
+                .reveal(&mut editor.buffer, &m);
+            open.focus_since = Instant::now();
+        }
+        true
+    }
+
+    /// The open screen's editors for `screen-inspect`: each one's caret, size, whether it is
+    /// edited, its scroll and the start of its text.
+    pub(super) fn declared_editors_inspect(open: &DeclaredOpen) -> Vec<serde_json::Value> {
+        let mut editors: Vec<_> = open
+            .editors
+            .iter()
+            .map(|(id, e)| {
+                let b = &e.buffer;
+                let (line, col) = b.status();
+                serde_json::json!({
+                    "id": id,
+                    "focused": open.focus.as_deref() == Some(id.as_str()),
+                    "line": line,
+                    "col": col,
+                    "lines": b.lines().len(),
+                    "dirty": b.dirty(),
+                    "selection": b.selected_text().map(|t| t.chars().count()),
+                    "scroll": b.scroll,
+                    "head": b.lines().iter().take(3).cloned().collect::<Vec<_>>(),
+                })
+            })
+            .collect();
+        editors.sort_by_key(|e| e["id"].as_str().map(str::to_owned));
+        editors
+    }
+}

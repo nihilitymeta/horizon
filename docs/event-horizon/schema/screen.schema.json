@@ -105,16 +105,36 @@
           "$ref": "#/definitions/edges"
         },
         "font": {
-          "description": "A label's TrueType font, <namespace>:<path>: the mod's assets/<namespace>/font/<path>.ttf. A font the mod does not ship draws in the pack's font.",
+          "description": "A label's or code_editor's TrueType font, <namespace>:<path>: the mod's assets/<namespace>/font/<path>.ttf. A font the mod does not ship draws in the pack's font.",
           "$ref": "#/definitions/sprite"
         },
         "size": {
-          "description": "A label's text size in the screen's units, 1 to 256 (8 by default with a font).",
+          "description": "A label's or code_editor's text size in the screen's units, 1 to 256 (8 by default with a font).",
           "anyOf": [
             { "type": "integer", "minimum": 1, "maximum": 256 },
             { "type": "string", "pattern": "^[0-9]{1,3}$" }
           ]
         },
+        "line_height": {
+          "description": "A code_editor's line pitch in the screen's units, 1 to 256 (one and a half lines of text by default).",
+          "anyOf": [
+            { "type": "integer", "minimum": 1, "maximum": 256 },
+            { "type": "string", "pattern": "^[0-9]{1,3}$" }
+          ]
+        },
+        "tab_size": { "description": "A code_editor's tab stop: the spaces Tab inserts, 1 to 8.", "$ref": "#/definitions/int" },
+        "gutter": { "$ref": "#/definitions/color" },
+        "line_number": { "$ref": "#/definitions/color" },
+        "line_number_current": { "$ref": "#/definitions/color" },
+        "current_line": { "$ref": "#/definitions/color" },
+        "selection": { "$ref": "#/definitions/color" },
+        "caret": { "$ref": "#/definitions/color" },
+        "keyword": { "$ref": "#/definitions/color" },
+        "builtin": { "$ref": "#/definitions/color" },
+        "function": { "$ref": "#/definitions/color" },
+        "string": { "$ref": "#/definitions/color" },
+        "number": { "$ref": "#/definitions/color" },
+        "comment": { "$ref": "#/definitions/color" },
         "shadow": { "$ref": "#/definitions/flag" }
       }
     },
@@ -123,9 +143,9 @@
       "additionalProperties": false,
       "required": ["type"],
       "properties": {
-        "type": { "enum": ["panel", "row", "column", "label", "button", "bar", "text_field", "item_slot", "player_inventory", "image"] },
+        "type": { "enum": ["panel", "row", "column", "label", "button", "bar", "text_field", "item_slot", "player_inventory", "image", "code_editor"] },
         "id": {
-          "description": "Required on a button and a text_field. Optional on an item_slot and a player_inventory.",
+          "description": "Required on a button, a text_field and a code_editor. Optional on an item_slot and a player_inventory.",
           "type": "string",
           "pattern": "^[a-z0-9_]{1,32}$"
         },
@@ -141,22 +161,26 @@
           "minimum": 1,
           "maximum": 256
         },
+        "language": {
+          "description": "What a code_editor's text is written in, for its colours: lua, or plain (no colours, the default). Only a code_editor has language.",
+          "enum": ["lua", "plain"]
+        },
         "text": {
           "description": "A translation key, never a sentence. Only a label, button or text_field has text; a text_field's text is the hint shown while it is empty.",
           "type": "string",
           "pattern": "^[a-z0-9_.-]{1,128}$"
         },
         "bind": {
-          "description": "<namespace>:<name>.<field>: a synced attachment field, read only. Only a label or bar has bind; a text_field has neither bind nor children.",
+          "description": "<namespace>:<name>.<field>: a synced attachment field, read only. Only a label, bar or code_editor has bind; a code_editor starts with the bound text. A label or bar may instead read the screen's code editor: @editor.line, @editor.col (the caret, from 1), @editor.dirty (1 when edited since loaded or saved) or @editor.lines. A text_field has neither bind nor children.",
           "type": "string",
-          "pattern": "^[a-z0-9_.-]+:[a-z0-9_./-]{1,64}\\.[a-z0-9_]{1,32}$"
+          "pattern": "^([a-z0-9_.-]+:[a-z0-9_./-]{1,64}\\.[a-z0-9_]{1,32}|@editor\\.(line|col|dirty|lines))$"
         },
         "args": {
           "description": "A label's translation arguments (only a label with text, at most 8): {name} in its text is the value the bind reads, a number or a string.",
           "type": "object",
           "maxProperties": 8,
           "propertyNames": { "pattern": "^[a-z0-9_]{1,32}$" },
-          "additionalProperties": { "type": "string", "pattern": "^[a-z0-9_.-]+:[a-z0-9_./-]{1,64}\\.[a-z0-9_]{1,32}$" }
+          "additionalProperties": { "type": "string", "pattern": "^([a-z0-9_.-]+:[a-z0-9_./-]{1,64}\\.[a-z0-9_]{1,32}|@editor\\.(line|col|dirty|lines))$" }
         },
         "style": {
           "$ref": "#/definitions/style"

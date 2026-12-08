@@ -14,6 +14,12 @@ pub const MAX_SCREEN_NODES: usize = 256;
 pub const MAX_SCREEN_DEPTH: usize = 16;
 /// The most translation arguments a label binds.
 pub const MAX_ARGS: usize = 8;
+/// The languages a code_editor colours. `plain` colours nothing.
+pub const LANGUAGES: &[&str] = &["lua", "plain"];
+/// The values a code_editor gives the screen's other nodes, read as `@editor.<value>` binds: the
+/// caret's line and column (from 1), 1 when the text differs from what was loaded or last saved,
+/// and the number of lines. The open screen's focused editor gives them, else its first one.
+pub const EDITOR_VALUES: &[&str] = &["line", "col", "dirty", "lines"];
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NodeKind {
@@ -28,6 +34,8 @@ pub enum NodeKind {
     PlayerInventory,
     /// A GUI sprite at a size, optionally tinted: an icon.
     Image,
+    /// A multi-line text editor with line numbers and syntax colours, edited on the client.
+    CodeEditor,
 }
 
 impl NodeKind {
@@ -44,6 +52,7 @@ impl NodeKind {
             NodeKind::ItemSlot => "item_slot",
             NodeKind::PlayerInventory => "player_inventory",
             NodeKind::Image => "image",
+            NodeKind::CodeEditor => "code_editor",
         }
     }
 }
@@ -62,6 +71,8 @@ pub struct Node {
     pub args: BTreeMap<String, String>,
     /// The most characters a text field takes, 1 to 256; only a text field has it.
     pub max_length: Option<u16>,
+    /// What a code_editor's text is written in ([`LANGUAGES`]); only a code_editor has it.
+    pub language: Option<String>,
     /// The index of an item slot in the menu's slots; only an item slot has it, and it has one.
     pub slot: Option<u16>,
     /// Overrides of the theme for this node; keys are property names without the element.
@@ -112,6 +123,7 @@ struct RawNode {
     #[serde(default)]
     args: BTreeMap<String, String>,
     max_length: Option<u16>,
+    language: Option<String>,
     slot: Option<u16>,
     #[serde(default, deserialize_with = "deserialize_style")]
     style: BTreeMap<String, String>,
@@ -265,6 +277,7 @@ fn parse_xml(name: &str, bytes: &[u8]) -> Result<RawScreen, String> {
                     bind: None,
                     args: BTreeMap::new(),
                     max_length: None,
+                    language: None,
                     slot: None,
                     style: BTreeMap::new(),
                     children: Vec::new(),
@@ -290,6 +303,7 @@ fn parse_xml(name: &str, bytes: &[u8]) -> Result<RawScreen, String> {
                         "id" => &mut node.id,
                         "text" => &mut node.text,
                         "bind" => &mut node.bind,
+                        "language" => &mut node.language,
                         _ => {
                             return Err(format!(
                                 "{name}: <{}> has no attribute {key:?}",
@@ -392,6 +406,15 @@ pub(super) fn check_ref(name: &str, field: &str, value: &str) -> Result<(), Stri
 /// `<namespace>:<name>.<field>`, split at the last '.': the namespace is one the mod owns,
 /// the name `[a-z0-9_./-]` of 1 to 64, the field `[a-z0-9_]` of 1 to 32.
 fn check_bind(name: &str, bind: &str, namespaces: &[String]) -> Result<(), String> {
+    if let Some(value) = bind.strip_prefix("@editor.") {
+        if !EDITOR_VALUES.contains(&value) {
+            return Err(format!(
+                "{name}: bind {bind:?}: an editor gives {}",
+                EDITOR_VALUES.join(", ")
+            ));
+        }
+        return Ok(());
+    }
     let bad = || format!("{name}: bind {bind:?} is <namespace>:<name>.<field>");
     let (target, field) = bind.rsplit_once('.').ok_or_else(bad)?;
     let (namespace, path) = target.split_once(':').ok_or_else(bad)?;
@@ -435,9 +458,10 @@ fn check_node(
         "item_slot" => NodeKind::ItemSlot,
         "player_inventory" => NodeKind::PlayerInventory,
         "image" => NodeKind::Image,
+        "code_editor" => NodeKind::CodeEditor,
         other => {
             return Err(format!(
-                "{name}: unknown node type {other:?} (panel, row, column, label, button, bar, text_field, item_slot, player_inventory or image)"
+                "{name}: unknown node type {other:?} (panel, row, column, label, button, bar, text_field, item_slot, player_inventory, image or code_editor)"
             ));
         }
     };
@@ -474,8 +498,13 @@ fn check_node(
         }
     }
     if let Some(bind) = &raw.bind {
-        if !matches!(kind, NodeKind::Label | NodeKind::Bar) {
-            return Err(format!("{name}: only a label or bar has bind"));
+        if !matches!(kind, NodeKind::Label | NodeKind::Bar | NodeKind::CodeEditor) {
+            return Err(format!("{name}: only a label, bar or code_editor has bind"));
+        }
+        if kind == NodeKind::CodeEditor && bind.starts_with('@') {
+            return Err(format!(
+                "{name}: a code_editor's bind is the synced text it starts with, not {bind:?}"
+            ));
         }
         check_bind(name, bind, namespaces)?;
     }
@@ -489,6 +518,9 @@ fn check_node(
         NodeKind::Bar if raw.bind.is_none() => return Err(format!("{name}: a bar needs bind")),
         NodeKind::TextField if raw.id.is_none() => {
             return Err(format!("{name}: a text_field needs an id"));
+        }
+        NodeKind::CodeEditor if raw.id.is_none() => {
+            return Err(format!("{name}: a code_editor needs an id"));
         }
         NodeKind::Image if !props.contains_key("sprite") => {
             return Err(format!("{name}: an image needs a sprite in its style"));
@@ -519,6 +551,17 @@ fn check_node(
             return Err(format!("{name}: max_length {max} is 1 to 256"));
         }
     }
+    if let Some(language) = &raw.language {
+        if kind != NodeKind::CodeEditor {
+            return Err(format!("{name}: only a code_editor has language"));
+        }
+        if !LANGUAGES.contains(&language.as_str()) {
+            return Err(format!(
+                "{name}: language {language:?} is one of {}",
+                LANGUAGES.join(", ")
+            ));
+        }
+    }
     match (kind, raw.slot) {
         (NodeKind::ItemSlot, None) => return Err(format!("{name}: an item_slot needs a slot")),
         (NodeKind::ItemSlot, Some(_)) => {}
@@ -542,6 +585,7 @@ fn check_node(
         bind: raw.bind,
         args: raw.args,
         max_length: raw.max_length,
+        language: raw.language,
         slot: raw.slot,
         style: props,
         children,

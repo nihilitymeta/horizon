@@ -327,6 +327,47 @@ instead of vanilla's GUI. All of these are a node's own style, not a theme's:
   `wetware-circuits-test`), IBM Plex Mono (OFL, its licence at the mod's root: the content fence takes no text file under `assets/`) and placeholder icons, written by
   hand from the Figma frame's values. `horizon-ctl screen-open horizon_parasite_mod:script_terminal_mock`.
 
+## Code editor (built, 2026-12-07, EVE-68)
+
+A `code_editor` node is a multi-line text editor, edited on the client only: nothing reaches the server until
+the screen saves it (EVE-70).
+
+```json
+{"type": "code_editor", "id": "buffer", "language": "lua", "bind": "ns:files.open",
+ "style": {"font": "ns:plex_mono", "size": 13, "line_height": 22, "padding": "10 0 10 0", "grow": 1}}
+```
+
+- **Its text:** the synced string its `bind` names when the screen opens (none: empty); `screen-reload` keeps
+  an editor's text, caret and undo. Following a bind that changes while the screen is open waits for the screen
+  model (EVE-69).
+- **Editing:** a caret and a selection under the mouse (a press places, Shift extends, a drag selects);
+  arrows (Ctrl by word), Home (the indent, then the line's start), End, Ctrl+Home and Ctrl+End, Page Up and Down;
+  Enter keeps the line's indent; Tab inserts spaces to the next stop or indents the selected lines, Shift+Tab
+  takes one stop off; Backspace and Delete (Ctrl by word); Ctrl+A, C, X, V through the system clipboard; Ctrl+Z
+  undoes, Ctrl+Y or Ctrl+Shift+Z redoes, a typed word one step at a time. Escape closes the screen. A text holds
+  at most 256 KiB.
+- **Drawing:** the gutter's numbers right-aligned, the caret line filled across the gutter, the selection, the
+  caret blinking while the editor has the focus; scrolled by the wheel (Shift turns it across) and kept on the
+  caret. A tab in a loaded text is drawn as `tab_size` spaces and stays a tab. Only the lines in sight are drawn.
+- **Colours:** `language` is `lua` or `plain`. Lua's tokenizer colours keywords, builtins (`print`, `pairs`,
+  `string`, `self`...), strings and long strings, numbers, comments and long comments over lines, and as functions
+  the names called (`find(`, `require "x"`), declared (`function a.b:c`, `local function f`, `f = function`) and,
+  anywhere in the file, a declared function's name (the mock's `door:on("interact", onInteract)`).
+- **Looks:** a theme's (or the node's) `code_editor` element: `fill`, `color`, `gutter`, `line_number`,
+  `line_number_current`, `current_line`, `selection`, `caret`, `keyword`, `builtin`, `function`, `string`,
+  `number`, `comment` and `tab_size`. The node's own style adds `font`, `size`, `line_height` and `padding`.
+  Without a font the editor draws in the pack's font.
+- **What it tells the screen:** a label or bar binds `@editor.line`, `@editor.col` (the caret, from 1),
+  `@editor.dirty` (1 once edited, 0 again when undone back or saved) or `@editor.lines`: the focused editor's,
+  else the screen's first. The status bar's `"Ln {line}, Col {col}"` follows the caret without the server.
+- **Code:** `crates/horizon-client-render/src/code_editor.rs` (the buffer, the tokenizer, the painting);
+  `declared_screen::editors` places them; `game/modding/declared_screens/editors.rs` keeps one per editor and
+  takes the keys, mouse, wheel and clipboard. `screen-inspect` lists each editor's caret, size, dirty flag and
+  scroll.
+- **Try it:** the parasite mod's `horizon_parasite_mod:script_terminal_editor` is the mock with a live editor
+  for its buffer: `horizon-ctl screen-open horizon_parasite_mod:script_terminal_editor`, click in the buffer, then
+  `horizon-ctl type "$(cat some.lua)"`.
+
 ## Slots and menus (built, 2026-12-02, issue #99)
 
 - An `item_slot` node places one slot of the screen's menu: `{"type": "item_slot", "slot": 3}` or
