@@ -211,6 +211,9 @@ explosions_per_turn = 4     # the most explosions one hook turn may cause (defau
 spawns_per_turn = 64        # the most item and mob spawns one hook turn may cause (default 64, ceiling 1024)
 maps_per_turn = 8           # the most map pictures (`send_map`) one hook turn may send (default 8, ceiling 64)
 kicks_per_turn = 1          # the most players one hook turn may disconnect (default 1, ceiling 8)
+volume_bytes = 1048576      # the most bytes one volume's files may hold (default 1 MiB, ceiling 64 MiB)
+volume_entries = 256        # the most files and folders one volume may hold (default 256, ceiling 4096)
+volumes_per_mod = 4096      # the most volumes one mod may have (default 4096, ceiling 65536)
 ```
 
 A value that is missing, negative, not a whole number (for the counts), not a
@@ -728,6 +731,43 @@ also returns 1 when it cannot write or an existing file differs and `--force` is
 usage error or a path that is neither a folder nor a `.hmod` archive.
 `--list` shows which Lua mods a game folder and dev paths give, and their status.
 `emit-types <dir>` writes `horizon.d.luau` and a `.luaurc` for `luau-lsp`.
+
+## Volumes: files in the world save
+
+`horizon.volume(id)` gives a mod a drive of files, as ComputerCraft gives each computer one
+(`volumes.rs`, EVE-74). An id is 1 to 64 of `a-z`, `0-9`, `_` and `-`; a circuit's or computer's
+id is the usual one. A `VolumeRef` has `list`, `read`, `write`, `append`, `delete`, `exists`,
+`is_dir`, `mkdir`, `move`, `copy`, `size` and `free`; `horizon.copy_volume(from, to)` copies one
+volume's files into an empty one. Lua strings are binary safe, so a file holds any bytes.
+
+```luau
+local volume = horizon.volume(circuit_id)
+volume:write("startup.lua", source)
+for _, name in ipairs(volume:list("/")) do
+	horizon.log(name .. (volume:is_dir(name) and "/" or ""))
+end
+local text = volume:read("startup.lua") -- nil when there is no such file
+```
+
+- **Where:** the save's `horizon-mod-data/event_horizon_lua/volumes/<mod id>/<volume id>/`, through
+  the platform's per-save file service. The files go with the save when it is copied, backed up or
+  deleted. A mod names only ids, so it reaches only its own volumes and needs no power.
+- **Server only:** a client turn has no volume, and files are never sent to clients. Send a player
+  what they need (a screen's model, a chat line).
+- **Paths** are relative and `/`-separated. `""`, `"/"` and `"."` name the root; `..` is refused.
+  A name is up to 64 bytes of ASCII letters, digits, space, `_`, `-`, `.` and `+`, not ending in
+  `.` or a space; a path has at most 8 parts.
+- **Calls:** `read` gives nil for a missing file. `list` of a file or a missing folder raises.
+  `delete` of a folder removes everything in it, and deleting a missing path does nothing.
+  `move` and `copy` refuse a target that exists. `size` of a folder is 0. `copy_volume` refuses a
+  target volume that holds anything.
+- **Quotas** are the owner's (`volume_bytes`, `volume_entries`, `volumes_per_mod` in
+  [`[limits]`](#owner-limits-compatibility-enabledtoml-limits)). A call that would go over one
+  raises with the reason and changes nothing. A volume emptied by deletes keeps its place in
+  `volumes_per_mod`: the file service removes files, not folders.
+- **Writes** replace a file at once (a temp file, then a rename): a reader never sees half of one.
+- **Costs:** a read 2 units of the turn's budget, a write 10, `copy_volume` 50. Usage is counted
+  by walking the volume once per turn, until the turn writes to it.
 
 ## The Mods screen
 

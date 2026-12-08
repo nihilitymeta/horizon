@@ -25,6 +25,24 @@ export type Compound = { [string]: any }
 -- The options of `attachment_set`: both default to false.
 export type AttachmentOpts = { sync: boolean?, copy_on_death: boolean? }
 
+-- A volume (volumes.rs, EVE-74): a mod's drive of files in the world save, found by its id (1 to 64 of
+-- a-z, 0-9, _ and -). Paths are relative and `/`-separated; "" and "/" are the root; `..` is refused.
+-- Server turns only; a refused call (a bad path, a full volume) raises with the reason.
+export type VolumeRef = {
+	list: (VolumeRef, path: string) -> { string },
+	read: (VolumeRef, path: string) -> string?,
+	write: (VolumeRef, path: string, data: string) -> (),
+	append: (VolumeRef, path: string, data: string) -> (),
+	delete: (VolumeRef, path: string) -> (),
+	exists: (VolumeRef, path: string) -> boolean,
+	is_dir: (VolumeRef, path: string) -> boolean,
+	mkdir: (VolumeRef, path: string) -> (),
+	move: (VolumeRef, from: string, to: string) -> (),
+	copy: (VolumeRef, from: string, to: string) -> (),
+	size: (VolumeRef, path: string) -> number,
+	free: (VolumeRef) -> number,
+}
+
 -- A config file (declare.rs OWNED_HOOKS): the event field of the config hooks. Only the mod that owns
 -- the file's namespace runs their handlers. `text` is the file's contents.
 export type ConfigFile = { mod_id: string, file: string, text: string }
@@ -329,6 +347,8 @@ export type HorizonApi = {
 	attachment_get: (holder: EntityRef | PlayerRef | BlockEntityRef, name: string) -> any,
 	attachment_set: (holder: EntityRef | PlayerRef | BlockEntityRef, name: string, value: any, opts: AttachmentOpts?) -> boolean,
 	attachment_remove: (holder: EntityRef | PlayerRef | BlockEntityRef, name: string) -> boolean,
+	volume: (id: string) -> VolumeRef,
+	copy_volume: (from: string | VolumeRef, to: string | VolumeRef) -> (),
 	log: (message: string) -> (),
 	-- `horizon.setting(key)`: the current value of a setting the mod declares in its manifest (`[[settings]]`),
 	-- read from the player's `config/<mod>/settings.toml` or its default. A toggle is a boolean, a slider a

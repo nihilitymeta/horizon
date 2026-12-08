@@ -1694,6 +1694,7 @@ fn runtime_table(
         })?,
     )?;
     crate::attachments::install(lua, &horizon, id)?;
+    crate::volumes::install(lua, &horizon)?;
     let id = id.to_string();
     let limit = Mutex::new(RateLimit::new(LOG_BURST, LOG_PER_SECOND));
     horizon.raw_set(

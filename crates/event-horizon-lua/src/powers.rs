@@ -170,6 +170,25 @@ pub const DEFAULT_EXPLOSIONS_PER_TURN: u32 = 4;
 /// The most explosions per turn an owner may set (`explosions_per_turn`); a hard ceiling in code.
 pub const EXPLOSIONS_PER_TURN_CEILING: u32 = 64;
 
+/// The default most bytes the files of one volume may hold (`[limits] volume_bytes`, `volumes.rs`):
+/// ComputerCraft's 1 MB for a computer.
+pub const DEFAULT_VOLUME_BYTES: u64 = 1 << 20;
+
+/// The most bytes per volume an owner may set (`volume_bytes`); a hard ceiling in code.
+pub const VOLUME_BYTES_CEILING: u64 = 64 << 20;
+
+/// The default most entries, files and folders alike, one volume may hold (`[limits] volume_entries`).
+pub const DEFAULT_VOLUME_ENTRIES: u32 = 256;
+
+/// The most entries per volume an owner may set (`volume_entries`); a hard ceiling in code.
+pub const VOLUME_ENTRIES_CEILING: u32 = 4096;
+
+/// The default most volumes one mod may have (`[limits] volumes_per_mod`).
+pub const DEFAULT_VOLUMES_PER_MOD: u32 = 4096;
+
+/// The most volumes per mod an owner may set (`volumes_per_mod`); a hard ceiling in code.
+pub const VOLUMES_PER_MOD_CEILING: u32 = 65_536;
+
 /// The owner's limits on the guard, read from `[limits]` in `enabled.toml` (see `enabled.rs`). A mod never
 /// reads or changes them, and an owner's value above a ceiling, or an invalid one, is the default instead.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -184,6 +203,12 @@ pub struct Limits {
     pub maps_per_turn: u32,
     /// The most `disconnect` calls one hook turn may make.
     pub kicks_per_turn: u32,
+    /// The most bytes the files of one volume may hold (`volumes.rs`).
+    pub volume_bytes: u64,
+    /// The most entries, files and folders alike, one volume may hold.
+    pub volume_entries: u32,
+    /// The most volumes one mod may have.
+    pub volumes_per_mod: u32,
 }
 
 impl Default for Limits {
@@ -194,6 +219,9 @@ impl Default for Limits {
             spawns_per_turn: DEFAULT_SPAWNS_PER_TURN,
             maps_per_turn: DEFAULT_MAPS_PER_TURN,
             kicks_per_turn: DEFAULT_KICKS_PER_TURN,
+            volume_bytes: DEFAULT_VOLUME_BYTES,
+            volume_entries: DEFAULT_VOLUME_ENTRIES,
+            volumes_per_mod: DEFAULT_VOLUMES_PER_MOD,
         }
     }
 }
@@ -807,6 +835,7 @@ mod tests {
             spawns_per_turn: 2,
             maps_per_turn: 1,
             kicks_per_turn: 1,
+            ..Limits::default()
         };
         let high = Limits {
             explosion_power: 64.0,
@@ -814,6 +843,7 @@ mod tests {
             spawns_per_turn: 100,
             maps_per_turn: 10,
             kicks_per_turn: 8,
+            ..Limits::default()
         };
         let refusal = guard(
             "LevelRef::explode",
