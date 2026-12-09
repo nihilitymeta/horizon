@@ -55,7 +55,7 @@ pub fn grant_namespace(owner: &str, namespace: &str) -> Result<(), String> {
     }
     if namespace != owner && held_by_code(namespace) {
         return Err(format!(
-            "namespace {namespace:?} is the id of another loaded package"
+            "namespace {namespace:?} is the id of another loaded code package"
         ));
     }
     let mut grants = GRANTS
@@ -239,7 +239,7 @@ mod grant_tests {
     fn the_id_of_another_loaded_package_is_refused() {
         crate::world::phase::with_test_packages(&["grant_loaded_pkg"], || {
             let err = grant_namespace("grant_host_h", "grant_loaded_pkg").unwrap_err();
-            assert!(err.contains("another loaded package"), "got {err}");
+            assert!(err.contains("another loaded code package"), "got {err}");
             // The owner's own id is not "another" package.
             crate::world::phase::with_test_packages(&["grant_host_i"], || {
                 grant_namespace("grant_host_i", "grant_host_i").unwrap();
