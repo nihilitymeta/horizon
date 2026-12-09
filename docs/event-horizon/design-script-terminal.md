@@ -147,7 +147,7 @@ The same for circuits:
 - **The circuit item holds an id** (`custom_data`: `{circuit: "<uuid>", label?}`): a few bytes, so slot sync,
   chests and saves stay cheap, and no NBT string limit applies to programs.
 - **Files live in a volume in the world save,** under the mod's own folder
-  (`<world>/event_horizon/<mod id>/volumes/<volume id>/`). One volume per circuit, and later one per program disk.
+  (`<world>/horizon-mod-data/event_horizon_lua/volumes/<mod id>/<volume id>/`, through the platform's per-save file service). One volume per circuit, and later one per program disk.
   Server only: the source isn't synced to clients (the lore's "Sync" line). The terminal is sent the files it
   opens.
 - **A mod reaches volumes through a new host verb family** (Rust), scoped to its own folder:
