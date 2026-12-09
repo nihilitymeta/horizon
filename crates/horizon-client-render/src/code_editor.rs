@@ -65,6 +65,8 @@ pub struct Buffer {
     /// A mouse button held since a press in the text: moving it selects.
     pub dragging: bool,
     colours: RefCell<Option<(u64, String, Vec<Vec<(Range<usize>, Token)>>)>>,
+    /// The widest line's width in GUI pixels, for the text `id` drawn in a face with a tab size.
+    widest: RefCell<Option<(u64, Face, usize, f32)>>,
 }
 
 impl Buffer {
@@ -84,6 +86,7 @@ impl Buffer {
             scroll: [0.0; 2],
             dragging: false,
             colours: RefCell::new(None),
+            widest: RefCell::new(None),
         };
         buffer.load(text);
         buffer
@@ -273,8 +276,12 @@ impl Buffer {
     pub fn tab(&mut self) {
         match self.selection() {
             Some((a, b)) if a.line != b.line => {
-                self.checkpoint(Edit::Other, true);
                 let pad = " ".repeat(self.tab_size);
+                if self.bytes() + pad.len() * (b.line - a.line + 1) > MAX_BYTES {
+                    // The indent would take the text past its cap: nothing changes.
+                    return;
+                }
+                self.checkpoint(Edit::Other, true);
                 for line in a.line..=b.line {
                     self.lines[line].insert_str(0, &pad);
                 }
@@ -985,16 +992,30 @@ impl View {
     /// The farthest the text scrolls, in screen units: right, down.
     fn max_scroll(&self, buffer: &Buffer, m: &Measure) -> [f32; 2] {
         let [_, _, w, h] = self.text_area();
-        let widest = buffer
-            .lines
-            .iter()
-            .map(|l| self.face.width(m, l, buffer.tab_size))
-            .fold(0.0_f32, f32::max);
+        let widest = self.widest(buffer, m);
         let tall = buffer.lines.len() as f32 * self.line;
         [
             ((widest + self.line - w) / self.unit).max(0.0),
             ((tall - h) / self.unit).max(0.0),
         ]
+    }
+
+    /// The widest line's width, measured again only when the text, the face or the tab size
+    /// changed since the last time.
+    fn widest(&self, buffer: &Buffer, m: &Measure) -> f32 {
+        let mut cached = buffer.widest.borrow_mut();
+        if let Some((id, face, tab, width)) = &*cached
+            && (*id, face, *tab) == (buffer.id, &self.face, buffer.tab_size)
+        {
+            return *width;
+        }
+        let width = buffer
+            .lines
+            .iter()
+            .map(|l| self.face.width(m, l, buffer.tab_size))
+            .fold(0.0_f32, f32::max);
+        *cached = Some((buffer.id, self.face.clone(), buffer.tab_size, width));
+        width
     }
 
     fn clamp(&self, buffer: &mut Buffer, m: &Measure) {
@@ -1254,6 +1275,22 @@ mod tests {
         assert_eq!(b.text(), "  a \n  bb");
         b.untab();
         assert_eq!(b.text(), "a \nbb");
+    }
+
+    /// Indenting a selection of lines never takes the text past its cap.
+    #[test]
+    fn indenting_lines_stays_under_the_byte_cap() {
+        // Room for one more byte, over two lines.
+        let full = format!("{}\nb", "a".repeat(MAX_BYTES - 3));
+        let mut b = Buffer::new(&full, 4);
+        b.select_all();
+        b.tab();
+        assert_eq!(b.text(), full, "the indent would not fit: nothing changes");
+        assert!(!b.dirty());
+        let mut b = Buffer::new("a\nb", 4);
+        b.select_all();
+        b.tab();
+        assert_eq!(b.text(), "    a\n    b");
     }
 
     /// A selection over lines is cut whole, and pasting text with line breaks splits the line it
