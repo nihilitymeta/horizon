@@ -277,7 +277,7 @@ for one id are refused). It sets properties per element, and may build on a `par
 Screens are laid out with flexbox (the `taffy` crate), the model Figma's auto layout uses, so a frame from a
 design file maps onto nodes one to one (`declared_screen::layout`).
 
-- **Containers:** a column stacks down, a row across, and a panel across unless its `direction` is `column`.
+- **Containers:** a column stacks down, a row across, and a panel down unless its `direction` is `row`.
   The theme's `gap` and a panel's `padding` still apply; a node's style can now set `padding` as one length or
   four (`"0 16 0 16"`, top right bottom left), and `justify` (`start`, `center`, `end`, `space_between`,
   `space_around`, `space_evenly`) and `align` (`start`, `center`, `end`, `stretch`) on any container.
