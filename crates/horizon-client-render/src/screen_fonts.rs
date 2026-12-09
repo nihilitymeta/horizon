@@ -67,8 +67,14 @@ static FONTS: LazyLock<RwLock<Registered>> = LazyLock::new(|| {
     })
 });
 
+/// The largest font file a screen may register (a mod's content files are capped at the same).
+pub const MAX_FONT_BYTES: usize = 16 << 20;
+
 /// Registers (or replaces) the TrueType or OpenType font `id` from its file's bytes.
 pub fn register(id: &str, bytes: Vec<u8>) -> Result<(), String> {
+    if bytes.len() > MAX_FONT_BYTES {
+        return Err(format!("font {id}: over {} MiB", MAX_FONT_BYTES >> 20));
+    }
     let font = FontArc::try_from_vec(bytes).map_err(|e| format!("font {id}: {e}"))?;
     let mut fonts = FONTS.write().unwrap_or_else(|e| e.into_inner());
     match fonts.fonts.iter_mut().find(|(name, _)| name == id) {
@@ -142,6 +148,11 @@ struct Cache {
     pending: Vec<crate::font::Patch>,
     atlas: usize,
     generation: u64,
+    /// A glyph or corner found no room this frame: the region starts over at the frame's end.
+    full: bool,
+    /// The frame began with an empty region: when it fills anyway, what the screen shows needs
+    /// more than the region holds, so starting over would only rasterize it all again.
+    started_empty: bool,
 }
 
 thread_local! {
@@ -158,31 +169,64 @@ fn with_cache<R>(atlas: &HudAtlas, generation: u64, f: impl FnOnce(&mut Cache) -
             pending: Vec::new(),
             atlas: id,
             generation,
+            full: false,
+            started_empty: true,
         });
         if cache.atlas != id || cache.generation != generation {
             cache.atlas = id;
             cache.generation = generation;
-            cache.entries.clear();
-            cache.shelf = (0, 0, 0);
             cache.pending.clear();
+            cache.start_over();
         }
         f(cache)
     })
 }
 
+/// Whether a `w x h` mask fits the region at all: anything larger is refused before its pixels
+/// are allocated.
+fn fits(atlas: &HudAtlas, w: u32, h: u32) -> bool {
+    atlas
+        .sprites
+        .get(ATLAS_REGION)
+        .is_some_and(|region| w <= region.w && h <= region.h)
+}
+
 impl Cache {
-    /// Reserves `w x h` pixels of the region; on overflow forgets everything and starts over.
+    fn start_over(&mut self) {
+        self.entries.clear();
+        self.shelf = (0, 0, 0);
+        self.full = false;
+        self.started_empty = true;
+    }
+
+    /// The end of a frame: a region that filled up starts over, unless it was already empty
+    /// when the frame began. What did not fit stays undrawn (cached as such, so it is not
+    /// rasterized again every frame) until a glyph not seen yet misses.
+    fn end_frame(&mut self) {
+        if self.full && !self.started_empty {
+            self.start_over();
+        } else {
+            self.full = false;
+            self.started_empty = false;
+        }
+    }
+
+    /// Reserves `w x h` pixels of the region. When it is full, nothing is forgotten until the
+    /// frame ends: the glyphs already drawn this frame keep their pixels.
     fn place(&mut self, atlas: &HudAtlas, w: u32, h: u32) -> Option<(u32, u32, Rect)> {
         let region = atlas.sprites.get(ATLAS_REGION).copied()?;
+        if !fits(atlas, w, h) {
+            // Larger than the whole region: starting over would not make room.
+            return None;
+        }
         let (mut x, mut y, mut row) = self.shelf;
         if x + w + 1 > region.w {
             x = 0;
             y += row + 1;
             row = 0;
         }
-        if y + h > region.h || w > region.w {
-            self.entries.clear();
-            self.shelf = (0, 0, 0);
+        if y + h > region.h {
+            self.full = true;
             return None;
         }
         self.shelf = (x + w + 1, y, row.max(h));
@@ -237,14 +281,19 @@ impl Cache {
             Some(outline) => {
                 let b = outline.px_bounds();
                 let (w, h) = (b.width() as u32, b.height() as u32);
-                let mut alpha = vec![0.0; (w * h) as usize];
-                outline.draw(|x, y, c| {
-                    if x < w && y < h {
-                        alpha[(y * w + x) as usize] = c;
-                    }
+                // A glyph larger than the whole region is never drawn: its pixels are not even
+                // allocated.
+                let rect = fits(atlas, w, h).then(|| {
+                    let mut alpha = vec![0.0; (w * h) as usize];
+                    outline.draw(|x, y, c| {
+                        if x < w && y < h {
+                            alpha[(y * w + x) as usize] = c;
+                        }
+                    });
+                    self.upload(atlas, w, h, &alpha)
                 });
                 Cached {
-                    rect: self.upload(atlas, w, h, &alpha),
+                    rect: rect.flatten(),
                     left: b.min.x,
                     top: b.min.y,
                 }
@@ -256,9 +305,7 @@ impl Cache {
                 top: 0.0,
             },
         };
-        if made.rect.is_some() || made.left == 0.0 {
-            self.entries.insert(key, made);
-        }
+        self.entries.insert(key, made);
         made
     }
 
@@ -270,6 +317,17 @@ impl Cache {
             return c.rect;
         }
         let n = u32::from(r);
+        if !fits(atlas, n, n) {
+            self.entries.insert(
+                key,
+                Cached {
+                    rect: None,
+                    left: 0.0,
+                    top: 0.0,
+                },
+            );
+            return None;
+        }
         let (rf, inner) = (f32::from(r), f32::from(r) - f32::from(ring));
         let mut alpha = vec![0.0; (n * n) as usize];
         for y in 0..n {
@@ -289,16 +347,14 @@ impl Cache {
             }
         }
         let rect = self.upload(atlas, n, n, &alpha);
-        if rect.is_some() {
-            self.entries.insert(
-                key,
-                Cached {
-                    rect,
-                    left: 0.0,
-                    top: 0.0,
-                },
-            );
-        }
+        self.entries.insert(
+            key,
+            Cached {
+                rect,
+                left: 0.0,
+                top: 0.0,
+            },
+        );
         rect
     }
 }
@@ -358,7 +414,10 @@ pub fn paint(batch: &mut HudBatch, atlas: &HudAtlas, look: &Look) {
 /// Moves the glyphs and corners rasterized this frame into the batch's atlas uploads.
 pub fn flush(batch: &mut HudBatch, atlas: &HudAtlas) {
     let generation = FONTS.read().unwrap_or_else(|e| e.into_inner()).generation;
-    let pending = with_cache(atlas, generation, |c| std::mem::take(&mut c.pending));
+    let pending = with_cache(atlas, generation, |c| {
+        c.end_frame();
+        std::mem::take(&mut c.pending)
+    });
     batch.patches.extend(pending);
 }
 
@@ -612,6 +671,53 @@ mod tests {
                 "{x},{y} outside the box"
             );
         }
+    }
+
+    /// A full region keeps what the frame already drew and draws nothing more; a screen that
+    /// needs more than the region holds is not rasterized again every frame, and a glyph not seen
+    /// yet starts the region over.
+    #[test]
+    fn a_full_glyph_region_starts_over_only_for_new_glyphs() {
+        let mut atlas = atlas();
+        // Room for a couple of 24-pixel glyphs.
+        let region = atlas.sprites[ATLAS_REGION];
+        atlas.sprites.insert(
+            ATLAS_REGION.into(),
+            Rect {
+                w: 40,
+                h: 26,
+                ..region
+            },
+        );
+        let font = FontArc::try_from_vec(horizon_theme::fonts::GEIST_MONO.to_vec()).unwrap();
+        let mut cache = Cache {
+            entries: HashMap::new(),
+            shelf: (0, 0, 0),
+            pending: Vec::new(),
+            atlas: 0,
+            generation: 0,
+            full: false,
+            started_empty: true,
+        };
+        let mut frame = |text: &str| {
+            let drawn = text
+                .chars()
+                .filter(|&ch| {
+                    cache
+                        .glyph(&atlas, (0, &font), font.glyph_id(ch), 24.0)
+                        .rect
+                        .is_some()
+                })
+                .count();
+            cache.end_frame();
+            (drawn, std::mem::take(&mut cache.pending).len())
+        };
+        let (drawn, uploaded) = frame("ABCDEFGH");
+        assert!((1..8).contains(&drawn), "{drawn} of 8 fit");
+        assert_eq!(uploaded, drawn);
+        assert_eq!(frame("ABCDEFGH"), (drawn, 0), "nothing rasterized again");
+        assert_eq!(frame("XY").1, 0, "no room until the frame ends");
+        assert!(frame("XY").1 > 0, "a new glyph started the region over");
     }
 
     /// An image node's icon, packed larger than it is drawn and without `gui.scaling`, shows
