@@ -760,11 +760,17 @@ local text = volume:read("startup.lua") -- nil when there is no such file
 - **Calls:** `read` gives nil for a missing file. `list` of a file or a missing folder raises.
   `delete` of a folder removes everything in it, and deleting a missing path does nothing.
   `move` and `copy` refuse a target that exists. `size` of a folder is 0. `copy_volume` refuses a
-  target volume that holds anything.
+  target volume that holds anything. `read` and `append` take the whole file into memory, at most
+  `volume_bytes`.
+- **Copies are not atomic:** the file service has no rename, so `move` copies and then deletes
+  the source; for a moment the volume holds both on disk. A `move`, `copy` or `copy_volume` that
+  fails partway (a full disk) removes what it had copied and raises.
 - **Quotas** are the owner's (`volume_bytes`, `volume_entries`, `volumes_per_mod` in
   [`[limits]`](#owner-limits-compatibility-enabledtoml-limits)). A call that would go over one
   raises with the reason and changes nothing. A volume emptied by deletes keeps its place in
-  `volumes_per_mod`: the file service removes files, not folders.
+  `volumes_per_mod`: the file service removes files, not folders. One mod's volumes may hold up to
+  `volume_bytes` × `volumes_per_mod`, 4 GiB with the defaults; a server owner who runs a mod they
+  do not trust lowers either.
 - **Writes** replace a file at once (a temp file, then a rename): a reader never sees half of one.
 - **Costs:** a read 2 units of the turn's budget, a write 10, `copy_volume` 50. Usage is counted
   by walking the volume once per turn, until the turn writes to it.
