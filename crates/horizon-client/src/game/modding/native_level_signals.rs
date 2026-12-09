@@ -32,6 +32,9 @@ pub(super) fn adjust_signal(
 /// it (`SignalGetter.getSignal`'s direction points from the reader to the source): the strength
 /// its `set_redstone_output` stored for the face that touches the reader. No handler runs, so a
 /// neighbour may ask from inside any turn. A strong signal (`direct`) is never stored.
+/// A face with a stored output answers from the store alone: the block's `block_signal`
+/// handler, if it has one, is not asked for that face (it could lower the value, and it would
+/// open a turn inside the reader's).
 pub(super) fn mod_redstone_output(
     world: &World,
     pos: BlockPos,
@@ -170,12 +173,10 @@ impl SignalAccess for ReadLevel<'_, '_> {
         direct: bool,
         vanilla: i32,
     ) -> i32 {
-        let vanilla = vanilla.max(mod_redstone_output(
-            &self.game.world,
-            pos,
-            direction,
-            direct,
-        ));
+        let stored = mod_redstone_output(&self.game.world, pos, direction, direct);
+        if stored > 0 {
+            return vanilla.max(stored).clamp(0, 15);
+        }
         if !super::api_values::block_state::block_listens(mod_api::HookId::BlockSignal, state) {
             return vanilla;
         }
