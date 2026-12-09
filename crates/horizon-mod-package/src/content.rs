@@ -3371,6 +3371,63 @@ capabilities = ["registries"]
     }
 
     #[test]
+    fn screen_code_editor_parses_alike_and_refuses_its_misuse() {
+        let json = r##"{"root": {"type": "column", "children": [{"type": "code_editor", "id": "buffer", "language": "lua", "bind": "ruby:files.open", "style": {"font": "ruby:plex_mono", "size": 13, "line_height": 22, "keyword": "#64F58F", "tab_size": 2, "grow": 1}}, {"type": "label", "text": "ruby.ui.pos", "args": {"line": "@editor.line", "col": "@editor.col"}}]}}"##;
+        let xml = r##"<screen><column><code_editor id="buffer" language="lua" bind="ruby:files.open" style="font:ruby:plex_mono; size:13; line_height:22; keyword:#64F58F; tab_size:2; grow:1"/><label text="ruby.ui.pos" args="line:@editor.line; col:@editor.col"/></column></screen>"##;
+        let from_json = hmod(
+            "screen_editor_json",
+            MANIFEST_TEXT,
+            &[("data/ruby/horizon/screen/t.json", json.as_bytes())],
+        )
+        .unwrap();
+        let from_xml = hmod(
+            "screen_editor_xml",
+            MANIFEST_TEXT,
+            &[("data/ruby/horizon/screen/t.xml", xml.as_bytes())],
+        )
+        .unwrap();
+        assert_eq!(from_json.screens, from_xml.screens);
+        let editor = &from_json.screens[0].root.children[0];
+        assert_eq!(editor.kind, super::screen::NodeKind::CodeEditor);
+        assert_eq!(editor.language.as_deref(), Some("lua"));
+        for (case, text, why) in [
+            (
+                "an editor without an id",
+                r#"{"root": {"type": "code_editor"}}"#,
+                "a code_editor needs an id",
+            ),
+            (
+                "a language nobody colours",
+                r#"{"root": {"type": "code_editor", "id": "e", "language": "cobol"}}"#,
+                "is one of lua, plain",
+            ),
+            (
+                "a language on a label",
+                r#"{"root": {"type": "label", "text": "ruby.a", "language": "lua"}}"#,
+                "only a code_editor has language",
+            ),
+            (
+                "an editor value it does not give",
+                r#"{"root": {"type": "label", "text": "ruby.a", "args": {"n": "@editor.mood"}}}"#,
+                "an editor gives line, col, dirty, lines",
+            ),
+            (
+                "an editor started from its own values",
+                r#"{"root": {"type": "code_editor", "id": "e", "bind": "@editor.line"}}"#,
+                "the synced text it starts with",
+            ),
+            (
+                "a token colour on a label",
+                r##"{"root": {"type": "label", "text": "ruby.a", "style": {"keyword": "#FFFFFF"}}}"##,
+                "no style property",
+            ),
+        ] {
+            let e = screen_refusal("data/ruby/horizon/screen/bad.json", text);
+            assert!(e.contains(why), "{case}: {e}");
+        }
+    }
+
+    #[test]
     fn screen_refuses_bad_xml() {
         let cases: [(&str, &str, &str); 6] = [
             (
@@ -3552,7 +3609,7 @@ capabilities = ["registries"]
                 "bind",
                 json,
                 r##"{"root": {"type": "text_field", "id": "name", "bind": "ruby:attachment.field"}}"##,
-                "only a label or bar has bind",
+                "only a label, bar or code_editor has bind",
             ),
             (
                 "children",

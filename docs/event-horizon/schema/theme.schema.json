@@ -13,7 +13,8 @@
     "button": { "$ref": "#/definitions/button" },
     "bar": { "$ref": "#/definitions/bar" },
     "text_field": { "$ref": "#/definitions/text_field" },
-    "item_slot": { "$ref": "#/definitions/item_slot" }
+    "item_slot": { "$ref": "#/definitions/item_slot" },
+    "code_editor": { "$ref": "#/definitions/code_editor" }
   },
   "definitions": {
     "ref": {
@@ -118,6 +119,28 @@
         "sprite": { "$ref": "#/definitions/sprite" },
         "width": { "$ref": "#/definitions/int" },
         "height": { "$ref": "#/definitions/int" }
+      }
+    },
+    "code_editor": {
+      "description": "A code editor's colours: its background and text, the gutter's background and numbers (the caret line's number apart), the caret line's fill, the selection, the caret, and one colour per kind of token; and tab_size, the spaces Tab inserts (1 to 8).",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "fill": { "$ref": "#/definitions/color" },
+        "color": { "$ref": "#/definitions/color" },
+        "gutter": { "$ref": "#/definitions/color" },
+        "line_number": { "$ref": "#/definitions/color" },
+        "line_number_current": { "$ref": "#/definitions/color" },
+        "current_line": { "$ref": "#/definitions/color" },
+        "selection": { "$ref": "#/definitions/color" },
+        "caret": { "$ref": "#/definitions/color" },
+        "keyword": { "$ref": "#/definitions/color" },
+        "builtin": { "$ref": "#/definitions/color" },
+        "function": { "$ref": "#/definitions/color" },
+        "string": { "$ref": "#/definitions/color" },
+        "number": { "$ref": "#/definitions/color" },
+        "comment": { "$ref": "#/definitions/color" },
+        "tab_size": { "$ref": "#/definitions/int" }
       }
     }
   }

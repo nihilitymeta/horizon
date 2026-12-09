@@ -22,12 +22,12 @@
     <xs:restriction base="xs:integer"><xs:minInclusive value="0"/><xs:maxInclusive value="65535"/></xs:restriction>
   </xs:simpleType>
   <xs:simpleType name="bind">
-    <xs:annotation><xs:documentation>namespace:name.field, a synced attachment field, read only.</xs:documentation></xs:annotation>
-    <xs:restriction base="xs:string"><xs:pattern value="[a-z0-9_.\-]+:[a-z0-9_./\-]{1,64}\.[a-z0-9_]{1,32}"/></xs:restriction>
+    <xs:annotation><xs:documentation>namespace:name.field, a synced attachment field, read only; or on a label or bar, @editor.line, @editor.col, @editor.dirty or @editor.lines, read from the screen's code editor.</xs:documentation></xs:annotation>
+    <xs:restriction base="xs:string"><xs:pattern value="[a-z0-9_.\-]+:[a-z0-9_./\-]{1,64}\.[a-z0-9_]{1,32}|@editor\.(line|col|dirty|lines)"/></xs:restriction>
   </xs:simpleType>
 
   <xs:simpleType name="style">
-    <xs:annotation><xs:documentation>name:value pairs split on ';', each at its first ':'; the names are the properties of the node's element (a label with fill is refused when the package loads). Colours #RRGGBB or #AARRGGBB, ints 0 to 512, flags true or false, sprites namespace:path. Layout: width, height, min_/max_width, min_/max_height take a length 0 to 4096 or a percent (50%); grow and shrink 0 to 100; padding one length or four (top right bottom left); justify start|center|end|space_between|space_around|space_evenly; align start|center|end|stretch; a panel's direction row|column; clip true|false. Looks: a panel, row or column's fill, fill_hover and border colours; radius (one or four corners: top left, top right, bottom right, bottom left) and border_width (one or four sides) on a panel, row, column or button; a label's font (namespace:path, the mod's assets/namespace/font/path.ttf) and size 1 to 256; an image's sprite and color.</xs:documentation></xs:annotation>
+    <xs:annotation><xs:documentation>name:value pairs split on ';', each at its first ':'; the names are the properties of the node's element (a label with fill is refused when the package loads). Colours #RRGGBB or #AARRGGBB, ints 0 to 512, flags true or false, sprites namespace:path. Layout: width, height, min_/max_width, min_/max_height take a length 0 to 4096 or a percent (50%); grow and shrink 0 to 100; padding one length or four (top right bottom left); justify start|center|end|space_between|space_around|space_evenly; align start|center|end|stretch; a panel's direction row|column; clip true|false. Looks: a panel, row or column's fill, fill_hover and border colours; radius (one or four corners: top left, top right, bottom right, bottom left) and border_width (one or four sides) on a panel, row, column or button; a label's font (namespace:path, the mod's assets/namespace/font/path.ttf) and size 1 to 256; an image's sprite and color. A code_editor: font, size, line_height 1 to 256, padding, tab_size, and the colours fill, color, gutter, line_number, line_number_current, current_line, selection, caret, keyword, builtin, function, string, number and comment.</xs:documentation></xs:annotation>
     <xs:restriction base="xs:string"><xs:pattern value="\s*([a-z_]+\s*:[^;]*)?(\s*;\s*([a-z_]+\s*:[^;]*)?)*\s*"/></xs:restriction>
   </xs:simpleType>
 
@@ -36,7 +36,7 @@
       <xs:element ref="panel"/><xs:element ref="row"/><xs:element ref="column"/>
       <xs:element ref="label"/><xs:element ref="button"/><xs:element ref="bar"/>
       <xs:element ref="text_field"/><xs:element ref="item_slot"/><xs:element ref="player_inventory"/>
-      <xs:element ref="image"/>
+      <xs:element ref="image"/><xs:element ref="code_editor"/>
     </xs:choice>
   </xs:group>
   <xs:complexType name="container">
@@ -94,6 +94,17 @@
     <xs:complexType>
       <xs:attribute name="id" type="id"/>
       <xs:attribute name="style" type="style" use="required"/>
+    </xs:complexType>
+  </xs:element>
+  <xs:element name="code_editor">
+    <xs:annotation><xs:documentation>A multi-line text editor with line numbers and colours by language, edited on the client: caret, selection, scrolling, copy, cut, paste, undo and redo. bind names the synced text it starts with. A label elsewhere on the screen reads its caret and state as @editor.line, @editor.col, @editor.dirty or @editor.lines.</xs:documentation></xs:annotation>
+    <xs:complexType>
+      <xs:attribute name="id" type="id" use="required"/>
+      <xs:attribute name="bind" type="bind"/>
+      <xs:attribute name="language">
+        <xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="lua"/><xs:enumeration value="plain"/></xs:restriction></xs:simpleType>
+      </xs:attribute>
+      <xs:attribute name="style" type="style"/>
     </xs:complexType>
   </xs:element>
   <xs:element name="player_inventory">

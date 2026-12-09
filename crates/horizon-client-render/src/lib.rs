@@ -137,6 +137,7 @@ pub mod random_source;
 pub mod report;
 pub mod screen_draw;
 pub mod screen_effects;
+pub mod code_editor;
 pub mod screen_fonts;
 pub mod sculk;
 pub mod section_mask;
