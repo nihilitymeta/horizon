@@ -877,11 +877,31 @@ fn label_string(
 ) -> String {
     match (&node.text, &node.bind) {
         (Some(key), _) => {
-            let mut text = translate(key);
-            for (arg, bind) in &node.args {
-                let value = values(bind).map_or_else(|| "?".to_owned(), |v| v.text());
-                text = text.replace(&format!("{{{arg}}}"), &value);
+            // One pass over the translation, so a value that reads `{other}` stays as it is.
+            let template = translate(key);
+            let mut text = String::with_capacity(template.len());
+            let mut rest = template.as_str();
+            while let Some(open) = rest.find('{') {
+                text.push_str(&rest[..open]);
+                let after = &rest[open + 1..];
+                let bind = after
+                    .find('}')
+                    .and_then(|close| Some((close, node.args.get(&after[..close])?)));
+                match bind {
+                    Some((close, bind)) => {
+                        match values(bind) {
+                            Some(v) => text.push_str(&v.text()),
+                            None => text.push('?'),
+                        }
+                        rest = &after[close + 1..];
+                    }
+                    None => {
+                        text.push('{');
+                        rest = after;
+                    }
+                }
             }
+            text.push_str(rest);
             text
         }
         (None, Some(bind)) => values(bind).map_or_else(|| "?".to_owned(), |v| v.text()),
@@ -1870,10 +1890,11 @@ mod tests {
         let translate = |_: &str| "Ln {line}, Col {col} {lang}".to_owned();
         let values = |bind: &str| match bind {
             "t:editor.line" => Some(Bound::Number(11.0)),
-            "t:editor.lang" => Some(Bound::Text("Lua".into())),
+            "t:editor.lang" => Some(Bound::Text("{col}".into())),
             _ => None,
         };
-        assert_eq!(label_string(&n, &translate, &values), "Ln 11, Col ? Lua");
+        // A value that reads like another arg is shown as it is, not filled again.
+        assert_eq!(label_string(&n, &translate, &values), "Ln 11, Col ? {col}");
     }
 
     /// A label with args is laid out as wide as the text it shows, not as its template.
