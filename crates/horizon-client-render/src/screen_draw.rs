@@ -82,6 +82,9 @@ pub enum Draw {
         x: i32,
         y: i32,
     },
+    /// A declared screen's look vanilla has no call for: TrueType text, a rounded or
+    /// bordered box, a sprite at a fractional position (`screen_fonts`).
+    Look(crate::screen_fonts::Look),
 }
 
 pub const WHITE: i32 = -1;
@@ -1051,6 +1054,7 @@ pub fn paint(batch: &mut HudBatch, atlas: &HudAtlas, draws: &[Draw]) -> Option<u
     let screen = [0, 0, batch.width as i32, batch.height as i32];
     let mut clips: Vec<(usize, [i32; 4])> = Vec::new();
     let mut tooltip = None;
+    let mut looks = false;
     for (index, d) in draws.iter().enumerate() {
         match d {
             Draw::Sprite {
@@ -1173,7 +1177,14 @@ pub fn paint(batch: &mut HudBatch, atlas: &HudAtlas, draws: &[Draw]) -> Option<u
                 }
             }
             Draw::Tooltip { .. } => tooltip = Some(index),
+            Draw::Look(look) => {
+                crate::screen_fonts::paint(batch, atlas, look);
+                looks = true;
+            }
         }
+    }
+    if looks {
+        crate::screen_fonts::flush(batch, atlas);
     }
     tooltip
 }

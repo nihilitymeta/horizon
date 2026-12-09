@@ -130,6 +130,43 @@ pub fn screens(mods: &[ContentMod]) -> Vec<&horizon_mod_package::content::Screen
     screens
 }
 
+/// Registers the TrueType fonts `content`'s screens name in a label's `font` (`<namespace>:<path>`),
+/// each read from the mod's own `assets/<namespace>/font/<path>.ttf`. A font the mod does not ship
+/// is left out, and its labels draw in the resource pack's font.
+pub fn register_screen_fonts(content: &horizon_mod_package::content::Content) {
+    use horizon_mod_package::content::{Node, style::StyleValue};
+    fn walk<'a>(node: &'a Node, out: &mut BTreeSet<&'a str>) {
+        if let Some(StyleValue::Font(font)) = node.style.get("font") {
+            out.insert(font);
+        }
+        for child in &node.children {
+            walk(child, out);
+        }
+    }
+    let mut fonts = BTreeSet::new();
+    for screen in &content.screens {
+        walk(&screen.root, &mut fonts);
+    }
+    for font in fonts {
+        let Some((namespace, path)) = font.split_once(':') else {
+            continue;
+        };
+        let name = format!("assets/{namespace}/font/{path}.ttf");
+        if content.files.binary_search(&name).is_err() {
+            log::warn!(
+                "Horizon: screen font {font}: no {name} in the mod; its labels use the pack's font"
+            );
+            continue;
+        }
+        if let Err(e) = content
+            .file(&name)
+            .and_then(|bytes| crate::screen_fonts::register(font, bytes))
+        {
+            log::warn!("Horizon: screen font {font}: {e}");
+        }
+    }
+}
+
 /// the mods' UI themes in registry order, by id as effects are.
 pub fn themes(mods: &[ContentMod]) -> Vec<&horizon_mod_package::content::ThemeDef> {
     let mut themes: Vec<_> = mods.iter().flat_map(|m| &m.content.themes).collect();

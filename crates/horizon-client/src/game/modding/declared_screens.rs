@@ -5,7 +5,10 @@
 //! resolved once when the screen opens. A text field's editing state (the value, the caret) is a
 //! `screen_draw::TextField` kept here; the themed box is drawn by the module, the text and caret by the widget.
 
-use super::{Game, part_scales::synced_number};
+use super::{
+    Game,
+    part_scales::{synced_number, synced_text},
+};
 use crate::game::Screen;
 use horizon_client::{
     declared_screen::{self, Rect, Theme},
@@ -200,6 +203,22 @@ impl Game<'_> {
     /// How many GUI pixels one dp covers: the window's scale factor over the GUI scale. A
     /// `"units": "dp"` screen is laid out in dp and drawn at this scale. 1 dp is one physical
     /// pixel without a window.
+    /// The open screen laid out in `area` (GUI pixels) as it draws now, a label's `args` filled in
+    /// from the values they bind, so clicks and fields land where they are drawn.
+    fn declared_laid(&self, open: &DeclaredOpen, area: (i32, i32)) -> declared_screen::Laid {
+        self.with_declared_inputs(|m, translate, values| {
+            declared_screen::layout_gui_with(
+                &open.screen,
+                m,
+                translate,
+                values,
+                &open.theme,
+                area,
+                self.gui_per_dp(),
+            )
+        })
+    }
+
     fn gui_per_dp(&self) -> f32 {
         let density = self.window.as_ref().map_or(1.0, |w| w.scale_factor()) as f32;
         let size = self
@@ -226,16 +245,7 @@ impl Game<'_> {
         let Some(open) = self.open_declared() else {
             return Vec::new();
         };
-        let m = Measure(&self.gui.atlas.font);
-        let translate = |key: &str| horizon_client::lang::get(key);
-        let laid = declared_screen::layout_gui(
-            &open.screen,
-            &m,
-            &translate,
-            &open.theme,
-            area,
-            self.gui_per_dp(),
-        );
+        let laid = self.declared_laid(open, area);
         declared_screen::field_rects(&open.screen, &laid)
     }
 
@@ -243,7 +253,11 @@ impl Game<'_> {
     /// (`<namespace>:<name>.<field>`) reads the viewing player's own synced attachment.
     fn with_declared_inputs<R>(
         &self,
-        draw: impl FnOnce(&Measure<'_>, &dyn Fn(&str) -> String, &dyn Fn(&str) -> Option<f64>) -> R,
+        draw: impl FnOnce(
+            &Measure<'_>,
+            &dyn Fn(&str) -> String,
+            &dyn Fn(&str) -> Option<declared_screen::Bound>,
+        ) -> R,
     ) -> R {
         let m = Measure(&self.gui.atlas.font);
         let translate = |key: &str| horizon_client::lang::get(key);
@@ -251,9 +265,12 @@ impl Game<'_> {
             .remote
             .as_ref()
             .and_then(|remote| remote.attachments.get(&Holder::Player(remote.profile())));
-        let values = |bind: &str| -> Option<f64> {
+        let values = |bind: &str| -> Option<declared_screen::Bound> {
             let (attachment, field) = bind.rsplit_once('.')?;
-            synced_number(own?, attachment, field)
+            let own = own?;
+            synced_number(own, attachment, field)
+                .map(declared_screen::Bound::Number)
+                .or_else(|| synced_text(own, attachment, field).map(declared_screen::Bound::Text))
         };
         draw(&m, &translate, &values)
     }
@@ -267,10 +284,11 @@ impl Game<'_> {
         let [mx, my] = self.cursor();
         let blink = open.focus_since.elapsed().as_millis() as u64;
         self.with_declared_inputs(|m, translate, values| {
-            let laid = declared_screen::layout_gui(
+            let laid = declared_screen::layout_gui_with(
                 &open.screen,
                 m,
                 translate,
+                values,
                 &open.theme,
                 area,
                 self.gui_per_dp(),
@@ -315,7 +333,7 @@ impl Game<'_> {
         let area = (2 * ox + w, 2 * oy + h);
         let [mx, my] = self.cursor();
         self.with_declared_inputs(|m, translate, values| {
-            let laid = declared_screen::layout(screen, m, translate, theme, area);
+            let laid = declared_screen::layout_with(screen, m, translate, values, theme, area);
             let draws = declared_screen::draw(
                 screen,
                 &laid,
@@ -376,16 +394,7 @@ impl Game<'_> {
             }
         }
         let open = self.open_declared()?;
-        let m = Measure(&self.gui.atlas.font);
-        let translate = |key: &str| horizon_client::lang::get(key);
-        let laid = declared_screen::layout_gui(
-            &open.screen,
-            &m,
-            &translate,
-            &open.theme,
-            area,
-            self.gui_per_dp(),
-        );
+        let laid = self.declared_laid(open, area);
         let id = declared_screen::click(&open.screen, &laid, mouse)?;
         let screen_id = open.screen.id.clone();
         log::info!("Horizon: screen {screen_id} button {id} pressed");
@@ -576,16 +585,8 @@ impl Game<'_> {
     pub(in crate::game) fn declared_screen_inspect(&self) -> Option<serde_json::Value> {
         let open = self.open_declared()?;
         let (w, h) = self.gui_size();
-        let m = Measure(&self.gui.atlas.font);
         let translate = |key: &str| horizon_client::lang::get(key);
-        let laid = declared_screen::layout_gui(
-            &open.screen,
-            &m,
-            &translate,
-            &open.theme,
-            (w as i32, h as i32),
-            self.gui_per_dp(),
-        );
+        let laid = self.declared_laid(open, (w as i32, h as i32));
         let mut nodes = Vec::new();
         let mut order = Vec::new();
         preorder(&open.screen.root, &mut order);
@@ -652,6 +653,7 @@ mod declared_menu_tests {
             id: None,
             text: None,
             bind: None,
+            args: Default::default(),
             max_length: None,
             slot,
             style: Default::default(),

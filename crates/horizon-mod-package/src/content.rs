@@ -3321,6 +3321,56 @@ capabilities = ["registries"]
     }
 
     #[test]
+    fn screen_looks_image_and_label_args_parse_alike_and_refuse_their_misuse() {
+        let json = r##"{"units": "dp", "root": {"type": "row", "style": {"fill": "#121212", "radius": 12, "border_width": "0 1 0 0"}, "children": [{"type": "image", "style": {"sprite": "ruby:icon/folder", "color": "#52D77B", "width": 16, "height": 16}}, {"type": "label", "text": "ruby.ui.pos", "args": {"line": "ruby:editor.line", "col": "ruby:editor.col"}, "style": {"font": "ruby:plex_mono", "size": 11}}]}}"##;
+        let xml = r##"<screen units="dp"><row style="fill:#121212; radius:12; border_width:0 1 0 0"><image style="sprite:ruby:icon/folder; color:#52D77B; width:16; height:16"/><label text="ruby.ui.pos" args="line:ruby:editor.line; col:ruby:editor.col" style="font:ruby:plex_mono; size:11"/></row></screen>"##;
+        let from_json = hmod(
+            "screen_looks_json",
+            MANIFEST_TEXT,
+            &[("data/ruby/horizon/screen/t.json", json.as_bytes())],
+        )
+        .unwrap();
+        let from_xml = hmod(
+            "screen_looks_xml",
+            MANIFEST_TEXT,
+            &[("data/ruby/horizon/screen/t.xml", xml.as_bytes())],
+        )
+        .unwrap();
+        assert_eq!(from_json.screens, from_xml.screens);
+        let label = &from_json.screens[0].root.children[1];
+        assert_eq!(label.args["line"], "ruby:editor.line");
+        assert_eq!(
+            label.style["font"],
+            super::style::StyleValue::Font("ruby:plex_mono".into())
+        );
+        for (case, text, why) in [
+            (
+                "image without a sprite",
+                r#"{"root": {"type": "image"}}"#,
+                "an image needs a sprite",
+            ),
+            (
+                "args on a button",
+                r#"{"root": {"type": "button", "id": "go", "text": "ruby.go", "args": {"n": "ruby:a.b"}}}"#,
+                "only a label with text has args",
+            ),
+            (
+                "an arg bound outside the mod",
+                r#"{"root": {"type": "label", "text": "ruby.pos", "args": {"n": "kaisyn:a.b"}}}"#,
+                "does not own",
+            ),
+            (
+                "a font on a row",
+                r#"{"root": {"type": "row", "style": {"font": "ruby:plex_mono"}}}"#,
+                "no style property",
+            ),
+        ] {
+            let e = screen_refusal("data/ruby/horizon/screen/bad.json", text);
+            assert!(e.contains(why), "{case}: {e}");
+        }
+    }
+
+    #[test]
     fn screen_refuses_bad_xml() {
         let cases: [(&str, &str, &str); 6] = [
             (

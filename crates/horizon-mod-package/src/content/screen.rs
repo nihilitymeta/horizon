@@ -12,6 +12,8 @@ use std::collections::{BTreeMap, BTreeSet};
 pub const MAX_SCREEN_NODES: usize = 256;
 /// Levels of nodes in one screen; the root is level 1.
 pub const MAX_SCREEN_DEPTH: usize = 16;
+/// The most translation arguments a label binds.
+pub const MAX_ARGS: usize = 8;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NodeKind {
@@ -24,6 +26,8 @@ pub enum NodeKind {
     TextField,
     ItemSlot,
     PlayerInventory,
+    /// A GUI sprite at a size, optionally tinted: an icon.
+    Image,
 }
 
 impl NodeKind {
@@ -39,6 +43,7 @@ impl NodeKind {
             NodeKind::TextField => "text_field",
             NodeKind::ItemSlot => "item_slot",
             NodeKind::PlayerInventory => "player_inventory",
+            NodeKind::Image => "image",
         }
     }
 }
@@ -52,6 +57,9 @@ pub struct Node {
     pub text: Option<String>,
     /// `<namespace>:<name>.<field>`: a synced attachment field, read only.
     pub bind: Option<String>,
+    /// A label's translation arguments: `{name}` in its text is the value bound by `args[name]`
+    /// (a `<namespace>:<name>.<field>` bind, as `bind`).
+    pub args: BTreeMap<String, String>,
     /// The most characters a text field takes, 1 to 256; only a text field has it.
     pub max_length: Option<u16>,
     /// The index of an item slot in the menu's slots; only an item slot has it, and it has one.
@@ -101,6 +109,8 @@ struct RawNode {
     id: Option<String>,
     text: Option<String>,
     bind: Option<String>,
+    #[serde(default)]
+    args: BTreeMap<String, String>,
     max_length: Option<u16>,
     slot: Option<u16>,
     #[serde(default, deserialize_with = "deserialize_style")]
@@ -181,7 +191,7 @@ fn nodes_error(name: &str) -> String {
 }
 
 /// Reads the XML form into the raw tree. `<screen>` holds exactly one node; only `theme`, `units` and
-/// `menu` on `<screen>`, only `id`, `text`, `bind`, `max_length`, `slot` and `style` on a node; no text, DOCTYPE, CDATA or
+/// `menu` on `<screen>`, only `id`, `text`, `bind`, `args`, `max_length`, `slot` and `style` on a node; no text, DOCTYPE, CDATA or
 /// processing instructions. Depth and count are bounded here too, so a hostile file cannot
 /// build a tree that is too deep to drop.
 fn parse_xml(name: &str, bytes: &[u8]) -> Result<RawScreen, String> {
@@ -253,6 +263,7 @@ fn parse_xml(name: &str, bytes: &[u8]) -> Result<RawScreen, String> {
                     id: None,
                     text: None,
                     bind: None,
+                    args: BTreeMap::new(),
                     max_length: None,
                     slot: None,
                     style: BTreeMap::new(),
@@ -261,6 +272,10 @@ fn parse_xml(name: &str, bytes: &[u8]) -> Result<RawScreen, String> {
                 for (key, value) in attrs {
                     if key == "style" {
                         node.style = style_pairs(name, &value)?;
+                        continue;
+                    }
+                    if key == "args" {
+                        node.args = style_pairs(name, &value)?;
                         continue;
                     }
                     if key == "max_length" {
@@ -419,9 +434,10 @@ fn check_node(
         "text_field" => NodeKind::TextField,
         "item_slot" => NodeKind::ItemSlot,
         "player_inventory" => NodeKind::PlayerInventory,
+        "image" => NodeKind::Image,
         other => {
             return Err(format!(
-                "{name}: unknown node type {other:?} (panel, row, column, label, button, bar, text_field, item_slot or player_inventory)"
+                "{name}: unknown node type {other:?} (panel, row, column, label, button, bar, text_field, item_slot, player_inventory or image)"
             ));
         }
     };
@@ -474,7 +490,26 @@ fn check_node(
         NodeKind::TextField if raw.id.is_none() => {
             return Err(format!("{name}: a text_field needs an id"));
         }
+        NodeKind::Image if !props.contains_key("sprite") => {
+            return Err(format!("{name}: an image needs a sprite in its style"));
+        }
         _ => {}
+    }
+    if !raw.args.is_empty() {
+        if kind != NodeKind::Label || raw.text.is_none() {
+            return Err(format!("{name}: only a label with text has args"));
+        }
+        if raw.args.len() > MAX_ARGS {
+            return Err(format!("{name}: a label has at most {MAX_ARGS} args"));
+        }
+        for (arg, bind) in &raw.args {
+            if !(1..=32).contains(&arg.len()) || !only(arg, b"_") {
+                return Err(format!(
+                    "{name}: arg {arg:?} is [a-z0-9_] of 1 to 32 characters"
+                ));
+            }
+            check_bind(name, bind, namespaces)?;
+        }
     }
     if let Some(max) = raw.max_length {
         if kind != NodeKind::TextField {
@@ -505,6 +540,7 @@ fn check_node(
         id: raw.id,
         text: raw.text,
         bind: raw.bind,
+        args: raw.args,
         max_length: raw.max_length,
         slot: raw.slot,
         style: props,

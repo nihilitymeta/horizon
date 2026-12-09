@@ -7,6 +7,7 @@
 
 use crate::{
     screen_draw::{self as d, Draw, Measure},
+    screen_fonts::{self, Look},
     text::Text,
 };
 use horizon_mod_package::content::{
@@ -19,6 +20,10 @@ const LINE_H: i32 = 9;
 const BUTTON_TEXT_PAD: i32 = 16;
 /// A label that shows a bound value has this width, whatever the value is.
 const BOUND_LABEL_W: i32 = 40;
+/// An image without a `width` or `height`: a GUI icon's size.
+const IMAGE_SIZE: (i32, i32) = (16, 16);
+/// A label's text size, in the screen's units, when it names a font without a `size`.
+const DEFAULT_TEXT_SIZE: f32 = 8.0;
 /// How many themes a theme may build on, counting itself.
 const MAX_THEME_DEPTH: usize = 8;
 const BUILTIN_VANILLA: &str = "minecraft:vanilla";
@@ -280,9 +285,14 @@ pub struct Rect {
 }
 
 /// Where each node of a screen is: one rect per node in preorder, the root first.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct Laid {
     rects: Vec<Rect>,
+    /// The same rects in GUI pixels before rounding, `[x, y, w, h]`: a dp screen's looks are
+    /// painted at the window's own pixels, finer than GUI pixels.
+    exact: Vec<[f32; 4]>,
+    /// GUI pixels per unit of the screen (1, or the dp's size for a dp screen).
+    unit: f32,
 }
 
 impl Laid {
@@ -312,9 +322,22 @@ pub fn layout(
     theme: &Theme,
     area: (i32, i32),
 ) -> Laid {
+    layout_with(screen, m, translate, &|_| None, theme, area)
+}
+
+/// [`layout`] with the values binds read: a label with `args` is as wide as the text it shows
+/// with them filled in (`?` for a value not known), as [`draw`] fills them.
+pub fn layout_with(
+    screen: &Screen,
+    m: &Measure,
+    translate: &dyn Fn(&str) -> String,
+    values: &dyn Fn(&str) -> Option<Bound>,
+    theme: &Theme,
+    area: (i32, i32),
+) -> Laid {
     use taffy::prelude::*;
     let mut tree: TaffyTree<()> = TaffyTree::new();
-    let root = build(&mut tree, &screen.root, m, translate, theme, false);
+    let root = build(&mut tree, &screen.root, m, translate, values, theme, false);
     let (w, h) = (area.0.max(0) as f32, area.1.max(0) as f32);
     let frame = tree.new_with_children(
         Style {
@@ -339,7 +362,15 @@ pub fn layout(
             collect(&tree, root, (0.0, 0.0), &mut rects);
         }
     }
-    Laid { rects }
+    let exact = rects
+        .iter()
+        .map(|r| [r.x as f32, r.y as f32, r.w as f32, r.h as f32])
+        .collect();
+    Laid {
+        rects,
+        exact,
+        unit: 1.0,
+    }
 }
 
 /// [`layout`] in GUI pixels whatever the screen's units. `area` is in GUI pixels and
@@ -354,11 +385,31 @@ pub fn layout_gui(
     area: (i32, i32),
     gui_per_dp: f32,
 ) -> Laid {
+    layout_gui_with(screen, m, translate, &|_| None, theme, area, gui_per_dp)
+}
+
+/// [`layout_gui`] with the values binds read, as [`layout_with`].
+pub fn layout_gui_with(
+    screen: &Screen,
+    m: &Measure,
+    translate: &dyn Fn(&str) -> String,
+    values: &dyn Fn(&str) -> Option<Bound>,
+    theme: &Theme,
+    area: (i32, i32),
+    gui_per_dp: f32,
+) -> Laid {
     if screen.units != Units::Dp || !(gui_per_dp.is_finite() && gui_per_dp > 0.0) {
-        return layout(screen, m, translate, theme, area);
+        return layout_with(screen, m, translate, values, theme, area);
     }
     let dp = |gui: i32| (gui as f32 / gui_per_dp).round() as i32;
-    let laid = layout(screen, m, translate, theme, (dp(area.0), dp(area.1)));
+    let laid = layout_with(
+        screen,
+        m,
+        translate,
+        values,
+        theme,
+        (dp(area.0), dp(area.1)),
+    );
     let gui = |v: i32| (v as f32 * gui_per_dp).round() as i32;
     let rects = laid
         .rects
@@ -373,7 +424,16 @@ pub fn layout_gui(
             }
         })
         .collect();
-    Laid { rects }
+    let exact = laid
+        .rects
+        .iter()
+        .map(|r| [r.x, r.y, r.w, r.h].map(|v| v as f32 * gui_per_dp))
+        .collect();
+    Laid {
+        rects,
+        exact,
+        unit: gui_per_dp,
+    }
 }
 
 /// The Taffy node of `node` and its subtree. `absolute`: the node is a leaf's child, placed at
@@ -383,6 +443,7 @@ fn build(
     node: &Node,
     m: &Measure,
     translate: &dyn Fn(&str) -> String,
+    values: &dyn Fn(&str) -> Option<Bound>,
     theme: &Theme,
     absolute: bool,
 ) -> taffy::NodeId {
@@ -395,7 +456,7 @@ fn build(
     let children: Vec<NodeId> = node
         .children
         .iter()
-        .map(|c| build(tree, c, m, translate, theme, leaf))
+        .map(|c| build(tree, c, m, translate, values, theme, leaf))
         .collect();
     let mut style = Style {
         display: Display::Flex,
@@ -423,7 +484,15 @@ fn build(
             style.gap = gap(t.row_gap);
             None
         }
-        NodeKind::Label => Some((label_width(node, m, translate), LINE_H)),
+        NodeKind::Label => Some(match label_font(node) {
+            Some((font, size)) => {
+                let text = label_text(node, translate, values);
+                let (w, h) = screen_fonts::measure(font, size, &text).unwrap_or_default();
+                (w.ceil() as i32, h.ceil() as i32)
+            }
+            None => (label_width(node, m, translate, values), LINE_H),
+        }),
+        NodeKind::Image => Some(IMAGE_SIZE),
         NodeKind::Button => Some((button_width(node, &t.button, m, translate), t.button.height)),
         NodeKind::Bar => Some((t.bar.width, t.bar.height)),
         NodeKind::TextField => Some((t.text_field.width, t.text_field.height)),
@@ -447,6 +516,8 @@ fn build(
             ("grow", StyleValue::Int(n)) => style.flex_grow = *n as f32,
             ("shrink", StyleValue::Int(n)) => style.flex_shrink = *n as f32,
             ("padding", StyleValue::Edges(sides)) => style.padding = edges(*sides),
+            // A border takes room inside the node, as CSS's and Figma's "included in layout" do.
+            ("border_width", StyleValue::Edges(sides)) => style.border = edges(*sides),
             ("justify", StyleValue::Keyword(word)) => style.justify_content = justify(word),
             ("align", StyleValue::Keyword(word)) => style.align_items = align(word),
             ("clip", StyleValue::Bool(true)) => {
@@ -545,11 +616,30 @@ fn align(word: &str) -> taffy::AlignItems {
     }
 }
 
-fn label_width(node: &Node, m: &Measure, translate: &dyn Fn(&str) -> String) -> i32 {
+fn label_width(
+    node: &Node,
+    m: &Measure,
+    translate: &dyn Fn(&str) -> String,
+    values: &dyn Fn(&str) -> Option<Bound>,
+) -> i32 {
     match (&node.text, &node.bind) {
-        (Some(key), _) => m.width(&Text::literal(translate(key))),
+        (Some(_), _) => m.width(&Text::literal(label_text(node, translate, values))),
         (None, Some(_)) => BOUND_LABEL_W,
         (None, None) => 0,
+    }
+}
+
+/// The text a label with a translation is measured by: the translation with its `args` filled
+/// in, as it draws. Empty for a label with only a bind, which keeps the width it always had.
+fn label_text(
+    node: &Node,
+    translate: &dyn Fn(&str) -> String,
+    values: &dyn Fn(&str) -> Option<Bound>,
+) -> String {
+    if node.text.is_some() {
+        label_string(node, translate, values)
+    } else {
+        String::new()
     }
 }
 
@@ -567,19 +657,82 @@ fn button_width(
     b.min_width.max(text.saturating_add(BUTTON_TEXT_PAD))
 }
 
-/// The text a label shows: its translation, else its bound value as a plain number, or `?`
-/// when the value is not known.
+/// The registered font and the size (in the screen's units) a label is drawn in, if its style
+/// names a font the game has; otherwise it is drawn in the resource pack's font.
+fn label_font(node: &Node) -> Option<(&str, f32)> {
+    let Some(StyleValue::Font(font)) = node.style.get("font") else {
+        return None;
+    };
+    if !screen_fonts::is_registered(font) {
+        return None;
+    }
+    let size = match node.style.get("size") {
+        Some(StyleValue::Int(n)) => *n as f32,
+        _ => DEFAULT_TEXT_SIZE,
+    };
+    Some((font, size))
+}
+
+/// A value a bind reads: a number (a bar's fill, a label's figure) or a string (a label's text).
+#[derive(Clone, Debug, PartialEq)]
+pub enum Bound {
+    Number(f64),
+    Text(String),
+}
+
+impl Bound {
+    fn number(&self) -> Option<f64> {
+        match self {
+            Bound::Number(n) => Some(*n),
+            Bound::Text(_) => None,
+        }
+    }
+    fn text(&self) -> String {
+        match self {
+            Bound::Number(n) => format!("{n}"),
+            Bound::Text(s) => s.clone(),
+        }
+    }
+}
+
+/// The text a label shows: its translation with each `{arg}` replaced by the value its `args`
+/// bind reads (`?` when that is not known), else its bound value as a plain number or string, or
+/// `?` when the value is not known.
 fn label_string(
     node: &Node,
     translate: &dyn Fn(&str) -> String,
-    values: &dyn Fn(&str) -> Option<f64>,
+    values: &dyn Fn(&str) -> Option<Bound>,
 ) -> String {
     match (&node.text, &node.bind) {
-        (Some(key), _) => translate(key),
-        (None, Some(bind)) => match values(bind) {
-            Some(v) => format!("{v}"),
-            None => "?".to_owned(),
-        },
+        (Some(key), _) => {
+            // One pass over the translation, so a value that reads `{other}` stays as it is.
+            let template = translate(key);
+            let mut text = String::with_capacity(template.len());
+            let mut rest = template.as_str();
+            while let Some(open) = rest.find('{') {
+                text.push_str(&rest[..open]);
+                let after = &rest[open + 1..];
+                let bind = after
+                    .find('}')
+                    .and_then(|close| Some((close, node.args.get(&after[..close])?)));
+                match bind {
+                    Some((close, bind)) => {
+                        match values(bind) {
+                            Some(v) => text.push_str(&v.text()),
+                            None => text.push('?'),
+                        }
+                        rest = &after[close + 1..];
+                    }
+                    None => {
+                        text.push('{');
+                        rest = after;
+                    }
+                }
+            }
+            text.push_str(rest);
+            text
+        }
+        (None, Some(bind)) => values(bind).map_or_else(|| "?".to_owned(), |v| v.text()),
         (None, None) => String::new(),
     }
 }
@@ -613,6 +766,61 @@ fn contains(r: &Rect, (x, y): (i32, i32)) -> bool {
 /// Whether an ARGB colour has any alpha at all.
 fn visible(argb: i32) -> bool {
     (argb as u32) >> 24 != 0
+}
+
+/// The rounded, bordered box a container or button is drawn as when its style asks for more than
+/// vanilla's fills give: a `radius`, a `border_width` or a `fill_hover`, or (a row or column, which
+/// vanilla draws nothing for) a `fill` or `border`. `None`: the node is drawn as before. `e` is
+/// its rect in GUI pixels, `unit` GUI pixels per unit of the screen.
+fn box_look(node: &Node, t: &Theme, e: [f32; 4], unit: f32, mouse: (i32, i32)) -> Option<Look> {
+    let sides = |key: &str| match node.style.get(key) {
+        Some(StyleValue::Edges(v)) => Some(v.map(|x| x as f32 * unit)),
+        _ => None,
+    };
+    let color = |key: &str| match node.style.get(key) {
+        Some(StyleValue::Color(c)) => Some(*c),
+        _ => None,
+    };
+    let (radius, widths, hover) = (sides("radius"), sides("border_width"), color("fill_hover"));
+    let (mx, my) = (mouse.0 as f32, mouse.1 as f32);
+    let hovered = mx >= e[0] && my >= e[1] && mx < e[0] + e[2] && my < e[1] + e[3];
+    let (fill, border) = match node.kind {
+        NodeKind::Panel => (t.panel.fill as u32, t.panel.border as u32),
+        NodeKind::Button => {
+            let fill = if hovered {
+                t.button.fill_hover.or(t.button.fill)
+            } else {
+                t.button.fill
+            };
+            (
+                fill.unwrap_or(0) as u32,
+                t.button.border.unwrap_or(0) as u32,
+            )
+        }
+        _ => (color("fill").unwrap_or(0), color("border").unwrap_or(0)),
+    };
+    let plain = matches!(node.kind, NodeKind::Row | NodeKind::Column)
+        && (fill >> 24 != 0 || border >> 24 != 0);
+    let asked = match node.kind {
+        // A button's `fill_hover` is its theme's; a sprite button stays a sprite.
+        NodeKind::Button => (radius.is_some() || widths.is_some()) && t.button.sprite.is_none(),
+        _ => radius.is_some() || widths.is_some() || hover.is_some() || plain,
+    };
+    if !asked {
+        return None;
+    }
+    let fill = match hover {
+        Some(h) if hovered && node.kind != NodeKind::Button => h,
+        _ => fill,
+    };
+    Some(Look::Shape {
+        rect: e,
+        radius: radius.unwrap_or_default(),
+        fill,
+        border,
+        // A visible border without a width is one unit wide, as a panel's always was.
+        widths: widths.unwrap_or([unit; 4]),
+    })
 }
 
 /// A panel: its border (when visible), then its fill inside the border, then its sprite on top.
@@ -766,7 +974,7 @@ pub fn draw(
     laid: &Laid,
     m: &Measure,
     translate: &dyn Fn(&str) -> String,
-    values: &dyn Fn(&str) -> Option<f64>,
+    values: &dyn Fn(&str) -> Option<Bound>,
     theme: &Theme,
     mouse: (i32, i32),
     now_ms: i64,
@@ -786,21 +994,81 @@ pub fn draw(
             out.push(Draw::NoScissor);
         }
         let t = styled(theme, node);
+        let e = laid
+            .exact
+            .get(i)
+            .copied()
+            .unwrap_or([r.x as f32, r.y as f32, r.w as f32, r.h as f32]);
         match node.kind {
-            NodeKind::Panel => draw_panel(&mut out, &t.panel, r),
-            NodeKind::Label => d::text(
-                &mut out,
-                Text::literal(label_string(node, translate, values)),
-                r.x,
-                r.y,
-                t.label.color,
-                t.label.shadow,
-            ),
-            NodeKind::Button => {
-                draw_button(&mut out, m, node, &t.button, r, translate, mouse, now_ms)
+            NodeKind::Panel | NodeKind::Row | NodeKind::Column => {
+                match box_look(node, &t, e, laid.unit, mouse) {
+                    Some(look) => {
+                        out.push(Draw::Look(look));
+                        if let (NodeKind::Panel, Some(sprite)) = (node.kind, &t.panel.sprite) {
+                            out.push(Draw::Look(Look::Image {
+                                sprite: sprite.clone(),
+                                rect: e,
+                                color: u32::MAX,
+                                slice: true,
+                            }));
+                        }
+                    }
+                    None if node.kind == NodeKind::Panel => draw_panel(&mut out, &t.panel, r),
+                    None => {}
+                }
+            }
+            NodeKind::Label => {
+                let text = label_string(node, translate, values);
+                match label_font(node) {
+                    Some((font, size)) => out.push(Draw::Look(Look::Text {
+                        text,
+                        font: font.to_owned(),
+                        size: size * laid.unit,
+                        x: e[0],
+                        y: e[1],
+                        color: t.label.color as u32,
+                    })),
+                    None => d::text(
+                        &mut out,
+                        Text::literal(text),
+                        r.x,
+                        r.y,
+                        t.label.color,
+                        t.label.shadow,
+                    ),
+                }
+            }
+            NodeKind::Button => match box_look(node, &t, e, laid.unit, mouse) {
+                Some(look) => {
+                    out.push(Draw::Look(look));
+                    let label = Text::literal(button_label(node, translate));
+                    let x = r.x.saturating_add(r.w.saturating_sub(m.width(&label)) / 2);
+                    let y = r.y.saturating_add(r.h.saturating_sub(LINE_H) / 2);
+                    d::text(&mut out, label, x, y, t.button.color.unwrap_or(WHITE), true);
+                }
+                None => draw_button(&mut out, m, node, &t.button, r, translate, mouse, now_ms),
+            },
+            NodeKind::Image => {
+                if let Some(StyleValue::Sprite(sprite)) = node.style.get("sprite") {
+                    let color = match node.style.get("color") {
+                        Some(StyleValue::Color(c)) => *c,
+                        _ => u32::MAX,
+                    };
+                    out.push(Draw::Look(Look::Image {
+                        sprite: sprite.clone(),
+                        rect: e,
+                        color,
+                        slice: false,
+                    }));
+                }
             }
             NodeKind::Bar => {
-                let value = node.bind.as_deref().and_then(values).unwrap_or(0.0);
+                let value = node
+                    .bind
+                    .as_deref()
+                    .and_then(values)
+                    .and_then(|v| v.number())
+                    .unwrap_or(0.0);
                 let frac = (value / f64::from(t.bar.max.max(1))).clamp(0.0, 1.0);
                 let fill_w = ((r.w as f64) * frac) as i32;
                 d::fill(&mut out, r.x, r.y, right(r), bottom(r), t.bar.back);
@@ -817,7 +1085,6 @@ pub fn draw(
                 let is_focused = node.id.as_deref().is_some_and(|id| Some(id) == focused);
                 draw_text_field(&mut out, &t.text_field, r, is_focused);
             }
-            NodeKind::Row | NodeKind::Column => {}
             NodeKind::ItemSlot => draw_slot(&mut out, &t.item_slot, r.x, r.y),
             NodeKind::PlayerInventory => draw_player_inventory(&mut out, &t.item_slot, r),
         }
@@ -1082,6 +1349,7 @@ mod tests {
             id: id.map(str::to_owned),
             text: text.map(str::to_owned),
             bind: bind.map(str::to_owned),
+            args: BTreeMap::new(),
             style: BTreeMap::new(),
             max_length: None,
             slot: None,
@@ -1121,12 +1389,12 @@ mod tests {
         format!("T:{key}")
     }
 
-    fn no_values(_: &str) -> Option<f64> {
+    fn no_values(_: &str) -> Option<Bound> {
         None
     }
 
-    fn value(v: f64) -> impl Fn(&str) -> Option<f64> {
-        move |key: &str| (key == "p").then_some(v)
+    fn value(v: f64) -> impl Fn(&str) -> Option<Bound> {
+        move |key: &str| (key == "p").then_some(Bound::Number(v))
     }
 
     fn inside(outer: Rect, inner: Rect) -> bool {
@@ -1318,6 +1586,115 @@ mod tests {
             scissor < text && matches!(draws.last(), Some(Draw::NoScissor)),
             "{draws:?}"
         );
+    }
+
+    /// A dp screen's row with a rounded, bordered box around a TrueType label: the border takes
+    /// room in the layout, the label is as big as its text in the font, and both are drawn as
+    /// looks at the window's precision (a dp is half a GUI pixel here).
+    #[test]
+    fn declared_screen_looks_draw_rounded_borders_and_truetype_text_in_dp() {
+        screen_fonts::register("test:mono", horizon_theme::fonts::GEIST_MONO.to_vec()).unwrap();
+        let atlas = atlas();
+        let m = Measure(&atlas.font);
+        let mut label = laid_out(
+            NodeKind::Label,
+            &[("font", "test:mono"), ("size", "12")],
+            vec![],
+        );
+        label.text = Some("terminal.status".into());
+        let row = laid_out(
+            NodeKind::Row,
+            &[
+                ("fill", "#122219"),
+                ("border", "#53B973"),
+                ("border_width", "1 1 1 3"),
+                ("radius", "5"),
+                ("padding", "0"),
+            ],
+            vec![label],
+        );
+        let mut s = screen(row);
+        s.units = Units::Dp;
+        let translate = |_: &str| "Ln 11, Col 21".to_owned();
+        let laid = layout_gui(&s, &m, &translate, &Theme::vanilla(), (400, 200), 0.5);
+        let (w, line) = screen_fonts::measure("test:mono", 12.0, "Ln 11, Col 21").unwrap();
+        let [row, text] = laid.rects() else {
+            panic!("two rects: {:?}", laid.rects());
+        };
+        // The row is the label plus its border, 3 dp on the left and 1 elsewhere, in GUI pixels.
+        assert_eq!(laid.exact[0][2], (w.ceil() + 4.0) * 0.5);
+        assert_eq!(laid.exact[0][3], (line.ceil() + 2.0) * 0.5);
+        assert_eq!(laid.exact[1][0] - laid.exact[0][0], 1.5);
+        assert!(text.x > row.x);
+        let draws = draw(
+            &s,
+            &laid,
+            &m,
+            &translate,
+            &no_values,
+            &Theme::vanilla(),
+            (0, 0),
+            0,
+            None,
+        );
+        assert_eq!(
+            draws,
+            vec![
+                Draw::Look(Look::Shape {
+                    rect: laid.exact[0],
+                    radius: [2.5; 4],
+                    fill: 0xFF12_2219,
+                    border: 0xFF53_B973,
+                    widths: [0.5, 0.5, 0.5, 1.5],
+                }),
+                Draw::Look(Look::Text {
+                    text: "Ln 11, Col 21".into(),
+                    font: "test:mono".into(),
+                    size: 6.0,
+                    x: laid.exact[1][0],
+                    y: laid.exact[1][1],
+                    color: Theme::vanilla().label.color as u32,
+                }),
+            ]
+        );
+    }
+
+    /// A label's `{arg}` is the value its bind reads, a string or a number; an unknown one is `?`.
+    #[test]
+    fn declared_screen_label_args_fill_the_translation_from_binds() {
+        let mut n = label("terminal.pos");
+        n.args = [
+            ("line".to_owned(), "t:editor.line".to_owned()),
+            ("col".to_owned(), "t:editor.col".to_owned()),
+            ("lang".to_owned(), "t:editor.lang".to_owned()),
+        ]
+        .into();
+        let translate = |_: &str| "Ln {line}, Col {col} {lang}".to_owned();
+        let values = |bind: &str| match bind {
+            "t:editor.line" => Some(Bound::Number(11.0)),
+            "t:editor.lang" => Some(Bound::Text("{col}".into())),
+            _ => None,
+        };
+        // A value that reads like another arg is shown as it is, not filled again.
+        assert_eq!(label_string(&n, &translate, &values), "Ln 11, Col ? {col}");
+    }
+
+    /// A label with args is laid out as wide as the text it shows, not as its template.
+    #[test]
+    fn a_label_with_args_is_laid_out_as_wide_as_its_values() {
+        let atlas = atlas();
+        let m = Measure(&atlas.font);
+        let mut n = label("Ln {line}, Col {col}");
+        n.args = [
+            ("line".to_owned(), "cursor_line".to_owned()),
+            ("col".to_owned(), "cursor_col".to_owned()),
+        ]
+        .into();
+        let s = screen(node(NodeKind::Row, None, None, None, vec![n]));
+        let values = |bind: &str| (bind == "cursor_line").then_some(Bound::Number(201.0));
+        let laid = layout_with(&s, &m, &key_text, &values, &Theme::vanilla(), (320, 240));
+        let shown = m.width(&Text::literal("Ln 201, Col ?".to_owned()));
+        assert_eq!(laid.rects()[1].w, shown);
     }
 
     #[test]

@@ -297,6 +297,36 @@ design file maps onto nodes one to one (`declared_screen::layout`).
 - **Tested** against the Script terminal mock (`design-script-terminal.md`): its frame, workspace, sidebar,
   divider, editor, tab bar, tabs, breadcrumb, buffer and status bar land at Figma's rects within a pixel.
 
+## Looks: fonts, rounded borders and images (built, 2026-12-07, EVE-67)
+
+A screen can now look like the Script terminal mock ([design-script-terminal.md](design-script-terminal.md))
+instead of vanilla's GUI. All of these are a node's own style, not a theme's:
+
+- **Boxes:** a panel, row or column takes `fill`, `fill_hover` and `border` (a row and a column drew nothing
+  before); a panel, row, column or button takes `radius` (one value or four: top left, top right, bottom right,
+  bottom left, as CSS's `border-radius`) and `border_width` (one value or four sides). A border takes room inside
+  the node, as Figma's "included in layout" does. A visible border without a width is one unit wide.
+- **Text:** a label's `font` names a TrueType font the mod ships, `<namespace>:<path>` for
+  `assets/<namespace>/font/<path>.ttf`, and `size` is its em in the screen's units (1 to 256, 8 by default). The
+  label is as big as its text in that font, with the font's own line height ("auto" in Figma). The game
+  registers each font a mod's screen names when the mod loads and on `screen-reload`; a font the mod doesn't ship
+  is logged, and its labels draw in the resource pack's font.
+- **`image`:** a new node, a GUI sprite (style `sprite`, required) at `width` by `height` (16 by 16 by default),
+  tinted by `color`. A mod ships its sprites as a panel's (`assets/<namespace>/textures/gui/sprites/`).
+- **Text with arguments:** a label's `args` maps a name to a bind (`"args": {"line": "ns:editor.line"}`, or
+  `args="line:ns:editor.line"` in XML); `{line}` in its translation is the bound value. A bind now reads a
+  string as well as a number, so a bound label shows a synced string as it is.
+- **Painting:** these looks are drawn by `screen_fonts` (`crates/horizon-client-render/src/screen_fonts.rs`),
+  `ui_theme`'s way: glyphs and corner masks rasterized with `ab_glyph` into their own atlas region
+  (`horizon/screen-text`), every edge snapped to the window's physical pixels. A dp screen's rects keep their
+  fractional GUI-pixel positions for this (`Laid::exact`), so its text is sharp at any GUI scale.
+- **Not yet:** `fill_selected` and clickable rows wait for the screen model (EVE-69); a clip is rectangular, so a
+  rounded frame's children round their own corners to match (the mock gives its sidebar and status bar
+  `radius`); vanilla text (a label without a font, a button's label) is still in GUI pixels.
+- **The static mock:** the parasite mod's `horizon_parasite_mod:script_terminal_mock` (branch
+  `wetware-circuits-test`), IBM Plex Mono (OFL, its licence at the mod's root: the content fence takes no text file under `assets/`) and placeholder icons, written by
+  hand from the Figma frame's values. `horizon-ctl screen-open horizon_parasite_mod:script_terminal_mock`.
+
 ## Slots and menus (built, 2026-12-02, issue #99)
 
 - An `item_slot` node places one slot of the screen's menu: `{"type": "item_slot", "slot": 3}` or
