@@ -31,6 +31,7 @@
 //! not rolled back by a void turn: the host keeps it.
 
 use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
 use std::sync::Arc;
 
 use event_horizon_lua_convert::scalar::ToLuaValue;
@@ -272,6 +273,8 @@ pub(crate) struct Void {
     panic: RefCell<Option<String>>,
     /// Synced attachment writes this turn has made or tried (see `attachments::MAX_SYNC_WRITES`).
     synced: Cell<u32>,
+    /// The turn's walks of the volumes it used, by id, until it writes to one (`volumes.rs`).
+    volume_scans: RefCell<HashMap<String, crate::volumes::Scan>>,
     /// Who the turn is for, the mod's own, shared by its turns.
     scope: Arc<TurnScope>,
 }
@@ -297,8 +300,34 @@ impl Void {
             spent: Cell::new(false),
             panic: RefCell::new(None),
             synced: Cell::new(0),
+            volume_scans: RefCell::new(HashMap::new()),
             scope: Arc::clone(m.turn_scope()),
         }
+    }
+
+    /// The mod whose turn this is.
+    pub(crate) fn owner(&self) -> &str {
+        &self.scope.owner
+    }
+
+    /// The owner's limits on the mod (`powers::Limits`).
+    pub(crate) fn limits(&self) -> &crate::powers::Limits {
+        &self.scope.limits
+    }
+
+    /// The turn's walk of volume `id`, if it made one and has not written to the volume since.
+    pub(crate) fn volume_scan(&self, id: &str) -> Option<crate::volumes::Scan> {
+        self.volume_scans.borrow().get(id).cloned()
+    }
+
+    /// Keeps the turn's walk of volume `id`.
+    pub(crate) fn keep_volume_scan(&self, id: &str, scan: crate::volumes::Scan) {
+        self.volume_scans.borrow_mut().insert(id.to_owned(), scan);
+    }
+
+    /// Drops the turn's walk of volume `id`: the turn is writing to it.
+    pub(crate) fn forget_volume_scan(&self, id: &str) {
+        self.volume_scans.borrow_mut().remove(id);
     }
 
     /// Counts one synced attachment write in this turn: false, and nothing counted, once the turn has
@@ -569,6 +598,9 @@ fn op_cost(op: &str) -> mlua::Result<u32> {
     if let Some(cost) = crate::attachments::cost(op) {
         return Ok(cost);
     }
+    if let Some(cost) = crate::volumes::cost(op) {
+        return Ok(cost);
+    }
     crate::generated::handles::cost(op).ok_or_else(|| unknown(op))
 }
 
@@ -603,6 +635,9 @@ fn run_op(
     if crate::attachments::cost(op).is_some() {
         return crate::attachments::run(lua, host, op, &this, args, void);
     }
+    if crate::volumes::cost(op).is_some() {
+        return crate::volumes::run(lua, host, op, &this, args, void);
+    }
     crate::generated::handles::run(lua, host, op, &this, args).unwrap_or_else(|| Err(unknown(op)))
 }
 
@@ -628,6 +663,9 @@ fn op_cost(op: &str) -> mlua::Result<u32> {
         return Ok(cost);
     }
     if let Some(cost) = crate::attachments::cost(op) {
+        return Ok(cost);
+    }
+    if let Some(cost) = crate::volumes::cost(op) {
         return Ok(cost);
     }
     match stub::cost(op) {
@@ -665,6 +703,9 @@ fn run_op(
     }
     if crate::attachments::cost(op).is_some() {
         return crate::attachments::run(lua, host, op, &this, args, void);
+    }
+    if crate::volumes::cost(op).is_some() {
+        return crate::volumes::run(lua, host, op, &this, args, void);
     }
     match stub::run(lua, host, op, &this, args.clone()) {
         Some(out) => out,

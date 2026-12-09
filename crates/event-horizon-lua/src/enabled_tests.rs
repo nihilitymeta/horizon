@@ -424,7 +424,7 @@ fn each_limit_is_read_within_its_range() {
     let root = tempfile::tempdir().unwrap();
     put(
         root.path(),
-        "[limits]\nexplosion_power = 2.5\nexplosions_per_turn = 1\nspawns_per_turn = 512\nmaps_per_turn = 2\nkicks_per_turn = 3\n",
+        "[limits]\nexplosion_power = 2.5\nexplosions_per_turn = 1\nspawns_per_turn = 512\nmaps_per_turn = 2\nkicks_per_turn = 3\nvolume_bytes = 4096\nvolume_entries = 16\nvolumes_per_mod = 2\n",
     );
     let enabled = read(root.path());
     assert_eq!(enabled.limits.explosion_power, 2.5);
@@ -432,10 +432,13 @@ fn each_limit_is_read_within_its_range() {
     assert_eq!(enabled.limits.spawns_per_turn, 512);
     assert_eq!(enabled.limits.maps_per_turn, 2);
     assert_eq!(enabled.limits.kicks_per_turn, 3);
+    assert_eq!(enabled.limits.volume_bytes, 4096);
+    assert_eq!(enabled.limits.volume_entries, 16);
+    assert_eq!(enabled.limits.volumes_per_mod, 2);
     assert!(enabled.notice.is_none());
     put(
         root.path(),
-        "[limits]\nexplosion_power = 64\nexplosions_per_turn = 64\nspawns_per_turn = 1024\nmaps_per_turn = 64\nkicks_per_turn = 8\n",
+        "[limits]\nexplosion_power = 64\nexplosions_per_turn = 64\nspawns_per_turn = 1024\nmaps_per_turn = 64\nkicks_per_turn = 8\nvolume_bytes = 67108864\nvolume_entries = 4096\nvolumes_per_mod = 65536\n",
     );
     let enabled = read(root.path());
     assert_eq!(
@@ -449,6 +452,9 @@ fn each_limit_is_read_within_its_range() {
         enabled.limits.kicks_per_turn, 8,
         "the kick ceiling itself is allowed"
     );
+    assert_eq!(enabled.limits.volume_bytes, 64 << 20);
+    assert_eq!(enabled.limits.volume_entries, 4096);
+    assert_eq!(enabled.limits.volumes_per_mod, 65_536);
     assert!(enabled.notice.is_none());
 }
 
