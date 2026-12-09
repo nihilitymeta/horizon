@@ -197,6 +197,19 @@ impl Game<'_> {
         })
     }
 
+    /// How many GUI pixels one dp covers: the window's scale factor over the GUI scale. A
+    /// `"units": "dp"` screen is laid out in dp and drawn at this scale. 1 dp is one physical
+    /// pixel without a window.
+    fn gui_per_dp(&self) -> f32 {
+        let density = self.window.as_ref().map_or(1.0, |w| w.scale_factor()) as f32;
+        let size = self
+            .renderer
+            .as_ref()
+            .map_or([1280, 720], |r| [r.config.width, r.config.height]);
+        let scale = HudBatch::new(size, self.settings.gui_scale_inputs()).scale;
+        density / scale.max(f32::MIN_POSITIVE)
+    }
+
     /// Whether a declared screen is the open one (the click and draw arms ask).
     pub(in crate::game) fn declared_screen_open(&self) -> bool {
         self.open_declared().is_some()
@@ -215,7 +228,14 @@ impl Game<'_> {
         };
         let m = Measure(&self.gui.atlas.font);
         let translate = |key: &str| horizon_client::lang::get(key);
-        let laid = declared_screen::layout(&open.screen, &m, &translate, &open.theme, area);
+        let laid = declared_screen::layout_gui(
+            &open.screen,
+            &m,
+            &translate,
+            &open.theme,
+            area,
+            self.gui_per_dp(),
+        );
         declared_screen::field_rects(&open.screen, &laid)
     }
 
@@ -247,7 +267,14 @@ impl Game<'_> {
         let [mx, my] = self.cursor();
         let blink = open.focus_since.elapsed().as_millis() as u64;
         self.with_declared_inputs(|m, translate, values| {
-            let laid = declared_screen::layout(&open.screen, m, translate, &open.theme, area);
+            let laid = declared_screen::layout_gui(
+                &open.screen,
+                m,
+                translate,
+                &open.theme,
+                area,
+                self.gui_per_dp(),
+            );
             let mut draws = declared_screen::draw(
                 &open.screen,
                 &laid,
@@ -351,7 +378,14 @@ impl Game<'_> {
         let open = self.open_declared()?;
         let m = Measure(&self.gui.atlas.font);
         let translate = |key: &str| horizon_client::lang::get(key);
-        let laid = declared_screen::layout(&open.screen, &m, &translate, &open.theme, area);
+        let laid = declared_screen::layout_gui(
+            &open.screen,
+            &m,
+            &translate,
+            &open.theme,
+            area,
+            self.gui_per_dp(),
+        );
         let id = declared_screen::click(&open.screen, &laid, mouse)?;
         let screen_id = open.screen.id.clone();
         log::info!("Horizon: screen {screen_id} button {id} pressed");
@@ -503,11 +537,17 @@ impl Game<'_> {
         let old = self.declared_screen.take()?;
         let Some(screen) = declared_screen::registered_screen(&old.screen.id) else {
             self.mod_screen_close(DECLARED_SCREEN_OWNER);
-            return Some(format!("the open screen {} is gone and was closed", old.screen.id));
+            return Some(format!(
+                "the open screen {} is gone and was closed",
+                old.screen.id
+            ));
         };
         let (theme, note) = match declared_screen::resolve_theme(&old.theme_id) {
             Ok(theme) => (theme, None),
-            Err(why) => (old.theme.clone(), Some(format!("kept the old theme: {why}"))),
+            Err(why) => (
+                old.theme.clone(),
+                Some(format!("kept the old theme: {why}")),
+            ),
         };
         let mut fields = build_fields(&screen, &theme);
         for (id, field) in &mut fields {
@@ -538,12 +578,13 @@ impl Game<'_> {
         let (w, h) = self.gui_size();
         let m = Measure(&self.gui.atlas.font);
         let translate = |key: &str| horizon_client::lang::get(key);
-        let laid = declared_screen::layout(
+        let laid = declared_screen::layout_gui(
             &open.screen,
             &m,
             &translate,
             &open.theme,
             (w as i32, h as i32),
+            self.gui_per_dp(),
         );
         let mut nodes = Vec::new();
         let mut order = Vec::new();
@@ -631,6 +672,7 @@ mod declared_menu_tests {
             id: "ruby:press_test".to_owned(),
             theme: None,
             menu: Some(menu.to_owned()),
+            units: Default::default(),
             root: panel,
         }]);
         let f = font();

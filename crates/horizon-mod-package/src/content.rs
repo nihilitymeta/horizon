@@ -986,7 +986,7 @@ pub use entity_type::{BodyRotation, DEFAULT_EYE_HEIGHT, EntityType, PartScale, S
 mod screen;
 pub mod style;
 mod theme;
-pub use screen::{Node, NodeKind, Screen};
+pub use screen::{Node, NodeKind, Screen, Units};
 pub use theme::ThemeDef;
 
 /// A block entity type declared in code, with the blocks it supports.
@@ -3399,7 +3399,10 @@ capabilities = ["registries"]
             root.style["fill"],
             super::style::StyleValue::Color(0xFFFF_0000)
         );
-        assert_eq!(root.style["padding"], super::style::StyleValue::Int(8));
+        assert_eq!(
+            root.style["padding"],
+            super::style::StyleValue::Edges([8; 4])
+        );
         assert_eq!(
             root.children[0].style["shadow"],
             super::style::StyleValue::Bool(false)
@@ -3432,7 +3435,7 @@ capabilities = ["registries"]
             (
                 "an int out of range",
                 json,
-                r##"{"root": {"type": "panel", "style": {"padding": 600}}}"##,
+                r##"{"root": {"type": "panel", "style": {"gap": 600}}}"##,
                 "0 to 512",
             ),
             (

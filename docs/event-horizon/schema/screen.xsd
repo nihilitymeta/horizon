@@ -27,7 +27,7 @@
   </xs:simpleType>
 
   <xs:simpleType name="style">
-    <xs:annotation><xs:documentation>name:value pairs split on ';', each at its first ':'; the names are the properties of the node's element (a label with fill is refused when the package loads). Colours #RRGGBB or #AARRGGBB, ints 0 to 512, flags true or false, sprites namespace:path.</xs:documentation></xs:annotation>
+    <xs:annotation><xs:documentation>name:value pairs split on ';', each at its first ':'; the names are the properties of the node's element (a label with fill is refused when the package loads). Colours #RRGGBB or #AARRGGBB, ints 0 to 512, flags true or false, sprites namespace:path. Layout: width, height, min_/max_width, min_/max_height take a length 0 to 4096 or a percent (50%); grow and shrink 0 to 100; padding one length or four (top right bottom left); justify start|center|end|space_between|space_around|space_evenly; align start|center|end|stretch; a panel's direction row|column; clip true|false.</xs:documentation></xs:annotation>
     <xs:restriction base="xs:string"><xs:pattern value="\s*([a-z_]+\s*:[^;]*)?(\s*;\s*([a-z_]+\s*:[^;]*)?)*\s*"/></xs:restriction>
   </xs:simpleType>
 
@@ -96,6 +96,10 @@
       <xs:sequence><xs:group ref="node"/></xs:sequence>
       <xs:attribute name="theme" type="ref"/>
       <xs:attribute name="menu" type="ref"/>
+      <xs:attribute name="units">
+        <xs:annotation><xs:documentation>gui (GUI pixels; the default) or dp (density-independent pixels, as Figma's frames are). A menu screen is laid out in GUI pixels.</xs:documentation></xs:annotation>
+        <xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="gui"/><xs:enumeration value="dp"/></xs:restriction></xs:simpleType>
+      </xs:attribute>
     </xs:complexType>
   </xs:element>
 </xs:schema>

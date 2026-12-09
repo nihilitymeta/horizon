@@ -272,6 +272,31 @@ for one id are refused). It sets properties per element, and may build on a `par
   an unknown theme refused by name; the sample's `styled` screen, whose node styles resize and recolour its
   panel, title, bar and one button.
 
+## Flexbox layout and dp units (built, 2026-12-07, EVE-66)
+
+Screens are laid out with flexbox (the `taffy` crate), the model Figma's auto layout uses, so a frame from a
+design file maps onto nodes one to one (`declared_screen::layout`).
+
+- **Containers:** a column stacks down, a row across, and a panel down unless its `direction` is `row`.
+  The theme's `gap` and a panel's `padding` still apply; a node's style can now set `padding` as one length or
+  four (`"0 16 0 16"`, top right bottom left), and `justify` (`start`, `center`, `end`, `space_between`,
+  `space_around`, `space_evenly`) and `align` (`start`, `center`, `end`, `stretch`) on any container.
+- **Sizes:** any node takes `width`, `height`, `min_width`, `max_width`, `min_height`, `max_height` as a length
+  (0 to 4096) or a percent of its parent (`"50%"`), and `grow` and `shrink` (0 to 100). These are a node's own:
+  a theme keeps its old properties (a button's `min_width`, a bar's `width`). Without them a leaf keeps its
+  intrinsic size and a container wraps its children, as before; `shrink` defaults to 0 and `align` to `center`,
+  so existing screens draw where they did.
+- **clip:** `clip: true` on a container cuts its children to its rect (a scissor), for a scrolled buffer.
+- **Units:** `units: "dp"` on the screen (`<screen units="dp">`) lays it out in density-independent pixels: the
+  GUI area in dp is the window's size over its scale factor, and each rect's edges are scaled back to GUI pixels
+  and rounded, so neighbours stay flush. A dp screen keeps its size whatever the GUI scale, as a Figma frame of
+  880×466 stays 880×466 dp. `gui` (the default) counts GUI pixels. A menu screen (one with slots) is always laid
+  out in GUI pixels, because vanilla's slot grid is.
+- **Known limits:** text and fills of a dp screen are still painted at GUI-pixel precision (a dp-native painter,
+  like `ui_theme.rs`, comes with the looks card, EVE-67).
+- **Tested** against the Script terminal mock (`design-script-terminal.md`): its frame, workspace, sidebar,
+  divider, editor, tab bar, tabs, breadcrumb, buffer and status bar land at Figma's rects within a pixel.
+
 ## Slots and menus (built, 2026-12-02, issue #99)
 
 - An `item_slot` node places one slot of the screen's menu: `{"type": "item_slot", "slot": 3}` or
