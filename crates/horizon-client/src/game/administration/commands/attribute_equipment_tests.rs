@@ -79,3 +79,61 @@ fn a_lowered_maximum_lowers_health_and_gear_counts_for_attributes() {
         assert!(ok && said.ends_with("is 8.0"), "armor get {said:?}");
     });
 }
+
+const SCALED: &str = "00000af1-0000-0000-0000-000000000003";
+
+/// `/attribute ... minecraft:scale base set` resizes the server's box and eyes
+/// at once, `Entity.getDimensions` times `getScale`: a zombie (0.6 x 1.95,
+/// eyes 1.74) at scale 3 is 1.8 x 5.85 with eyes at 5.22 (#122).
+#[test]
+#[ignore = "daily"]
+fn the_scale_attribute_resizes_the_servers_box_and_eyes() {
+    with_game(|game| {
+        let uuid = [2801, 0, 0, 4];
+        assert!(game.run_command(
+            "summon minecraft:zombie 8.5 200 2.5 {UUID:[I;2801,0,0,4],NoAI:1b,NoGravity:1b,Silent:1b,PersistenceRequired:1b}"
+        ));
+        let dims = |game: &Game<'_>| {
+            game.mobs
+                .iter()
+                .find(|m| game.persist.uuid_of(m.id) == Some(uuid))
+                .map(|m| m.dims())
+                .unwrap()
+        };
+        let approx = |got: (f64, f64, f64), want: (f64, f64, f64)| {
+            let near = |a: f64, b: f64| (a - b).abs() < 1e-5;
+            near(got.0, want.0) && near(got.1, want.1) && near(got.2, want.2)
+        };
+        assert!(approx(dims(game), (0.6, 1.95, 1.74)));
+        assert!(game.run_command(
+            "attribute 00000af1-0000-0000-0000-000000000004 minecraft:scale base set 3"
+        ));
+        assert!(
+            approx(dims(game), (1.8, 5.85, 5.22)),
+            "{:?}",
+            dims(game)
+        );
+        game.tick_server(false).unwrap();
+        assert!(approx(dims(game), (1.8, 5.85, 5.22)));
+    });
+}
+
+/// A mob that loads with a saved attribute base (`attributes` in its entity
+/// data, as a world's save has it) answers `/attribute ... get` with that
+/// base, not the type's default (#123).
+#[test]
+#[ignore = "daily"]
+fn attribute_get_reads_the_saved_base_of_a_loaded_mob() {
+    with_game(|game| {
+        assert!(game.run_command(
+            "summon minecraft:zombie 8.5 200 2.5 {UUID:[I;2801,0,0,3],NoAI:1b,NoGravity:1b,Silent:1b,PersistenceRequired:1b,attributes:[{id:\"minecraft:scale\",base:3.0d}]}"
+        ));
+        let (ok, said) = say(game, &format!("attribute {SCALED} minecraft:scale get"));
+        assert!(ok && said.ends_with("is 3.0"), "scale get {said:?}");
+        let (ok, said) = say(
+            game,
+            &format!("attribute {SCALED} minecraft:scale base get"),
+        );
+        assert!(ok && said.ends_with("is 3.0"), "scale base get {said:?}");
+    });
+}
