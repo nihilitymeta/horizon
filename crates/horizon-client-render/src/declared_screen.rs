@@ -1904,12 +1904,12 @@ mod tests {
         let m = Measure(&atlas.font);
         let mut n = label("Ln {line}, Col {col}");
         n.args = [
-            ("line".to_owned(), "@editor.line".to_owned()),
-            ("col".to_owned(), "@editor.col".to_owned()),
+            ("line".to_owned(), "cursor_line".to_owned()),
+            ("col".to_owned(), "cursor_col".to_owned()),
         ]
         .into();
         let s = screen(node(NodeKind::Row, None, None, None, vec![n]));
-        let values = |bind: &str| (bind == "@editor.line").then_some(Bound::Number(201.0));
+        let values = |bind: &str| (bind == "cursor_line").then_some(Bound::Number(201.0));
         let laid = layout_with(&s, &m, &key_text, &values, &Theme::vanilla(), (320, 240));
         let shown = m.width(&Text::literal("Ln 201, Col ?".to_owned()));
         assert_eq!(laid.rects()[1].w, shown);
