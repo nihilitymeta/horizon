@@ -9,6 +9,7 @@ use horizon_client::{
     world::World,
 };
 use horizon_core::nbt::{Compound, Tag};
+use horizon_core::{geometry::Direction, position::BlockPos};
 use horizon_items::items::ItemStack;
 use horizon_world::registry::BlockStateId;
 use mod_api::__private::game::*;
@@ -81,18 +82,24 @@ impl Game<'_> {
             return None;
         }
         let bottom = world.shape.min_y;
-        if max[1] <= bottom || i64::from(min[1]) >= i64::from(bottom) + i64::from(world.shape.height)
+        if max[1] <= bottom
+            || i64::from(min[1]) >= i64::from(bottom) + i64::from(world.shape.height)
         {
             return None;
         }
         // `max` is past the box, so its last block is `max - 1`: no overflow, min < max.
-        let (chunk_min, chunk_max) = ([min[0] >> 4, min[2] >> 4], [(max[0] - 1) >> 4, (max[2] - 1) >> 4]);
+        let (chunk_min, chunk_max) = (
+            [min[0] >> 4, min[2] >> 4],
+            [(max[0] - 1) >> 4, (max[2] - 1) >> 4],
+        );
         let across = |axis: usize| i64::from(chunk_max[axis]) - i64::from(chunk_min[axis]) + 1;
         if across(0) * across(1) > MAX_BLOCK_ENTITY_CHUNKS {
             return None;
         }
         let inside = |(x, y, z): (i32, i32, i32)| {
-            (min[0]..max[0]).contains(&x) && (min[1]..max[1]).contains(&y) && (min[2]..max[2]).contains(&z)
+            (min[0]..max[0]).contains(&x)
+                && (min[1]..max[1]).contains(&y)
+                && (min[2]..max[2]).contains(&z)
         };
         let mut found = Vec::new();
         for chunk_x in chunk_min[0]..=chunk_max[0] {
@@ -344,6 +351,97 @@ impl Game<'_> {
         }
         self.write_mod_block_entity(key, |block_entity| block_entity.data[index] = value);
         Ok(true)
+    }
+
+    /// The redstone strength a mod block entity gives out of its `side` face, as its last
+    /// `set_redstone_output` stored it. None for a stale/missing/vanilla entity or a client.
+    pub(super) fn block_entity_redstone_output(
+        &self,
+        entity: BlockEntityRef,
+        side: Direction,
+    ) -> Option<i32> {
+        if !self.is_logical_server() {
+            return None;
+        }
+        let (_, BlockEntity::Mod(block_entity)) = self.native_block_entity_target(entity)? else {
+            return None;
+        };
+        Some(block_entity.redstone_output(side as usize))
+    }
+
+    /// Store the redstone strength a mod block entity gives out of its `side` face. The
+    /// signal is answered from the store (`mod_redstone_output`); the face's neighbours hear
+    /// of a change at the level's next block entity pass (`update_redstone_outputs`), once the
+    /// turn that set it has closed. Ok(false) for a vanilla entity or no change.
+    pub(super) fn block_entity_set_redstone_output(
+        &mut self,
+        entity: BlockEntityRef,
+        side: Direction,
+        strength: i32,
+    ) -> Result<bool, BlockEntityError> {
+        let key = self
+            .native_block_entity_write_key(entity)
+            .ok_or(BlockEntityError::Stale)?;
+        let Some(block_entity) = self.mod_block_entity_write_target(key) else {
+            return Ok(false);
+        };
+        let face = side as usize;
+        if block_entity.redstone_output(face) == strength.clamp(0, 15) {
+            return Ok(false);
+        }
+        self.journal_block_entity(key);
+        let BlockEntity::Mod(block_entity) = self.world.block_entities.get_mut(&key).unwrap()
+        else {
+            unreachable!("resolved mod holder replaced before its write")
+        };
+        block_entity.set_redstone_output(face, strength);
+        self.world.modified.insert((key.0 >> 4, key.2 >> 4));
+        // Not journaled: when the transaction aborts, the entity's old strength comes back and
+        // the queued face only tells its neighbours to read it again, which changes nothing.
+        self.world
+            .block_entities
+            .queue_redstone_update(key, face as u8);
+        Ok(true)
+    }
+
+    /// `RedstoneUtil.propagateRedstoneOutput` for each face whose stored output changed since
+    /// the last pass (ComputerCraft's computer, on its server tick): the neighbour on that
+    /// face hears that the block changed, then that neighbour's own neighbours but the block
+    /// itself. A face whose block entity is gone since is skipped.
+    pub(in crate::game) fn update_redstone_outputs(&mut self) {
+        if !self.is_logical_server() {
+            return;
+        }
+        let updates = self.world.block_entities.take_redstone_updates();
+        if updates.is_empty() {
+            return;
+        }
+        for (key, face) in updates {
+            if !matches!(
+                self.world.block_entities.get(&key),
+                Some(BlockEntity::Mod(_))
+            ) {
+                continue;
+            }
+            let side = Direction::ALL[usize::from(face)];
+            let state = self.world.block(key.0, key.1, key.2);
+            let [dx, dy, dz] = side.normal();
+            let neighbour = BlockPos::new(key.0 + dx, key.1 + dy, key.2 + dz);
+            self.with_level(|b, level, ticks| {
+                let block = b.block(state);
+                b.neighbor_changed_at(level, ticks, neighbour, block);
+                b.neighbour_update(
+                    level,
+                    ticks,
+                    neighbour,
+                    block,
+                    horizon_core::neighbour_update::NeighbourUpdate::NeighboursExcept(
+                        side.opposite(),
+                    ),
+                );
+            });
+        }
+        let _ = self.process_level_events();
     }
 
     /// Sizes a mod block entity's menu data explicitly, using the same write
@@ -661,7 +759,9 @@ impl Game<'_> {
         }
         self.journal_block_entity(key);
         match self.world.block_entities.get_mut(&key) {
-            Some(BlockEntity::Banner(banner)) => banner.name = name.map(|name| Tag::String(name.into())),
+            Some(BlockEntity::Banner(banner)) => {
+                banner.name = name.map(|name| Tag::String(name.into()))
+            }
             _ => {
                 match name {
                     Some(name) => self.world.block_names.insert(key, Tag::String(name.into())),
@@ -864,9 +964,21 @@ mod tests {
             let level = game.level("minecraft:overworld").unwrap();
             let state = |id: &str| game.pack.assets.registry.default_state(id).unwrap();
             let placed = [
-                ((20, 70, 3), state("minecraft:daylight_detector"), BlockEntity::DaylightDetector),
-                ((1, 64, 1), state("minecraft:chest"), BlockEntity::Chest(vec![None; 27])),
-                ((1, 64, 0), state("minecraft:barrel"), BlockEntity::Chest(vec![None; 27])),
+                (
+                    (20, 70, 3),
+                    state("minecraft:daylight_detector"),
+                    BlockEntity::DaylightDetector,
+                ),
+                (
+                    (1, 64, 1),
+                    state("minecraft:chest"),
+                    BlockEntity::Chest(vec![None; 27]),
+                ),
+                (
+                    (1, 64, 0),
+                    state("minecraft:barrel"),
+                    BlockEntity::Chest(vec![None; 27]),
+                ),
             ];
             for ((x, y, z), block, entity) in placed {
                 game.world.set(x, y, z, block).unwrap();
@@ -946,7 +1058,10 @@ mod tests {
                 assert!(game.block_entity(level, pos).is_none());
                 Err(())
             });
-            assert!(game.block_entity(level, pos).is_some(), "the abort puts it back");
+            assert!(
+                game.block_entity(level, pos).is_some(),
+                "the abort puts it back"
+            );
             assert!(matches!(
                 game.world.block_entities.get(&(1, 64, 1)),
                 Some(BlockEntity::Chest(items)) if items[0].as_ref().is_some_and(|s| s.count == 3)
@@ -960,7 +1075,10 @@ mod tests {
                     Err(())
                 });
             }
-            assert_eq!(game.world.block_entities.generation(&(1, 64, 1)), generation);
+            assert_eq!(
+                game.world.block_entities.generation(&(1, 64, 1)),
+                generation
+            );
 
             // A block a mod set over it in the transaction stays, without the chest under it.
             let stone = game
@@ -1004,7 +1122,10 @@ mod tests {
                 Err(())
             });
             assert_eq!(game.world.block(1, 64, 1), chest);
-            assert_ne!(game.world.block_entities.generation(&(1, 64, 1)), generation);
+            assert_ne!(
+                game.world.block_entities.generation(&(1, 64, 1)),
+                generation
+            );
             assert!(matches!(
                 game.world.block_entities.get(&(1, 64, 1)),
                 Some(BlockEntity::Chest(items)) if items.iter().all(Option::is_none)
@@ -1054,8 +1175,14 @@ mod tests {
             assert!(game.block_entity(level, pos).is_none());
             assert!(!game.world.block_names.contains_key(&(1, 64, 1)));
             assert_eq!(game.world.block(1, 64, 1), chest, "the block stays");
-            assert!(!game.level_remove_block_entity(level, pos), "nothing left there");
-            assert!(!game.level_remove_block_entity(level, [40, 64, 1]), "not loaded");
+            assert!(
+                !game.level_remove_block_entity(level, pos),
+                "nothing left there"
+            );
+            assert!(
+                !game.level_remove_block_entity(level, [40, 64, 1]),
+                "not loaded"
+            );
 
             // An end gateway's beam goes with it, and an abort puts it back as it was.
             let gateway = [3, 64, 3];
@@ -1569,7 +1696,11 @@ mod tests {
             // A name is at most 256 bytes: 129 two-byte letters are 258 and refused.
             assert!(!chest.set_name(game, Some(&"\u{e9}".repeat(129))).unwrap());
             assert!(!chest.set_name(game, Some(&"x".repeat(257))).unwrap());
-            assert_eq!(chest.name(game), Some("Loot".to_owned()), "a refused name changes nothing");
+            assert_eq!(
+                chest.name(game),
+                Some("Loot".to_owned()),
+                "a refused name changes nothing"
+            );
             assert!(chest.set_name(game, Some(&"x".repeat(256))).unwrap());
             assert!(chest.set_name(game, Some("Loot")).unwrap());
             assert!(chest.set_name(game, None).unwrap());

@@ -28,6 +28,31 @@ pub(super) fn adjust_signal(
     signal.clamp(0, 15)
 }
 
+/// The weak signal a mod block entity at `pos` gives toward a reader that lies `direction` from
+/// it (`SignalGetter.getSignal`'s direction points from the reader to the source): the strength
+/// its `set_redstone_output` stored for the face that touches the reader. No handler runs, so a
+/// neighbour may ask from inside any turn. A strong signal (`direct`) is never stored.
+/// A face with a stored output answers from the store alone: the block's `block_signal`
+/// handler, if it has one, is not asked for that face (it could lower the value, and it would
+/// open a turn inside the reader's).
+pub(super) fn mod_redstone_output(
+    world: &World,
+    pos: BlockPos,
+    direction: Direction,
+    direct: bool,
+) -> i32 {
+    // Asked on every signal read: no lookup until a mod block entity exists.
+    if direct || !world.block_entities.has_mods() {
+        return 0;
+    }
+    match world.block_entities.get(&(pos.x, pos.y, pos.z)) {
+        Some(horizon_client::containers::BlockEntity::Mod(entity)) => {
+            entity.redstone_output(direction.opposite() as usize)
+        }
+        _ => 0,
+    }
+}
+
 /// Block-entity-driven sources, shared by the read and write views.
 pub(super) fn block_entity_signal(
     world: &World,
@@ -148,6 +173,10 @@ impl SignalAccess for ReadLevel<'_, '_> {
         direct: bool,
         vanilla: i32,
     ) -> i32 {
+        let stored = mod_redstone_output(&self.game.world, pos, direction, direct);
+        if stored > 0 {
+            return vanilla.max(stored).clamp(0, 15);
+        }
         if !super::api_values::block_state::block_listens(mod_api::HookId::BlockSignal, state) {
             return vanilla;
         }

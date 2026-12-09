@@ -9,7 +9,7 @@ use horizon_client_core::{
 use horizon_items::{banner_layer::BannerLayer, items::ItemStack};
 mod mod_models;
 pub use mod_api::item::containers::{ModContainer, ModEnergyBuffer, ModFluidTanks};
-pub use mod_models::{ModBlockEntity, ModBlockEntityFields, ModRevision};
+pub use mod_models::{ModBlockEntity, ModBlockEntityFields, ModRevision, REDSTONE_OUTPUT_KEY};
 use std::{collections::HashMap, sync::Arc};
 use {
     horizon_core::nbt::{Compound, Tag},

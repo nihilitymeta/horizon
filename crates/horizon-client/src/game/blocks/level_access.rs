@@ -530,7 +530,14 @@ impl LevelAccess for GameLevel<'_> {
     ) -> i32 {
         native_level_signals::adjust_signal(direction, vanilla, |face, signal| {
             if self.native_authoritative {
-                self.native_block_signal(self.dimension, pos, state, face, direct, signal);
+                let stored =
+                    native_level_signals::mod_redstone_output(self.world, pos, direction, direct);
+                if stored > 0 {
+                    // The store answers that face alone (`mod_redstone_output`).
+                    *signal = (*signal).max(stored);
+                } else {
+                    self.native_block_signal(self.dimension, pos, state, face, direct, signal);
+                }
             }
         })
     }

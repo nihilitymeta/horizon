@@ -1,0 +1,3 @@
+ids = ["handle:BlockEntityRef::set_redstone_output", "handle:BlockEntityRef::redstone_output"]
+why = "A mod block entity's redstone output, held by the engine (ComputerCraft's model): the engine answers the block's weak signal from a stored per-side strength and updates the neighbours after the turn, so a handler never has to answer a signal query from inside its own turn (EVE-81)."
+migrate = "Additive. Call set_redstone_output(side, strength) instead of answering block_signal from mod state and calling neighbor_changed; keep an is_signal_source part so wire connects."
