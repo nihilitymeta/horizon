@@ -585,6 +585,26 @@ impl Call<'_> {
         Ok(())
     }
 
+    /// `copy_tree` into `to` of volume `dst`, `to` being free; when a write fails, what it wrote is
+    /// removed again, so a refused copy leaves nothing behind.
+    fn copy_or_nothing(
+        &self,
+        scan: &Scan,
+        src: &str,
+        from: &str,
+        dst: &str,
+        to: &str,
+    ) -> Result<(), String> {
+        let copied = self.copy_tree(scan, src, from, dst, to);
+        if copied.is_err()
+            && let Ok(after) = self.scan(dst)
+        {
+            // Best effort: the error the copy met is the one the mod hears.
+            let _ = self.remove_tree(dst, &after, to);
+        }
+        copied
+    }
+
     /// Deletes `rel` of volume `id` and everything under it, deepest first, markers included.
     fn remove_tree(&self, id: &str, scan: &Scan, rel: &str) -> Result<(), String> {
         let mut paths: Vec<(String, Entry)> = scan
@@ -764,7 +784,10 @@ pub(crate) fn run(
                 call.check_quota(scan.bytes, scan.entries.len() + parents.len())
                     .map_err(fail)?;
             }
-            call.copy_tree(&scan, &id, &from, &id, &to).map_err(fail)?;
+            // The file service has no rename: a move copies, then deletes the source, so for a
+            // moment the volume holds both on disk.
+            call.copy_or_nothing(&scan, &id, &from, &id, &to)
+                .map_err(fail)?;
             if op == Op::Move {
                 call.remove_tree(&id, &scan, &from).map_err(fail)?;
             }
@@ -790,9 +813,16 @@ pub(crate) fn run(
                 .into_iter()
                 .map(|(name, _)| name.to_owned())
                 .collect();
-            for top in tops {
-                call.copy_tree(&source, &from, &top, &to, &top)
-                    .map_err(fail)?;
+            for (done, top) in tops.iter().enumerate() {
+                if let Err(why) = call.copy_or_nothing(&source, &from, top, &to, top) {
+                    // The target was empty: the tops copied before go too.
+                    if let Ok(after) = call.scan(&to) {
+                        for top in &tops[..done] {
+                            let _ = call.remove_tree(&to, &after, top);
+                        }
+                    }
+                    return Err(fail(why));
+                }
             }
             Ok(Value::Nil)
         }

@@ -29,6 +29,8 @@ const HOOK: &str = "block_receive_game";
 struct Store {
     files: RefCell<BTreeMap<String, Vec<u8>>>,
     folders: RefCell<BTreeSet<String>>,
+    /// Writes left before one fails (a full disk), when set.
+    writes_left: std::cell::Cell<Option<usize>>,
 }
 
 fn stat(kind: ConfigEntryKind, len: u64) -> ConfigStat {
@@ -53,6 +55,11 @@ impl ConfigFiles for Store {
     }
 
     fn write(&self, file: &ConfigPath, bytes: &[u8]) -> Result<(), ConfigFileError> {
+        match self.writes_left.get() {
+            Some(0) => return Err(ConfigFileError::TooLarge),
+            Some(n) => self.writes_left.set(Some(n - 1)),
+            None => {}
+        }
         let path = file.as_str();
         if self.folders.borrow().contains(path) {
             return Err(ConfigFileError::NotAFile);
@@ -383,6 +390,38 @@ fn a_write_over_the_owners_quota_is_refused_and_changes_nothing() {
             ("volumes/quota/c2/x".to_owned(), String::new()),
         ]
     );
+}
+
+#[test]
+fn a_copy_that_fails_partway_leaves_nothing_behind() {
+    let mut world = World::default();
+    run(
+        &mut world,
+        "half",
+        "local a = horizon.volume(\"a\")\n\
+         a:write(\"src/one.lua\", \"1\")\n\
+         a:write(\"src/two.lua\", \"2\")\n\
+         a:write(\"src/three.lua\", \"3\")",
+    );
+    let before = files(&world);
+    // The disk fills after two more files: each copy below fails partway.
+    for body in [
+        "horizon.volume(\"a\"):copy(\"src\", \"dst\")",
+        "horizon.volume(\"a\"):move(\"src\", \"dst\")",
+        "horizon.copy_volume(\"a\", \"b\")",
+    ] {
+        world.store.writes_left.set(Some(2));
+        let lines = run(
+            &mut world,
+            "half",
+            &format!("try(\"copy\", function() {body} end)"),
+        );
+        assert!(
+            line(&lines, "copy").starts_with("false "),
+            "{body}: {lines:?}"
+        );
+        assert_eq!(files(&world), before, "{body}");
+    }
 }
 
 #[test]
