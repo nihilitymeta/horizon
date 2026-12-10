@@ -2597,7 +2597,7 @@ mod tests {
             .filter(|line| line.ends_with(" emitted"))
             .count();
         assert_eq!(emitted, crate::generated::hooks::EMITTED.len());
-        assert!(coverage.contains("# hooks: 830, emitted: 454, skipped: 376\n"));
+        assert!(coverage.contains("# hooks: 831, emitted: 455, skipped: 376\n"));
         assert!(lines.contains(&"loot_function emitted"));
         assert!(lines.contains(&"loot_condition emitted"));
         assert!(lines.contains(&"player_command emitted"));
