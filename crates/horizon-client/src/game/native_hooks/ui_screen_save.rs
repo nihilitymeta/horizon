@@ -13,6 +13,6 @@ impl Game<'_> {
         document: &str,
         text: &str,
     ) {
-        let _ = (player, screen, editor, document, text);
+        self.fire_ui_screen_save(player, screen, editor, document, text);
     }
 }
