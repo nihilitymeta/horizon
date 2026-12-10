@@ -585,8 +585,9 @@ fn build(
             None
         }
         NodeKind::Label => Some(match label_font(node) {
+            // A TrueType label is as big as the text it shows, a bound value included.
             Some((font, size)) => {
-                let text = label_text(node, translate, values);
+                let text = label_string(node, translate, values);
                 let (w, h) = screen_fonts::measure(font, size, &text).unwrap_or_default();
                 (w.ceil() as i32, h.ceil() as i32)
             }
@@ -732,23 +733,11 @@ fn label_width(
     values: &dyn Fn(&str) -> Option<Bound>,
 ) -> i32 {
     match (&node.text, &node.bind) {
-        (Some(_), _) => m.width(&Text::literal(label_text(node, translate, values))),
+        // The translation with its `args` filled in, as it draws. A vanilla-font label with only a
+        // bind keeps the width it always had.
+        (Some(_), _) => m.width(&Text::literal(label_string(node, translate, values))),
         (None, Some(_)) => BOUND_LABEL_W,
         (None, None) => 0,
-    }
-}
-
-/// The text a label with a translation is measured by: the translation with its `args` filled
-/// in, as it draws. Empty for a label with only a bind, which keeps the width it always had.
-fn label_text(
-    node: &Node,
-    translate: &dyn Fn(&str) -> String,
-    values: &dyn Fn(&str) -> Option<Bound>,
-) -> String {
-    if node.text.is_some() {
-        label_string(node, translate, values)
-    } else {
-        String::new()
     }
 }
 
@@ -1940,6 +1929,48 @@ mod tests {
                     color: Theme::vanilla().label.color as u32,
                 }),
             ]
+        );
+    }
+
+    /// A TrueType label with only a bind is as wide as the value it shows, so the next node in its
+    /// row starts after it (a breadcrumb of bound labels does not overlap).
+    #[test]
+    fn declared_screen_a_bound_truetype_label_is_as_wide_as_its_value() {
+        screen_fonts::register("test:mono", horizon_theme::fonts::GEIST_MONO.to_vec()).unwrap();
+        let atlas = atlas();
+        let m = Measure(&atlas.font);
+        let mut title = laid_out(
+            NodeKind::Label,
+            &[("font", "test:mono"), ("size", "12")],
+            vec![],
+        );
+        title.bind = Some("model.title".into());
+        let mut after = title.clone();
+        after.bind = Some("model.document".into());
+        let row = laid_out(
+            NodeKind::Row,
+            &[("gap", "0"), ("padding", "0")],
+            vec![title, after],
+        );
+        let mut s = screen(row);
+        s.units = Units::Dp;
+        let values =
+            |bind: &str| (bind == "model.title").then(|| Bound::Text("circuit 02ad50e7".into()));
+        let laid = layout_gui_with(
+            &s,
+            &m,
+            &key_text,
+            &values,
+            &Theme::vanilla(),
+            (400, 200),
+            1.0,
+        );
+        let (w, _) = screen_fonts::measure("test:mono", 12.0, "circuit 02ad50e7").unwrap();
+        assert_eq!(laid.exact[1][2], w.ceil());
+        assert_eq!(
+            laid.exact[2][0] - laid.exact[1][0],
+            w.ceil(),
+            "the next label starts after it"
         );
     }
 

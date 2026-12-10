@@ -441,7 +441,14 @@ of a list in it. The Script terminal's file tree and tabs are made this way.
 - **Not yet:** `tools/figma_screen.py` doesn't write a `list:` layer; a model string is at most 32767 bytes (the
   Lua converter's cap); a list can't indent an entry by a bound depth or hide a node by a bind, so the terminal's
   tree draws flat. All three are EVE-83.
-- **Checked in a real game:** CHECKED_IN_GAME
+- **Checked in a real game:** a scratch copy of the parasite mod (never pushed) opens the Script terminal with its
+  file tree and tabs as lists, from `terminal.luau`'s model. A click on a file row opens it in the editor; the row
+  and its tab take the selected looks. A click on a tab switches the editor back; a tab's cross closes it; the "+"
+  makes `untitled.lua`; a click on the `lib` folder opens it. `screen-inspect` showed each step's bound values,
+  selected nodes and entries. Over LAN, a host and a guest each opened the terminal on their own circuit, and the
+  guest's click changed only the guest's screen.
+- **A TrueType label with only a bind** is laid out as wide as the value it shows, as a label with `args` is, so
+  a row of bound labels (the terminal's breadcrumb) doesn't overlap.
 
 ## Slots and menus (built, 2026-12-02, issue #99)
 
