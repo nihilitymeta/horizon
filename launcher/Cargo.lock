@@ -3229,6 +3229,7 @@ dependencies = [
  "minisign-verify",
  "os_pipe",
  "png 0.18.1",
+ "quick-xml",
  "rustix",
  "semver",
  "serde",
