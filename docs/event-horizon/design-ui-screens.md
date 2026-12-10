@@ -440,7 +440,7 @@ of a list in it. The Script terminal's file tree and tabs are made this way.
   them and checks the presses.
 - **Not yet:** `tools/figma_screen.py` doesn't write a `list:` layer; a model string is at most 32767 bytes (the
   Lua converter's cap); a list can't indent an entry by a bound depth or hide a node by a bind, so the terminal's
-  tree draws flat.
+  tree draws flat. All three are EVE-83.
 - **Checked in a real game:** CHECKED_IN_GAME
 
 ## Slots and menus (built, 2026-12-02, issue #99)
