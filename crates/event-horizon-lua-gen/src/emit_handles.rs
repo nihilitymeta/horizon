@@ -135,6 +135,15 @@ const POWERFUL_OWNER_NAMES: &[(&str, &str)] = &[
     ("PlayerRef", "set_view_distance"),
     ("PlayerRef", "refresh"),
     ("PlayerRef", "crafting_changed"),
+    // Writes upstream added in the 2026-12-10 sync (EVE-85), denied until a power decides them: a
+    // structure placed or chunks generated again (the world's blocks, block entities, loot and the
+    // entities a structure carries), and a player's own clock and compass target (as their weather,
+    // which `weather` already denies).
+    ("LevelRef", "generate_structure"),
+    ("LevelRef", "regenerate_chunks"),
+    ("PlayerRef", "set_time"),
+    ("PlayerRef", "reset_time"),
+    ("PlayerRef", "set_compass_target"),
 ];
 /// Parameter types that make a write powerful: NBT, a transaction, an item stack, a permission level.
 const POWERFUL_ARG_TYPES: &[&str] = &[

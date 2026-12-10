@@ -1,4 +1,4 @@
-# Handle coverage (issue 74, H2) from surface 6157da12b8515408d5f6df3ae062f2d2, by event-horizon-lua-gen: do not edit.
+# Handle coverage (issue 74, H2) from surface 133e1bec6f12c327082dd53a5e754a33, by event-horizon-lua-gen: do not edit.
 # families: BlockEntityRef, BossBarRef, ChunkRef, DisplayRef, DragonRef, EntityRef, FishingHookRef, ItemEntityRef, LevelRef, LivingRef, MenuRef, MerchantRef, MinecartRef, MobRef, OriginalPlayerRef, PlayerRef, ProjectileRef, RaidRef, UnspawnedMobRef
 # not generated (no member binds): InstanceGroupRef, SoundRef
 
@@ -122,7 +122,8 @@ DragonRef: 6 members
   handle:DragonRef::previously_killed bound, cost 1
   handle:DragonRef::set_phase bound, cost 10
 
-EntityRef: 127 members
+EntityRef: 135 members
+  handle:EntityRef::activation_range bound, cost 1
   handle:EntityRef::add_tag bound, cost 10
   handle:EntityRef::added_to_level bound, cost 1
   handle:EntityRef::air_supply bound, cost 1
@@ -180,6 +181,7 @@ EntityRef: 127 members
   handle:EntityRef::leash_holder bound, cost 1
   handle:EntityRef::leash_to bound, cost 10
   handle:EntityRef::leash_to_knot bound, cost 10
+  handle:EntityRef::leashable bound, cost 1
   handle:EntityRef::level bound, cost 1
   handle:EntityRef::living bound, cost 1
   handle:EntityRef::max_air_supply bound, cost 1
@@ -207,6 +209,7 @@ EntityRef: 127 members
   handle:EntityRef::rotation bound, cost 1
   handle:EntityRef::run_command bound, cost 10, gated: commands
   handle:EntityRef::run_command_with_output bound, cost 10, gated: commands
+  handle:EntityRef::set_activation_range bound, cost 10
   handle:EntityRef::set_air_supply bound, cost 10
   handle:EntityRef::set_collision_exclusions skipped: unconvertible arg: &[[f64; 6]]
   handle:EntityRef::set_custom_name bound, cost 10
@@ -221,6 +224,7 @@ EntityRef: 127 members
   handle:EntityRef::set_invulnerable bound, cost 10
   handle:EntityRef::set_invulnerable_time bound, cost 10
   handle:EntityRef::set_item_frame_rotation bound, cost 10
+  handle:EntityRef::set_leashable bound, cost 10
   handle:EntityRef::set_no_gravity bound, cost 10
   handle:EntityRef::set_no_physics bound, cost 10
   handle:EntityRef::set_portal_cooldown bound, cost 10
@@ -229,7 +233,9 @@ EntityRef: 127 members
   handle:EntityRef::set_saved skipped: powerful (needs manifest power): name contains `save`
   handle:EntityRef::set_silent bound, cost 10
   handle:EntityRef::set_swimming bound, cost 10
+  handle:EntityRef::set_targetable bound, cost 10
   handle:EntityRef::set_ticks_frozen bound, cost 10
+  handle:EntityRef::set_tracking_range bound, cost 10
   handle:EntityRef::set_velocity bound, cost 10
   handle:EntityRef::set_visible_to bound, cost 10
   handle:EntityRef::sound_source bound, cost 1
@@ -239,11 +245,13 @@ EntityRef: 127 members
   handle:EntityRef::start_riding bound, cost 10
   handle:EntityRef::stop_riding bound, cost 10
   handle:EntityRef::tags bound, cost 100
+  handle:EntityRef::targetable bound, cost 1
   handle:EntityRef::teleport_to bound, cost 10
   handle:EntityRef::teleport_to_level bound, cost 10, gated: world
   handle:EntityRef::tick_count bound, cost 1
   handle:EntityRef::ticks_frozen bound, cost 1
   handle:EntityRef::trackers bound, cost 100
+  handle:EntityRef::tracking_range bound, cost 1
   handle:EntityRef::up_vector bound, cost 1
   handle:EntityRef::uuid bound, cost 10
   handle:EntityRef::vehicle bound, cost 1
@@ -271,7 +279,7 @@ ItemEntityRef: 12 members
   handle:ItemEntityRef::stack skipped: unconvertible return: Option<item::item_stack::ItemStack>
   handle:ItemEntityRef::target bound, cost 1
 
-LevelRef: 159 members
+LevelRef: 162 members
   handle:LevelRef::add_water_ticket skipped: powerful (needs manifest power): name contains `ticket`
   handle:LevelRef::all_entities bound, cost 100
   handle:LevelRef::award_experience bound, cost 10, gated: spawn
@@ -346,6 +354,7 @@ LevelRef: 159 members
   handle:LevelRef::game_rule_int skipped: unconvertible arg: IntGameRuleKey
   handle:LevelRef::game_rules skipped: unconvertible return: Vec<(String, GameRuleValue)>
   handle:LevelRef::game_time bound, cost 1
+  handle:LevelRef::generate_structure skipped: powerful (needs manifest power): LevelRef method containing `generate_structure`
   handle:LevelRef::generate_tree skipped: powerful (needs manifest power): LevelRef method containing `generate_tree`
   handle:LevelRef::get_sky_darken bound, cost 1
   handle:LevelRef::global_level_event bound, cost 10
@@ -385,6 +394,7 @@ LevelRef: 159 members
   handle:LevelRef::random skipped: unconvertible return: Option<LegacyRandom>
   handle:LevelRef::ray_trace_entities bound, cost 100
   handle:LevelRef::recipe_for skipped: unconvertible arg: &RecipeInput
+  handle:LevelRef::regenerate_chunks skipped: powerful (needs manifest power): LevelRef method containing `regenerate_chunks`
   handle:LevelRef::register_passage skipped: powerful (needs manifest power): name contains `passage`
   handle:LevelRef::relight_chunks skipped: powerful (needs manifest power): name contains `relight`
   handle:LevelRef::remove_block bound, cost 10, gated: world
@@ -428,6 +438,7 @@ LevelRef: 159 members
   handle:LevelRef::strike_lightning bound, cost 10, gated: world
   handle:LevelRef::structures_at bound, cost 100
   handle:LevelRef::update_neighbors skipped: unconvertible arg: NeighbourUpdate
+  handle:LevelRef::use_item_on_block skipped: powerful (needs manifest power): argument `item::item_stack::ItemStack`
   handle:LevelRef::weather skipped: unconvertible return: Option<(f32, f32)>
   handle:LevelRef::with_random skipped: generics: <T>
   handle:LevelRef::world_border bound, cost 1
@@ -574,7 +585,7 @@ MinecartRef: 24 members
   handle:MinecartRef::set_hurt_time bound, cost 10
   handle:MinecartRef::set_push bound, cost 10
 
-MobRef: 58 members
+MobRef: 60 members
   handle:MobRef::add_goal skipped: unconvertible arg: &GoalSpec
   handle:MobRef::add_target_goal skipped: unconvertible arg: &GoalSpec
   handle:MobRef::ai_paused bound, cost 1
@@ -598,6 +609,7 @@ MobRef: 58 members
   handle:MobRef::move_to bound, cost 10
   handle:MobRef::move_to_path skipped: unconvertible arg: Vec<PathNode>
   handle:MobRef::navigation_speed bound, cost 1
+  handle:MobRef::navigation_ticks bound, cost 1
   handle:MobRef::no_action_time bound, cost 1
   handle:MobRef::no_ai bound, cost 1
   handle:MobRef::pathfinding_malus bound, cost 1
@@ -620,6 +632,7 @@ MobRef: 58 members
   handle:MobRef::set_can_pick_up_loot bound, cost 10
   handle:MobRef::set_left_handed bound, cost 10
   handle:MobRef::set_navigation_speed bound, cost 10
+  handle:MobRef::set_navigation_ticks bound, cost 10
   handle:MobRef::set_no_action_time bound, cost 10
   handle:MobRef::set_no_ai bound, cost 10
   handle:MobRef::set_pathfinding_malus bound, cost 10
@@ -645,7 +658,7 @@ OriginalPlayerRef: 9 members
   handle:OriginalPlayerRef::position bound, cost 1
   handle:OriginalPlayerRef::uuid bound, cost 1
 
-PlayerRef: 146 members
+PlayerRef: 153 members
   handle:PlayerRef::abilities bound, cost 1
   handle:PlayerRef::ack_block_changes bound, cost 10
   handle:PlayerRef::action_bar bound, cost 10
@@ -654,6 +667,7 @@ PlayerRef: 146 members
   handle:PlayerRef::advancements bound, cost 1
   handle:PlayerRef::ambient_mood skipped: other: host kind &dyn ClientHost
   handle:PlayerRef::announced_channels bound, cost 100
+  handle:PlayerRef::anti_xray_active bound, cost 1
   handle:PlayerRef::attack_strength_scale bound, cost 1
   handle:PlayerRef::award_recipes bound, cost 10, gated: players
   handle:PlayerRef::award_stat skipped: powerful (needs manifest power): name contains `award_stat`
@@ -731,6 +745,8 @@ PlayerRef: 146 members
   handle:PlayerRef::request_recipe_book_settings skipped: client write: &mut dyn ClientHost
   handle:PlayerRef::reset_recipes bound, cost 10, gated: players
   handle:PlayerRef::reset_stat skipped: powerful (needs manifest power): name contains `reset_stat`
+  handle:PlayerRef::reset_time skipped: powerful (needs manifest power): PlayerRef method containing `set_time`
+  handle:PlayerRef::reset_weather skipped: powerful (needs manifest power): name contains `weather`
   handle:PlayerRef::respawn bound, cost 10, gated: spawn
   handle:PlayerRef::respawn_config skipped: unconvertible return: Option<Option<PlayerRespawnConfig>>
   handle:PlayerRef::sees bound, cost 1
@@ -744,6 +760,7 @@ PlayerRef: 146 members
   handle:PlayerRef::set_abilities skipped: unconvertible arg: PlayerAbilities
   handle:PlayerRef::set_advancements skipped: powerful (needs manifest power): PlayerRef method containing `set_advancements`
   handle:PlayerRef::set_chunk_areas skipped: unconvertible arg: &[ChunkArea]
+  handle:PlayerRef::set_compass_target skipped: powerful (needs manifest power): PlayerRef method containing `set_compass_target`
   handle:PlayerRef::set_ender_chest_slot bound, cost 10, gated: inventory
   handle:PlayerRef::set_exhaustion bound, cost 10
   handle:PlayerRef::set_exp_cooldown bound, cost 10
@@ -766,16 +783,19 @@ PlayerRef: 146 members
   handle:PlayerRef::set_sleep_ignored bound, cost 10
   handle:PlayerRef::set_sleep_timer bound, cost 10
   handle:PlayerRef::set_statistics skipped: powerful (needs manifest power): PlayerRef method containing `set_statistics`
+  handle:PlayerRef::set_time skipped: powerful (needs manifest power): PlayerRef method containing `set_time`
   handle:PlayerRef::set_velocity bound, cost 10
   handle:PlayerRef::set_view_center skipped: unconvertible arg: Option<ChunkPos>
   handle:PlayerRef::set_view_distance skipped: powerful (needs manifest power): PlayerRef method containing `set_view_distance`
   handle:PlayerRef::set_warden_warning_cooldown bound, cost 10
+  handle:PlayerRef::set_weather skipped: powerful (needs manifest power): name contains `weather`
   handle:PlayerRef::show_block bound, cost 10
   handle:PlayerRef::show_dialog skipped: powerful (needs manifest power): argument `&Compound`
   handle:PlayerRef::show_dialog_id skipped: powerful (needs manifest power): PlayerRef method containing `show_dialog_id`
   handle:PlayerRef::simulate_move skipped: unconvertible arg: PlayerInput
   handle:PlayerRef::sleep_ignored bound, cost 1
   handle:PlayerRef::sleep_timer bound, cost 1
+  handle:PlayerRef::spectator_target bound, cost 1
   handle:PlayerRef::stat bound, cost 1
   handle:PlayerRef::statistics bound, cost 1
   handle:PlayerRef::stop_sound bound, cost 10
@@ -849,11 +869,11 @@ SoundRef: 4 members, not generated: no member binds
   handle:SoundRef::state skipped: other: host kind &dyn ClientHost
   handle:SoundRef::stop skipped: other: host kind &dyn ClientHost
 
-summary: bound 617 of 805; heavy 37
+summary: bound 629 of 825; heavy 37
   skipped, client write: 6
   skipped, generics: 4
   skipped, other: 16
-  skipped, powerful (needs manifest power): 72
+  skipped, powerful (needs manifest power): 80
   skipped, unconvertible arg: 51
   skipped, unconvertible return: 39
   gated: commands 2
