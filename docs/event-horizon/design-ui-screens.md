@@ -330,7 +330,7 @@ instead of vanilla's GUI. All of these are a node's own style, not a theme's:
 ## Code editor (built, 2026-12-07, EVE-68)
 
 A `code_editor` node is a multi-line text editor, edited on the client only: nothing reaches the server until
-the screen saves it (EVE-70).
+the player saves it with Ctrl+S (EVE-70, below).
 
 ```json
 {"type": "code_editor", "id": "buffer", "language": "lua", "bind": "ns:files.open",
@@ -449,6 +449,37 @@ of a list in it. The Script terminal's file tree and tabs are made this way.
   guest's click changed only the guest's screen.
 - **A TrueType label with only a bind** is laid out as wide as the value it shows, as a label with `args` is, so
   a row of bound labels (the terminal's breadcrumb) doesn't overlap.
+
+## Saving a code editor (built, 2026-12-10, EVE-70)
+
+Ctrl+S in a focused code editor sends the editor's whole text to the server, and a server mod hears it as
+`ui_screen_save`. The Script terminal writes it into the circuit's file.
+
+```json
+{"type": "code_editor", "id": "buffer", "language": "lua", "bind": "model.editor.text",
+ "document": "model.editor.document"}
+```
+
+- **`document`:** a code editor's `document` names a bind (as `bind`; XML `document="model.editor.document"`).
+  Its value when the player saves is the save's document id, so the mod knows which file the text is for; without
+  one the id is empty. A document id is at most 256 bytes with no control characters.
+- **What goes:** the editor's text exactly, line feeds and tabs kept, up to the editor's 256 KiB. A text is cut
+  into parts of at most 30,000 bytes (a serverbound payload is at most 32,767 bytes), sent in order on
+  `horizon:ui_action` (now version 4) as a new `Save` kind: the screen, the editor, the document, the whole
+  length, the part's offset and its bytes. A part may end inside a character. The editor counts as saved
+  (`@editor.dirty` back to 0) once every part is queued; on a server that doesn't read version 4, nothing is sent
+  and the editor stays unsaved.
+- **The server's checks**, before any mod hears of it: the screen is the one it opened for that player, the screen
+  has a code editor with that id, the parts follow on from each other (a part at offset 0 starts a new text in
+  place of any unfinished one; a part that doesn't follow drops the unfinished text), the whole text is UTF-8 with
+  no control characters but line feeds and tabs, and the player starts at most 2 saves a second. Parts after the
+  first don't count against the 10 presses a second.
+- **The hook:** `ui_screen_save` gives Lua `event.player`, `event.screen`, `event.editor`, `event.document` and
+  `event.text`. The document and the text are the player's word: check the document against the model you sent
+  (the terminal only writes a file that is open in a tab) before writing anything.
+- **Code:** the codec and `save_parts` in `crates/horizon-protocol/src/ui_action.rs`; the attribute in
+  `crates/horizon-mod-package/src/content/screen.rs`; Ctrl+S in `game/modding/declared_screens/editors.rs`;
+  the parts put together and checked in `native_player_open_screen.rs`.
 
 ## Slots and menus (built, 2026-12-02, issue #99)
 
