@@ -132,8 +132,9 @@ fields; if the screen was removed it closes. It re-reads only screens and themes
 (use `/luareload`) and every other kind of content wait for a restart. The reload is all or nothing: a file that
 fails to read is reported by name (`data/<ns>/horizon/screen/status.json: unknown node type "nonsense"`) and
 nothing changes. `horizon-ctl screen-inspect` prints the open screen as the game lays it out (its id and theme,
-every node with its kind, id, translated text and rect in GUI pixels, and the text fields' values), which is what
-`click-at` needs. See [design-ui-screens.md](design-ui-screens.md).
+every node with its kind, id, translated text, bind and the value it reads, whether it shows selected, the list
+entry it repeats in and its rect in GUI pixels, the text fields' values and the code editors' state), which is
+what `click-at` needs. See [design-ui-screens.md](design-ui-screens.md).
 
 ## Known limits
 
