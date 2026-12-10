@@ -3514,8 +3514,8 @@ capabilities = ["registries"]
 
     #[test]
     fn screen_code_editor_parses_alike_and_refuses_its_misuse() {
-        let json = r##"{"root": {"type": "column", "children": [{"type": "code_editor", "id": "buffer", "language": "lua", "bind": "ruby:files.open", "style": {"font": "ruby:plex_mono", "size": 13, "line_height": 22, "keyword": "#64F58F", "tab_size": 2, "grow": 1}}, {"type": "label", "text": "ruby.ui.pos", "args": {"line": "@editor.line", "col": "@editor.col"}}]}}"##;
-        let xml = r##"<screen><column><code_editor id="buffer" language="lua" bind="ruby:files.open" style="font:ruby:plex_mono; size:13; line_height:22; keyword:#64F58F; tab_size:2; grow:1"/><label text="ruby.ui.pos" args="line:@editor.line; col:@editor.col"/></column></screen>"##;
+        let json = r##"{"root": {"type": "column", "children": [{"type": "code_editor", "id": "buffer", "language": "lua", "bind": "ruby:files.open", "document": "model.editor.path", "style": {"font": "ruby:plex_mono", "size": 13, "line_height": 22, "keyword": "#64F58F", "tab_size": 2, "grow": 1}}, {"type": "label", "text": "ruby.ui.pos", "args": {"line": "@editor.line", "col": "@editor.col"}}]}}"##;
+        let xml = r##"<screen><column><code_editor id="buffer" language="lua" bind="ruby:files.open" document="model.editor.path" style="font:ruby:plex_mono; size:13; line_height:22; keyword:#64F58F; tab_size:2; grow:1"/><label text="ruby.ui.pos" args="line:@editor.line; col:@editor.col"/></column></screen>"##;
         let from_json = hmod(
             "screen_editor_json",
             MANIFEST_TEXT,
@@ -3532,6 +3532,7 @@ capabilities = ["registries"]
         let editor = &from_json.screens[0].root.children[0];
         assert_eq!(editor.kind, super::screen::NodeKind::CodeEditor);
         assert_eq!(editor.language.as_deref(), Some("lua"));
+        assert_eq!(editor.document.as_deref(), Some("model.editor.path"));
         for (case, text, why) in [
             (
                 "an editor without an id",
@@ -3557,6 +3558,21 @@ capabilities = ["registries"]
                 "an editor started from its own values",
                 r#"{"root": {"type": "code_editor", "id": "e", "bind": "@editor.line"}}"#,
                 "the synced text it starts with",
+            ),
+            (
+                "a document on a label",
+                r#"{"root": {"type": "label", "text": "ruby.a", "document": "model.path"}}"#,
+                "only a code_editor has document",
+            ),
+            (
+                "a document read from the editor",
+                r#"{"root": {"type": "code_editor", "id": "e", "document": "@editor.line"}}"#,
+                "not the editor",
+            ),
+            (
+                "a document from an item outside a list",
+                r#"{"root": {"type": "code_editor", "id": "e", "document": "item.path"}}"#,
+                "only inside a list's template",
             ),
             (
                 "a token colour on a label",

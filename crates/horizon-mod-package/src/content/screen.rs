@@ -95,6 +95,9 @@ pub struct Node {
     pub max_length: Option<u16>,
     /// What a code_editor's text is written in ([`LANGUAGES`]); only a code_editor has it.
     pub language: Option<String>,
+    /// A bind (as `bind`, but not `@editor.`): its value when the player saves a code_editor is the
+    /// save's document id, which the server's `ui_screen_save` gives the mod. Only a code_editor has it.
+    pub document: Option<String>,
     /// The index of an item slot in the menu's slots; only an item slot has it, and it has one.
     pub slot: Option<u16>,
     /// A press on the node is sent to the server (`ui_screen_action`), as a button's is, with the
@@ -153,6 +156,7 @@ struct RawNode {
     args: BTreeMap<String, String>,
     max_length: Option<u16>,
     language: Option<String>,
+    document: Option<String>,
     slot: Option<u16>,
     #[serde(default)]
     clickable: bool,
@@ -235,8 +239,8 @@ fn nodes_error(name: &str) -> String {
 }
 
 /// Reads the XML form into the raw tree. `<screen>` holds exactly one node; only `theme`, `units` and
-/// `menu` on `<screen>`, only `id`, `text`, `bind`, `args`, `max_length`, `language`, `slot`,
-/// `clickable`, `selected` and `style` on a node; no text, DOCTYPE, CDATA or
+/// `menu` on `<screen>`, only `id`, `text`, `bind`, `args`, `max_length`, `language`, `document`,
+/// `slot`, `clickable`, `selected` and `style` on a node; no text, DOCTYPE, CDATA or
 /// processing instructions. Depth and count are bounded here too, so a hostile file cannot
 /// build a tree that is too deep to drop.
 fn parse_xml(name: &str, bytes: &[u8]) -> Result<RawScreen, String> {
@@ -311,6 +315,7 @@ fn parse_xml(name: &str, bytes: &[u8]) -> Result<RawScreen, String> {
                     args: BTreeMap::new(),
                     max_length: None,
                     language: None,
+                    document: None,
                     slot: None,
                     clickable: false,
                     selected: None,
@@ -351,6 +356,7 @@ fn parse_xml(name: &str, bytes: &[u8]) -> Result<RawScreen, String> {
                         "text" => &mut node.text,
                         "bind" => &mut node.bind,
                         "language" => &mut node.language,
+                        "document" => &mut node.document,
                         "selected" => &mut node.selected,
                         _ => {
                             return Err(format!(
@@ -693,6 +699,17 @@ fn check_node(
             ));
         }
     }
+    if let Some(document) = &raw.document {
+        if kind != NodeKind::CodeEditor {
+            return Err(format!("{name}: only a code_editor has document"));
+        }
+        if document.starts_with("@editor.") {
+            return Err(format!(
+                "{name}: document {document:?} reads an attachment or the model, not the editor"
+            ));
+        }
+        check_bind(name, document, namespaces, in_template)?;
+    }
     match (kind, raw.slot) {
         (NodeKind::ItemSlot, None) => return Err(format!("{name}: an item_slot needs a slot")),
         (NodeKind::ItemSlot, Some(_)) => {}
@@ -723,6 +740,7 @@ fn check_node(
         args: raw.args,
         max_length: raw.max_length,
         language: raw.language,
+        document: raw.document,
         slot: raw.slot,
         clickable: raw.clickable,
         selected: raw.selected,

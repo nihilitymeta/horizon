@@ -1,7 +1,8 @@
 //! A declared screen's code editors on the window: each one's text ([`Buffer`]) is kept with the
 //! open screen and edited here, on the client only; the mouse places the caret, drags a selection
 //! and scrolls, the keys edit, and the clipboard copies, cuts and pastes. The screen's other nodes
-//! read the caret and the edit state as `@editor.*` binds.
+//! read the caret and the edit state as `@editor.*` binds. Ctrl+S sends the whole text to the
+//! server (`horizon:ui_action` save parts), which a server mod hears as `ui_screen_save`.
 
 use super::{DeclaredOpen, Game};
 use horizon_client::{
@@ -231,6 +232,9 @@ impl Game<'_> {
             return self.mod_screen_close(super::DECLARED_SCREEN_OWNER);
         }
         let (ctrl, shift) = (self.has_control_down(), self.has_shift_down());
+        if key == KeyCode::KeyS && ctrl {
+            return self.declared_editor_save();
+        }
         let spots = self.declared_editor_spots();
         let m = Measure(&self.gui.atlas.font);
         let Some(open) = self.declared_screen.as_mut() else {
@@ -300,6 +304,58 @@ impl Game<'_> {
         }
         view.reveal(b, &m);
         open.focus_since = Instant::now();
+    }
+
+    /// Ctrl+S in the focused editor: its whole text goes to the server in `horizon:ui_action` save
+    /// parts, for the document its `document` bind reads (empty without one), and the editor counts
+    /// as saved once every part is queued. A connection that doesn't read saves takes none, and the
+    /// editor stays unsaved.
+    fn declared_editor_save(&mut self) {
+        let Some(open) = self.open_declared() else {
+            return;
+        };
+        let Some(id) = open.focus.clone() else {
+            return;
+        };
+        let Some(editor) = open.editors.get(&id) else {
+            return;
+        };
+        let (screen, text) = (open.screen.id.clone(), editor.buffer.text());
+        let mut nodes = Vec::new();
+        collect(&open.screen.root, &mut nodes);
+        let bind = nodes
+            .iter()
+            .find(|node| node.id.as_deref() == Some(id.as_str()))
+            .and_then(|node| node.document.clone());
+        let document = bind
+            .and_then(|bind| self.with_declared_inputs(|_, _, values| values(&bind)))
+            .map(|value| value.text())
+            .unwrap_or_default();
+        let parts = match horizon_protocol::ui_action::save_parts(&screen, &id, &document, &text) {
+            Ok(parts) => parts,
+            Err(e) => {
+                log::warn!("Horizon: screen {screen} editor {id} not saved: {e}");
+                return;
+            }
+        };
+        let count = parts.len();
+        for part in parts {
+            if !self.send_ui_message(part) {
+                log::warn!("Horizon: screen {screen} editor {id} not saved: the server takes no saves");
+                return;
+            }
+        }
+        log::info!(
+            "Horizon: screen {screen} editor {id} saved {} bytes for {document:?} in {count} parts",
+            text.len()
+        );
+        if let Some(editor) = self
+            .declared_screen
+            .as_mut()
+            .and_then(|open| open.editors.get_mut(&id))
+        {
+            editor.buffer.mark_saved();
+        }
     }
 
     /// Text typed into the focused editor (a committed character, an input method's text, or

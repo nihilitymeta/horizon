@@ -1,5 +1,5 @@
-//! `player_open_screen`, `player_update_screen`, `player_close_screen` and the button press that comes back
-//! (docs/event-horizon/design-ui-screens.md). A server mod opens one of its declared UI screens on a player's
+//! `player_open_screen`, `player_update_screen`, `player_close_screen` and the presses, texts and saves that
+//! come back (docs/event-horizon/design-ui-screens.md). A server mod opens one of its declared UI screens on a player's
 //! window by the engine payload `horizon:ui_screen`, with a model its binds and lists read, and patches that
 //! model while the screen is open; the window answers a button press on `horizon:ui_action`, which the server
 //! checks before any mod hears it as `ui_screen_action`. The server only sends a screen and theme it has
@@ -18,29 +18,151 @@ use mod_api::{Compound, PayloadBytes, PayloadId, PlayerRef};
 /// A guest may press at most this many buttons in one window of [`PRESS_WINDOW_TICKS`] ticks (a second).
 const MAX_PRESSES_PER_WINDOW: u32 = 10;
 const PRESS_WINDOW_TICKS: u64 = 20;
+/// A guest may start at most this many saves in one window of [`PRESS_WINDOW_TICKS`] ticks: each is up
+/// to [`ui_action::MAX_SAVE_BYTES`] for a mod to write. The parts after a save's first don't count.
+const MAX_SAVES_PER_WINDOW: u32 = 2;
 
 /// What the server knows of the declared screen it opened for one guest.
 pub(in crate::game) struct UiScreenOpen {
     screen: String,
     window_start: u64,
     presses: u32,
+    saves: u32,
+    /// The saved text arriving in parts, until its last part is in.
+    save: Option<SaveAssembly>,
+}
+
+/// A saved text arriving in parts from one guest.
+struct SaveAssembly {
+    editor: String,
+    document: String,
+    total: usize,
+    bytes: Vec<u8>,
+}
+
+/// A code editor's whole saved text, put together and checked.
+#[derive(Debug, PartialEq)]
+struct Saved {
+    editor: String,
+    document: String,
+    text: String,
 }
 
 impl UiScreenOpen {
-    /// Counts one press at game tick `ticks`: true while the guest is within
-    /// [`MAX_PRESSES_PER_WINDOW`] presses in the current [`PRESS_WINDOW_TICKS`]-tick window; a new window
-    /// starts once the last one has run its length.
-    fn press_allowed(&mut self, ticks: u64) -> bool {
+    fn new(screen: &str, ticks: u64) -> Self {
+        Self {
+            screen: screen.to_owned(),
+            window_start: ticks,
+            presses: 0,
+            saves: 0,
+            save: None,
+        }
+    }
+
+    /// Starts a new [`PRESS_WINDOW_TICKS`]-tick window at game tick `ticks` once the last one has run
+    /// its length.
+    fn roll(&mut self, ticks: u64) {
         if ticks.saturating_sub(self.window_start) >= PRESS_WINDOW_TICKS {
             self.window_start = ticks;
             self.presses = 0;
+            self.saves = 0;
         }
+    }
+
+    /// Counts one press at game tick `ticks`: true while the guest is within
+    /// [`MAX_PRESSES_PER_WINDOW`] presses in the current window.
+    fn press_allowed(&mut self, ticks: u64) -> bool {
+        self.roll(ticks);
         if self.presses >= MAX_PRESSES_PER_WINDOW {
             return false;
         }
         self.presses += 1;
         true
     }
+
+    /// Takes one part of a saved text, at game tick `ticks`, for the screen under `root`: the whole
+    /// text once its last part is in. A part for another screen is ignored. A part for an editor the
+    /// screen does not have, a first part past [`MAX_SAVES_PER_WINDOW`] saves in the window, or a part
+    /// that doesn't follow on from the unfinished text is dropped, and the unfinished text with it.
+    fn take_save(&mut self, root: &Node, ticks: u64, message: Action) -> Option<Saved> {
+        let Action::Save {
+            screen,
+            editor,
+            document,
+            total,
+            offset,
+            part,
+        } = message
+        else {
+            return None;
+        };
+        if screen != self.screen {
+            return None;
+        }
+        if !has_editor(root, &editor) {
+            self.save = None;
+            return None;
+        }
+        if offset == 0 {
+            self.roll(ticks);
+            if self.saves >= MAX_SAVES_PER_WINDOW {
+                self.save = None;
+                return None;
+            }
+            self.saves += 1;
+        }
+        let text = take_save_part(&mut self.save, &editor, &document, total, offset, &part)?;
+        Some(Saved {
+            editor,
+            document,
+            text,
+        })
+    }
+}
+
+/// Takes one part of a saved text into `pending`: the whole text once its last part is in, valid
+/// UTF-8 within the save rules ([`ui_action::check_save_text`]). A first part (offset 0) starts a new
+/// text in place of any unfinished one; any other part must follow on from the unfinished text of
+/// the same editor, document and length, or that text is dropped.
+fn take_save_part(
+    pending: &mut Option<SaveAssembly>,
+    editor: &str,
+    document: &str,
+    total: u32,
+    offset: u32,
+    part: &[u8],
+) -> Option<String> {
+    let (total, offset) = (total as usize, offset as usize);
+    if offset == 0 {
+        *pending = Some(SaveAssembly {
+            editor: editor.to_owned(),
+            document: document.to_owned(),
+            total,
+            bytes: Vec::with_capacity(total),
+        });
+    }
+    let follows = pending.as_ref().is_some_and(|p| {
+        p.editor == editor && p.document == document && p.total == total && p.bytes.len() == offset
+    });
+    if !follows {
+        *pending = None;
+        return None;
+    }
+    let assembly = pending.as_mut()?;
+    assembly.bytes.extend_from_slice(part);
+    if assembly.bytes.len() < assembly.total {
+        return None;
+    }
+    let done = pending.take()?;
+    let text = String::from_utf8(done.bytes).ok()?;
+    ui_action::check_save_text(&text).ok()?;
+    Some(text)
+}
+
+/// Whether the screen under `node` has a code editor `id`.
+fn has_editor(node: &Node, id: &str) -> bool {
+    (node.kind == NodeKind::CodeEditor && node.id.as_deref() == Some(id))
+        || node.children.iter().any(|child| has_editor(child, id))
 }
 
 /// Whether a press of `id` with `index` names something on the screen under `node`: a button or a
@@ -129,14 +251,8 @@ impl Game<'_> {
                 .map(|lan| lan.hub.guests.iter().map(|g| g.conn).collect())
                 .unwrap_or_default();
             self.ui_screens_open.retain(|c, _| here.contains(c));
-            self.ui_screens_open.insert(
-                conn,
-                UiScreenOpen {
-                    screen: screen.to_owned(),
-                    window_start: self.ticks,
-                    presses: 0,
-                },
-            );
+            self.ui_screens_open
+                .insert(conn, UiScreenOpen::new(screen, self.ticks));
         }
         sent
     }
@@ -193,16 +309,20 @@ impl Game<'_> {
             .then(|| (guest.conn, guest.sender.clone()))
     }
 
-    /// A `horizon:ui_action` payload from guest `conn`: a button press or a text field's text. It reaches the
-    /// mods (`ui_screen_action`, `ui_screen_text`) only for the screen the server opened for that guest, a
-    /// button or text field that screen has, a text within the field's length, and a guest within
-    /// [`MAX_PRESSES_PER_WINDOW`] messages a second; anything else is dropped.
+    /// A `horizon:ui_action` payload from guest `conn`: a button press, a text field's text or a part of a
+    /// code editor's saved text. It reaches the mods (`ui_screen_action`, `ui_screen_text`,
+    /// `ui_screen_save`) only for the screen the server opened for that guest, a button, text field or
+    /// code editor that screen has, a text within the field's length or a whole saved text, and a guest
+    /// within [`MAX_PRESSES_PER_WINDOW`] presses and texts or [`MAX_SAVES_PER_WINDOW`] saves a second;
+    /// anything else is dropped.
     pub(in crate::game) fn guest_ui_action(&mut self, conn: u32, data: &[u8]) {
         let Ok(message) = ui_action::decode(data) else {
             return;
         };
         let screen_id = match &message {
-            Action::Press { screen, .. } | Action::Text { screen, .. } => screen.clone(),
+            Action::Press { screen, .. }
+            | Action::Text { screen, .. }
+            | Action::Save { screen, .. } => screen.clone(),
         };
         let Some(uuid) = self.lan.as_ref().and_then(|lan| {
             lan.hub
@@ -223,10 +343,25 @@ impl Game<'_> {
         let Some(screen) = declared_screen::registered_screen(&screen_id) else {
             return;
         };
+        if matches!(message, Action::Save { .. }) {
+            let Some(saved) = open.take_save(&screen.root, ticks, message) else {
+                return;
+            };
+            let Some(player) = self.player(uuid) else {
+                return;
+            };
+            let Saved {
+                editor,
+                document,
+                text,
+            } = saved;
+            return self.native_ui_screen_save(player, &screen_id, &editor, &document, &text);
+        }
         let valid = match &message {
             Action::Press { button, index, .. } => has_press(&screen.root, button, *index),
             Action::Text { field, value, .. } => find_field(&screen.root, field)
                 .is_some_and(|node| text_fits(value, field_limit(node))),
+            Action::Save { .. } => false,
         };
         if !valid || !open.press_allowed(ticks) {
             return;
@@ -245,6 +380,7 @@ impl Game<'_> {
                 field,
                 value,
             } => self.native_ui_screen_text(player, &screen, &field, &value),
+            Action::Save { .. } => {}
         }
     }
 }
@@ -261,6 +397,7 @@ mod tests {
             bind: None,
             args: Default::default(),
             language: None,
+            document: None,
             children,
             max_length: None,
             slot: None,
@@ -272,11 +409,7 @@ mod tests {
 
     #[test]
     fn a_press_window_allows_ten_presses_a_second_then_starts_over() {
-        let mut open = UiScreenOpen {
-            screen: "ruby:card".into(),
-            window_start: 100,
-            presses: 0,
-        };
+        let mut open = UiScreenOpen::new("ruby:card", 100);
         for _ in 0..10 {
             assert!(open.press_allowed(105));
         }
@@ -392,5 +525,97 @@ mod tests {
         assert!(text_fits("héllo", 5), "five characters in six bytes");
         assert!(!text_fits("héllos", 5));
         assert!(text_fits("", 1));
+    }
+
+    /// A screen holding the code editor `buffer`.
+    fn editor_screen() -> Node {
+        node(
+            NodeKind::Column,
+            None,
+            vec![node(NodeKind::CodeEditor, Some("buffer"), vec![])],
+        )
+    }
+
+    fn save(screen: &str, editor: &str, document: &str, text: &str) -> Vec<Action> {
+        ui_action::save_parts(screen, editor, document, text).expect("parts")
+    }
+
+    #[test]
+    fn a_save_in_parts_reaches_the_mod_whole_and_one_broken_off_or_unclean_does_not() {
+        let root = editor_screen();
+        let mut open = UiScreenOpen::new("ruby:term", 0);
+        // 80,022 bytes: three parts, with two-byte characters cut across the part boundaries.
+        let mut text = "-- a file\n\tlocal x = 1\n".to_owned();
+        text.push_str(&"é".repeat(40_000));
+        let parts = save("ruby:term", "buffer", "lib/util.lua", &text);
+        assert_eq!(parts.len(), 3);
+        let mut got = None;
+        for part in parts.clone() {
+            assert!(got.is_none(), "only the last part finishes the text");
+            got = open.take_save(&root, 1, part);
+        }
+        let whole = Saved {
+            editor: "buffer".into(),
+            document: "lib/util.lua".into(),
+            text,
+        };
+        assert_eq!(got, Some(whole));
+        let [first, _, last] = <[Action; 3]>::try_from(parts).ok().expect("three parts");
+        assert_eq!(open.take_save(&root, 2, first), None);
+        assert_eq!(
+            open.take_save(&root, 2, last),
+            None,
+            "the middle part is missing"
+        );
+        assert!(open.save.is_none(), "the broken text is dropped");
+        let carriage_return = Action::Save {
+            screen: "ruby:term".into(),
+            editor: "buffer".into(),
+            document: String::new(),
+            total: 3,
+            offset: 0,
+            part: b"a\rb".to_vec(),
+        };
+        assert_eq!(
+            open.take_save(&root, 40, carriage_return),
+            None,
+            "a control character other than a line feed or a tab"
+        );
+    }
+
+    #[test]
+    fn a_save_is_dropped_for_another_screen_an_unknown_editor_and_past_two_a_second() {
+        let root = editor_screen();
+        let mut open = UiScreenOpen::new("ruby:term", 0);
+        let one =
+            |screen: &str, editor: &str| save(screen, editor, "notes.lua", "x = 1\n").remove(0);
+        assert_eq!(
+            open.take_save(&root, 1, one("ruby:other", "buffer")),
+            None,
+            "another screen than the one the server opened"
+        );
+        assert_eq!(
+            open.take_save(&root, 1, one("ruby:term", "missing")),
+            None,
+            "an editor the screen does not have"
+        );
+        assert!(
+            open.take_save(&root, 1, one("ruby:term", "buffer"))
+                .is_some()
+        );
+        assert!(
+            open.take_save(&root, 2, one("ruby:term", "buffer"))
+                .is_some()
+        );
+        assert_eq!(
+            open.take_save(&root, 3, one("ruby:term", "buffer")),
+            None,
+            "a third save in the window"
+        );
+        assert!(
+            open.take_save(&root, 20, one("ruby:term", "buffer"))
+                .is_some(),
+            "a new window"
+        );
     }
 }

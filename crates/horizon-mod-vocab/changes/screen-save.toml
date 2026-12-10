@@ -1,0 +1,3 @@
+ids = ["hook:ui_screen_save"]
+why = "A declared screen's code editor can save: Ctrl+S sends the editor's whole text (line feeds and tabs kept, up to 256 KiB, in parts) with the document id its document bind reads, and the server fires ui_screen_save once the screen, the editor, the whole text and the rate (2 saves a second) pass its checks."
+migrate = "Additive. The document and the text are the player's word: check the document against the screen model you sent before writing anything, and expect at most 2 saves a second per player."
