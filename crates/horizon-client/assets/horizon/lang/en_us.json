@@ -1367,7 +1367,6 @@
   "horizon.mods.powers.not_granted": "Not granted",
   "horizon.mods.power.refused": "The mod called a function that needs a power that is not in effect for it (not requested, or not granted): %1$s.",
   "key.devTools": "Free Mouse for Dev Windows",
-  "horizon.dev_tools.title": "Developer Tools",
   "horizon.dev_tools.data": "data",
   "horizon.dev_tools.filter": "filter",
   "horizon.dev_tools.filter_hint": "key, e.g. Health or Pos",

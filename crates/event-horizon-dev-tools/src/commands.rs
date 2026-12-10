@@ -494,14 +494,10 @@ fn view_name(view: View) -> &'static str {
     }
 }
 
-/// `key` with `args`, or `key.one` when `n` is one: the two forms of a counted line, as the
-/// language file gives them.
-fn counted(key: &str, n: usize, args: &[String]) -> Text {
-    if n == 1 {
-        tr(&format!("{key}.one"), args)
-    } else {
-        tr(key, args)
-    }
+/// `one` with `args` when `n` is one, else `many`: the two forms of a counted line, as the
+/// language file gives them. Callers name both keys, so a check of the language file finds them.
+fn counted(many: &str, one: &str, n: usize, args: &[String]) -> Text {
+    tr(if n == 1 { one } else { many }, args)
 }
 
 /// `/lua <code>`: runs the chunk, then replies what it printed (the last [`LUA_LINES`], and a line
@@ -669,6 +665,7 @@ fn open_view(reads: &mut dyn Reads, view: View, clear: bool, targets: &str) {
     observe::add(&ids, view);
     reads.reply(counted(
         "horizon.dev_tools.opened",
+        "horizon.dev_tools.opened.one",
         ids.len(),
         &[name.to_owned(), ids.len().to_string()],
     ));
@@ -722,6 +719,7 @@ fn watch(reads: &mut dyn Reads, clear: bool, targets: &str, path: &str) {
     observe::add_path(&ids, path);
     reads.reply(counted(
         "horizon.dev_tools.watch",
+        "horizon.dev_tools.watch.one",
         ids.len(),
         &[path.to_owned(), ids.len().to_string()],
     ));
@@ -735,6 +733,7 @@ fn mobai_log(reads: &mut dyn Reads, stop: bool, targets: &str) {
         observe::forget_unwatched();
         reads.reply(counted(
             "horizon.dev_tools.logs_closed",
+            "horizon.dev_tools.logs_closed.one",
             n,
             &[n.to_string()],
         ));
