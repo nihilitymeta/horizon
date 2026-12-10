@@ -20,7 +20,7 @@ use std::io::Read;
 use std::path::{Path, PathBuf};
 
 /// What GitHub's JSON for one resource is read through: `Ok(None)` for a 404, as
-/// `github::json_optional` gives it.
+/// [`crate::github_mods::api`] gives it.
 pub type Api<'a> = &'a dyn Fn(&str) -> Result<Option<serde_json::Value>, String>;
 
 /// The source a launcher starts with: Event Horizon's releases (`nihilitymeta/horizon`, moved there

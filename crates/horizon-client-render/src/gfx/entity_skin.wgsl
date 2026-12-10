@@ -91,10 +91,10 @@ fn skin(
     let mode = jobs[j + 13u];
     let cull = jobs[j + 14u] != 0u;
     // Match the CPU model walk: signed V identifies the source rect for core/entity.
-    // The walk decides before the HDR tier and the OIT tag join the overlay word.
-    let index = overlay & 0xffffu;
-    let ordinary = index == 0u || index == 1u || index == 5u
-        || (index >= 16u && index <= 31u);
+    // The overlay is the layer's low 16 bits: the HDR tier and `OIT_ENTITY` ride above it.
+    let base = overlay & 0xffffu;
+    let ordinary = base == 0u || base == 1u || base == 5u
+        || (base >= 16u && base <= 31u);
     let core = (mode == 0u || mode == 3u) && scroll == 0.0
         && ordinary && rect.x < rect.z && rect.y < rect.w;
     keep = jobs[j + 15u];

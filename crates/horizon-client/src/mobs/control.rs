@@ -115,6 +115,10 @@ impl LookControl {
 pub struct BodyRotation {
     head_stable_time: i32,
     last_stable_head: f32,
+    /// `!notCarryingMobPassengers()`: the first passenger (`getFirstPassenger`) is a `Mob`. The
+    /// side that keeps the passenger list sets it: the server in `sync_riders`, a client from
+    /// `SetPassengers` before its tick's turn.
+    pub mob_passenger: bool,
 }
 impl Mob {
     /// `Mob.getMaxHeadXRot`, with `Wolf`'s 20 degrees while sitting.
@@ -316,7 +320,7 @@ impl Mob {
                 let top = w.data.state(state).top;
                 let name = &w.facts.get(state).name;
                 let door_or_fence = name.ends_with("_door") || name.ends_with("fence");
-                if yd > self.kind.step_height
+                if yd > f64::from(self.max_up_step(w.attributes))
                     && xd * xd + zd * zd < f64::from(self.width().max(1.0))
                     || top > 0.0
                         && self.position.y < f64::from(top) + f64::from(by)
@@ -485,7 +489,10 @@ impl Mob {
     }
     /// The standing half of `BodyRotationControl.clientTick`.
     fn vanilla_standing_body(&mut self, max: f32) {
-        if (self.head_yaw - self.ai.body.last_stable_head).abs() > 15.0 {
+        if self.ai.body.mob_passenger {
+            // `notCarryingMobPassengers`: a standing vehicle with a mob on it
+            // keeps its body, its stable head and its count where they were.
+        } else if (self.head_yaw - self.ai.body.last_stable_head).abs() > 15.0 {
             self.ai.body.head_stable_time = 0;
             self.ai.body.last_stable_head = self.head_yaw;
             self.body_yaw = rotate_if_necessary(self.body_yaw, self.head_yaw, max);
