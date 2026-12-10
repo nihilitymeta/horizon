@@ -341,7 +341,9 @@ impl Game<'_> {
         let count = parts.len();
         for part in parts {
             if !self.send_ui_message(part) {
-                log::warn!("Horizon: screen {screen} editor {id} not saved: the server takes no saves");
+                log::warn!(
+                    "Horizon: screen {screen} editor {id} not saved: the server takes no saves"
+                );
                 return;
             }
         }

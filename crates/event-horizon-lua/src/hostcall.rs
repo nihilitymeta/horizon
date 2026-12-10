@@ -2489,7 +2489,7 @@ mod tests {
                     && !line.starts_with("menu_part.")
             })
             .collect();
-        assert_eq!(lines.len(), 830);
+        assert_eq!(lines.len(), 831);
         // The BlockPart methods: one line each, emitted or with its reason.
         let parts: Vec<&str> = coverage
             .lines()
