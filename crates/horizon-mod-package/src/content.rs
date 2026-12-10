@@ -997,7 +997,7 @@ pub use entity_type::{BodyRotation, DEFAULT_EYE_HEIGHT, EntityType, PartScale, S
 mod screen;
 pub mod style;
 mod theme;
-pub use screen::{Node, NodeKind, Screen, Units};
+pub use screen::{MAX_LIST_ENTRIES, Node, NodeKind, Screen, Units};
 pub use theme::ThemeDef;
 
 /// A block entity type declared in code, with the blocks it supports.
@@ -3410,6 +3410,104 @@ capabilities = ["registries"]
             ),
         ] {
             let e = screen_refusal("data/ruby/horizon/screen/bad.json", text);
+            assert!(e.contains(why), "{case}: {e}");
+        }
+    }
+
+    #[test]
+    fn screen_list_parses_alike_and_refuses_its_misuse() {
+        let json = r##"{"root": {"type": "column", "children": [{"type": "list", "id": "file", "bind": "model.files", "clickable": true, "style": {"direction": "column", "gap": 2}, "children": [{"type": "row", "selected": "item.selected", "style": {"fill_selected": "#122219", "border_selected": "#53B973"}, "children": [{"type": "label", "bind": "item.name", "selected": "item.selected", "style": {"color_selected": "#64F58F"}}, {"type": "image", "id": "close", "clickable": true, "style": {"sprite": "ruby:close"}}]}]}, {"type": "label", "bind": "model.status.text"}]}}"##;
+        let xml = r##"<screen><column><list id="file" bind="model.files" clickable="true" style="direction:column; gap:2"><row selected="item.selected" style="fill_selected:#122219; border_selected:#53B973"><label bind="item.name" selected="item.selected" style="color_selected:#64F58F"/><image id="close" clickable="true" style="sprite:ruby:close"/></row></list><label bind="model.status.text"/></column></screen>"##;
+        let from_json = hmod(
+            "screen_list_json",
+            MANIFEST_TEXT,
+            &[("data/ruby/horizon/screen/t.json", json.as_bytes())],
+        )
+        .unwrap();
+        let from_xml = hmod(
+            "screen_list_xml",
+            MANIFEST_TEXT,
+            &[("data/ruby/horizon/screen/t.xml", xml.as_bytes())],
+        )
+        .unwrap();
+        assert_eq!(from_json.screens, from_xml.screens);
+        let list = &from_json.screens[0].root.children[0];
+        assert_eq!(list.kind, super::screen::NodeKind::List);
+        assert!(list.clickable);
+        assert_eq!(list.children[0].selected.as_deref(), Some("item.selected"));
+        for (case, text, why) in [
+            (
+                "a list without a template",
+                r#"{"root": {"type": "list", "bind": "model.files"}}"#,
+                "exactly one child",
+            ),
+            (
+                "a list with two templates",
+                r#"{"root": {"type": "list", "bind": "model.files", "children": [{"type": "row"}, {"type": "row"}]}}"#,
+                "exactly one child",
+            ),
+            (
+                "a list of a synced attachment",
+                r#"{"root": {"type": "list", "bind": "ruby:files.open", "children": [{"type": "row"}]}}"#,
+                "a list in the screen's model",
+            ),
+            (
+                "a list in a list",
+                r#"{"root": {"type": "list", "bind": "model.a", "children": [{"type": "list", "bind": "model.b", "children": [{"type": "row"}]}]}}"#,
+                "holds no list",
+            ),
+            (
+                "a text field in a template",
+                r#"{"root": {"type": "list", "bind": "model.a", "children": [{"type": "text_field", "id": "f"}]}}"#,
+                "holds no text_field",
+            ),
+            (
+                "item outside a template",
+                r#"{"root": {"type": "label", "bind": "item.name"}}"#,
+                "only inside a list's template",
+            ),
+            (
+                "a model bind without a key",
+                r#"{"root": {"type": "label", "bind": "model."}}"#,
+                "model.<key>",
+            ),
+            (
+                "a model key with a capital",
+                r#"{"root": {"type": "label", "bind": "model.Files"}}"#,
+                "model.<key>",
+            ),
+            (
+                "a clickable node without an id",
+                r#"{"root": {"type": "row", "clickable": true}}"#,
+                "a clickable node needs an id",
+            ),
+            (
+                "a clickable button",
+                r#"{"root": {"type": "button", "id": "b", "text": "ruby.a", "clickable": true}}"#,
+                "takes its own clicks",
+            ),
+            (
+                "a clickable list whose template has an id",
+                r#"{"root": {"type": "list", "id": "l", "bind": "model.a", "clickable": true, "children": [{"type": "row", "id": "r"}]}}"#,
+                "its entries send the list's",
+            ),
+            (
+                "a selected look on an image",
+                r##"{"root": {"type": "image", "style": {"sprite": "ruby:a", "fill_selected": "#000000"}}}"##,
+                "no style property",
+            ),
+            (
+                "clickable that is not a boolean in XML",
+                r#"<screen><row id="r" clickable="yes"/></screen>"#,
+                "is true or false",
+            ),
+        ] {
+            let file = if text.starts_with('<') {
+                "bad.xml"
+            } else {
+                "bad.json"
+            };
+            let e = screen_refusal(&format!("data/ruby/horizon/screen/{file}"), text);
             assert!(e.contains(why), "{case}: {e}");
         }
     }

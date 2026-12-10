@@ -5,6 +5,8 @@
 //! control size comes from [`Theme`], with a node's own `style` laid over it; only the text
 //! metrics are fixed here.
 
+pub mod model;
+
 use crate::{
     screen_draw::{self as d, Draw, Measure},
     screen_fonts::{self, Look},
@@ -539,7 +541,7 @@ fn build(
     let t = styled(theme, node);
     let leaf = !matches!(
         node.kind,
-        NodeKind::Panel | NodeKind::Row | NodeKind::Column
+        NodeKind::Panel | NodeKind::Row | NodeKind::Column | NodeKind::List
     );
     let children: Vec<NodeId> = node
         .children
@@ -570,6 +572,16 @@ fn build(
         NodeKind::Row => {
             style.flex_direction = FlexDirection::Row;
             style.gap = gap(t.row_gap);
+            None
+        }
+        // A list not yet expanded against a model ([`model::expand`]) shows its template once.
+        NodeKind::List => {
+            if node.style.get("direction") == Some(&StyleValue::Keyword("row")) {
+                style.flex_direction = FlexDirection::Row;
+                style.gap = gap(t.row_gap);
+            } else {
+                style.gap = gap(t.column_gap);
+            }
             None
         }
         NodeKind::Label => Some(match label_font(node) {
@@ -859,7 +871,8 @@ impl Bound {
             Bound::Text(_) => None,
         }
     }
-    fn text(&self) -> String {
+    /// The value as a label shows it.
+    pub fn text(&self) -> String {
         match self {
             Bound::Number(n) => format!("{n}"),
             Bound::Text(s) => s.clone(),
@@ -941,10 +954,18 @@ fn visible(argb: i32) -> bool {
 }
 
 /// The rounded, bordered box a container or button is drawn as when its style asks for more than
-/// vanilla's fills give: a `radius`, a `border_width` or a `fill_hover`, or (a row or column, which
-/// vanilla draws nothing for) a `fill` or `border`. `None`: the node is drawn as before. `e` is
-/// its rect in GUI pixels, `unit` GUI pixels per unit of the screen.
-fn box_look(node: &Node, t: &Theme, e: [f32; 4], unit: f32, mouse: (i32, i32)) -> Option<Look> {
+/// vanilla's fills give: a `radius`, a `border_width`, a `fill_hover`, a selected look, or (a row
+/// or column, which vanilla draws nothing for) a `fill` or `border`. `None`: the node is drawn as
+/// before. `e` is its rect in GUI pixels, `unit` GUI pixels per unit of the screen; `selected`
+/// draws `fill_selected` and `border_selected` where the style gives them.
+fn box_look(
+    node: &Node,
+    t: &Theme,
+    e: [f32; 4],
+    unit: f32,
+    mouse: (i32, i32),
+    selected: bool,
+) -> Option<Look> {
     let sides = |key: &str| match node.style.get(key) {
         Some(StyleValue::Edges(v)) => Some(v.map(|x| x as f32 * unit)),
         _ => None,
@@ -954,6 +975,7 @@ fn box_look(node: &Node, t: &Theme, e: [f32; 4], unit: f32, mouse: (i32, i32)) -
         _ => None,
     };
     let (radius, widths, hover) = (sides("radius"), sides("border_width"), color("fill_hover"));
+    let (fill_selected, border_selected) = (color("fill_selected"), color("border_selected"));
     let (mx, my) = (mouse.0 as f32, mouse.1 as f32);
     let hovered = mx >= e[0] && my >= e[1] && mx < e[0] + e[2] && my < e[1] + e[3];
     let (fill, border) = match node.kind {
@@ -971,19 +993,24 @@ fn box_look(node: &Node, t: &Theme, e: [f32; 4], unit: f32, mouse: (i32, i32)) -
         }
         _ => (color("fill").unwrap_or(0), color("border").unwrap_or(0)),
     };
-    let plain = matches!(node.kind, NodeKind::Row | NodeKind::Column)
+    let plain = matches!(node.kind, NodeKind::Row | NodeKind::Column | NodeKind::List)
         && (fill >> 24 != 0 || border >> 24 != 0);
+    let looks_selected = fill_selected.is_some() || border_selected.is_some();
     let asked = match node.kind {
         // A button's `fill_hover` is its theme's; a sprite button stays a sprite.
         NodeKind::Button => (radius.is_some() || widths.is_some()) && t.button.sprite.is_none(),
-        _ => radius.is_some() || widths.is_some() || hover.is_some() || plain,
+        _ => radius.is_some() || widths.is_some() || hover.is_some() || plain || looks_selected,
     };
     if !asked {
         return None;
     }
-    let fill = match hover {
-        Some(h) if hovered && node.kind != NodeKind::Button => h,
-        _ => fill,
+    // Selected wins over hovered: the row a player picked stays marked under the mouse.
+    let (fill, border) = match (selected, fill_selected, border_selected) {
+        (true, f, b) if f.is_some() || b.is_some() => (f.unwrap_or(fill), b.unwrap_or(border)),
+        _ => match hover {
+            Some(h) if hovered && node.kind != NodeKind::Button => (h, border),
+            _ => (fill, border),
+        },
     };
     Some(Look::Shape {
         rect: e,
@@ -1171,9 +1198,10 @@ pub fn draw(
             .get(i)
             .copied()
             .unwrap_or([r.x as f32, r.y as f32, r.w as f32, r.h as f32]);
+        let selected = is_selected(node, values);
         match node.kind {
-            NodeKind::Panel | NodeKind::Row | NodeKind::Column => {
-                match box_look(node, &t, e, laid.unit, mouse) {
+            NodeKind::Panel | NodeKind::Row | NodeKind::Column | NodeKind::List => {
+                match box_look(node, &t, e, laid.unit, mouse, selected) {
                     Some(look) => {
                         out.push(Draw::Look(look));
                         if let (NodeKind::Panel, Some(sprite)) = (node.kind, &t.panel.sprite) {
@@ -1191,6 +1219,10 @@ pub fn draw(
             }
             NodeKind::Label => {
                 let text = label_string(node, translate, values);
+                let color = match node.style.get("color_selected") {
+                    Some(StyleValue::Color(c)) if selected => *c as i32,
+                    _ => t.label.color,
+                };
                 match label_font(node) {
                     Some((font, size)) => out.push(Draw::Look(Look::Text {
                         text,
@@ -1198,19 +1230,19 @@ pub fn draw(
                         size: size * laid.unit,
                         x: e[0],
                         y: e[1],
-                        color: t.label.color as u32,
+                        color: color as u32,
                     })),
                     None => d::text(
                         &mut out,
                         Text::literal(text),
                         r.x,
                         r.y,
-                        t.label.color,
+                        color,
                         t.label.shadow,
                     ),
                 }
             }
-            NodeKind::Button => match box_look(node, &t, e, laid.unit, mouse) {
+            NodeKind::Button => match box_look(node, &t, e, laid.unit, mouse, selected) {
                 Some(look) => {
                     out.push(Draw::Look(look));
                     let label = Text::literal(button_label(node, translate));
@@ -1294,15 +1326,47 @@ fn subtree_ends(root: &Node) -> Vec<usize> {
     out
 }
 
-/// The id of the button under `mouse`, if one is. When buttons overlap, the one drawn last
-/// wins. A button without an id gives `None`.
-pub fn click(screen: &Screen, laid: &Laid, mouse: (i32, i32)) -> Option<String> {
+/// Whether a node's `selected` bind reads a number other than 0.
+/// Whether `node` shows its selected looks: its `selected` bind reads a number other than 0.
+pub fn is_selected(node: &Node, values: &dyn Fn(&str) -> Option<Bound>) -> bool {
+    node.selected
+        .as_deref()
+        .and_then(values)
+        .and_then(|v| v.number())
+        .is_some_and(|n| n != 0.0)
+}
+
+/// What a press under the mouse names: the pressed node's id, and the index of the list entry it
+/// repeats in ([`model::Expanded::entries`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Press {
+    pub id: String,
+    pub index: Option<u32>,
+}
+
+/// The button or clickable node under `mouse`, if one is. When they overlap, the one drawn last
+/// wins, so a close button inside a clickable tab takes the press. A node without an id gives
+/// `None`. `entries` is the expanded screen's (empty for a screen without lists).
+pub fn click(
+    screen: &Screen,
+    laid: &Laid,
+    mouse: (i32, i32),
+    entries: &[Option<u32>],
+) -> Option<Press> {
     preorder(&screen.root)
         .into_iter()
         .zip(&laid.rects)
+        .enumerate()
         .rev()
-        .find(|(node, r)| node.kind == NodeKind::Button && contains(r, mouse))
-        .and_then(|(node, _)| node.id.clone())
+        .find(|(_, (node, r))| {
+            (node.kind == NodeKind::Button || node.clickable) && contains(r, mouse)
+        })
+        .and_then(|(i, (node, _))| {
+            Some(Press {
+                id: node.id.clone()?,
+                index: entries.get(i).copied().flatten(),
+            })
+        })
 }
 
 /// The id and rect of every text field with an id, in preorder.
@@ -1528,6 +1592,8 @@ mod tests {
             style: BTreeMap::new(),
             max_length: None,
             slot: None,
+            clickable: false,
+            selected: None,
             children,
         }
     }
@@ -2159,10 +2225,143 @@ mod tests {
         let laid = layout(&s, &m, &key_text, &theme, (320, 240));
         let r = laid.rects()[2];
         assert_eq!(
-            click(&s, &laid, (r.x + r.w / 2, r.y + r.h / 2)),
-            Some("cancel".to_owned())
+            click(&s, &laid, (r.x + r.w / 2, r.y + r.h / 2), &[]),
+            Some(Press {
+                id: "cancel".to_owned(),
+                index: None
+            })
         );
-        assert_eq!(click(&s, &laid, (-1, -1)), None);
+        assert_eq!(click(&s, &laid, (-1, -1), &[]), None);
+    }
+
+    /// A model of two file rows, the second selected.
+    fn files_model() -> horizon_core::nbt::Compound {
+        use horizon_core::nbt::Tag;
+        let row = |name: &str, selected: i8| {
+            Tag::Compound(
+                [
+                    ("name".into(), Tag::String(name.into())),
+                    ("selected".into(), Tag::Byte(selected)),
+                ]
+                .into(),
+            )
+        };
+        [(
+            "files".into(),
+            Tag::List(vec![row("a.lua", 0), row("b.lua", 1)]),
+        )]
+        .into()
+    }
+
+    /// A clickable list of rows (`file`), each a label and a clickable `close` image, that marks
+    /// the selected row with `fill_selected`.
+    fn files_screen() -> Screen {
+        let mut close = with_style(
+            node(NodeKind::Image, Some("close"), None, None, Vec::new()),
+            vec![
+                ("sprite", StyleValue::Sprite("ruby:close".into())),
+                ("width", StyleValue::Length(Length::Units(8))),
+                ("height", StyleValue::Length(Length::Units(8))),
+            ],
+        );
+        close.clickable = true;
+        let mut row = with_style(
+            node(
+                NodeKind::Row,
+                None,
+                None,
+                None,
+                vec![
+                    node(NodeKind::Label, None, None, Some("item.name"), Vec::new()),
+                    close,
+                ],
+            ),
+            vec![
+                ("width", StyleValue::Length(Length::Units(100))),
+                ("fill", StyleValue::Color(0xFF00_0001)),
+                ("fill_selected", StyleValue::Color(0xFF00_0002)),
+            ],
+        );
+        row.selected = Some("item.selected".into());
+        let mut list = node(
+            NodeKind::List,
+            Some("file"),
+            None,
+            Some("model.files"),
+            vec![row],
+        );
+        list.clickable = true;
+        screen(node(NodeKind::Column, None, None, None, vec![list]))
+    }
+
+    #[test]
+    fn declared_screen_a_press_in_a_list_names_the_entry_and_the_innermost_clickable() {
+        let atlas = atlas();
+        let m = Measure(&atlas.font);
+        let theme = Theme::vanilla();
+        let model = files_model();
+        let expanded = model::expand(&files_screen(), &model);
+        let values = |bind: &str| model::value(&model, bind);
+        let laid = layout_with(&expanded.screen, &m, &key_text, &values, &theme, (320, 240));
+        // Preorder: column, the list's column, then per entry its row, label and close image.
+        let (row1, close1) = (laid.rects()[5], laid.rects()[7]);
+        assert_eq!(
+            click(
+                &expanded.screen,
+                &laid,
+                (row1.x + 1, row1.y + 1),
+                &expanded.entries
+            ),
+            Some(Press {
+                id: "file".to_owned(),
+                index: Some(1)
+            })
+        );
+        assert_eq!(
+            click(
+                &expanded.screen,
+                &laid,
+                (close1.x + 1, close1.y + 1),
+                &expanded.entries
+            ),
+            Some(Press {
+                id: "close".to_owned(),
+                index: Some(1)
+            })
+        );
+    }
+
+    #[test]
+    fn declared_screen_a_selected_row_draws_its_selected_fill() {
+        let atlas = atlas();
+        let m = Measure(&atlas.font);
+        let theme = Theme::vanilla();
+        let model = files_model();
+        let expanded = model::expand(&files_screen(), &model);
+        let values = |bind: &str| model::value(&model, bind);
+        let laid = layout_with(&expanded.screen, &m, &key_text, &values, &theme, (320, 240));
+        let fills: Vec<u32> = draw(
+            &expanded.screen,
+            &laid,
+            &m,
+            &key_text,
+            &values,
+            &theme,
+            (-1, -1),
+            0,
+            None,
+        )
+        .into_iter()
+        .filter_map(|d| match d {
+            Draw::Look(Look::Shape { fill, .. }) => Some(fill),
+            _ => None,
+        })
+        .collect();
+        assert_eq!(
+            fills,
+            vec![0xFF00_0001, 0xFF00_0002],
+            "a.lua plain, b.lua selected"
+        );
     }
 
     #[test]

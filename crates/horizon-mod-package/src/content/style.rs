@@ -70,7 +70,8 @@ pub const JUSTIFY: &[&str] = &[
 ];
 /// `align`: where a container puts its children across its direction (CSS `align-items`).
 pub const ALIGN: &[&str] = &["start", "center", "end", "stretch"];
-/// `direction`: which way a panel lays its children out (a row is always across, a column down).
+/// `direction`: which way a panel or a list lays its children out (a row is always across, a column
+/// down; a list goes down unless it says `row`).
 pub const DIRECTION: &[&str] = &["column", "row"];
 
 /// The properties any node of a screen may set in its own style, not a theme's: the layout (a
@@ -80,7 +81,7 @@ pub const DIRECTION: &[&str] = &["column", "row"];
 /// theme's whole number, `fill` of a panel is the theme's colour).
 fn layout_kind(element: &str, prop: &str) -> Option<Kind> {
     use Kind::*;
-    let container = matches!(element, "panel" | "row" | "column");
+    let container = matches!(element, "panel" | "row" | "column" | "list");
     let boxed = container || element == "button";
     Some(match prop {
         "width" | "height" | "min_width" | "min_height" | "max_width" | "max_height" => Length,
@@ -91,8 +92,11 @@ fn layout_kind(element: &str, prop: &str) -> Option<Kind> {
         "gap" if container => Int,
         "justify" if container => Keyword(JUSTIFY),
         "align" if container => Keyword(ALIGN),
-        "direction" if element == "panel" => Keyword(DIRECTION),
+        "direction" if matches!(element, "panel" | "list") => Keyword(DIRECTION),
         "fill" | "fill_hover" | "border" if container => Color,
+        // The looks of a node whose `selected` bind is true (screen.rs).
+        "fill_selected" | "border_selected" if container => Color,
+        "color_selected" if element == "label" => Color,
         // Corners: top left, top right, bottom right, bottom left, as CSS's `border-radius`.
         "radius" if boxed => Edges,
         "border_width" if boxed => Edges,

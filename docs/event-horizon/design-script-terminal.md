@@ -83,7 +83,7 @@ don't need to be buttons.
 - **In: a screen model.** Instead of one synced attachment per number, the server sends the open screen a model:
   an NBT compound on the existing `horizon:ui_screen` payload (`Open {screen, theme?, model?}` plus a new
   `Model {patch}` kind). Lua calls `player:open_screen(id, theme, model)` and `player:update_screen(patch)`, both
-  under the same `players` power. Binds read paths in it (`model.files[2].name`). Attachment binds keep working.
+  under the same `players` power. Binds read paths in it (built as `model.files.2.name`: see design-ui-screens.md, EVE-69). Attachment binds keep working.
   A model is one per open screen, so it doesn't leak to other players.
 - **Client-only values** (LDLib2's third kind of binding): `@<node id>.<field>` reads a widget's own state:
   `@editor.line`, `@editor.col`, `@editor.dirty`, `@editor.language`. The status bar reads these and never asks

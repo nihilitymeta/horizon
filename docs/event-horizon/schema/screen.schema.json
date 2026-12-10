@@ -72,6 +72,9 @@
         "sprite": { "$ref": "#/definitions/sprite" },
         "sprite_hover": { "$ref": "#/definitions/sprite" },
         "fill_hover": { "$ref": "#/definitions/color" },
+        "fill_selected": { "description": "A panel's, row's, column's or list's fill while its selected bind is true.", "$ref": "#/definitions/color" },
+        "border_selected": { "description": "A panel's, row's, column's or list's border while its selected bind is true.", "$ref": "#/definitions/color" },
+        "color_selected": { "description": "A label's text colour while its selected bind is true.", "$ref": "#/definitions/color" },
         "max": { "$ref": "#/definitions/int" },
         "padding": { "$ref": "#/definitions/edges" },
         "gap": { "$ref": "#/definitions/int" },
@@ -84,15 +87,15 @@
         "grow": { "$ref": "#/definitions/factor" },
         "shrink": { "$ref": "#/definitions/factor" },
         "justify": {
-          "description": "Where a container puts its children along its direction. Only a panel, row or column.",
+          "description": "Where a container puts its children along its direction. Only a panel, row, column or list.",
           "enum": ["start", "center", "end", "space_between", "space_around", "space_evenly"]
         },
         "align": {
-          "description": "Where a container puts its children across its direction (default center). Only a panel, row or column.",
+          "description": "Where a container puts its children across its direction (default center). Only a panel, row, column or list.",
           "enum": ["start", "center", "end", "stretch"]
         },
         "direction": {
-          "description": "A panel's direction: column (the default, top to bottom) or row.",
+          "description": "A panel's or list's direction: column (the default, top to bottom) or row.",
           "enum": ["column", "row"]
         },
         "clip": { "$ref": "#/definitions/flag" },
@@ -143,9 +146,9 @@
       "additionalProperties": false,
       "required": ["type"],
       "properties": {
-        "type": { "enum": ["panel", "row", "column", "label", "button", "bar", "text_field", "item_slot", "player_inventory", "image", "code_editor"] },
+        "type": { "enum": ["panel", "row", "column", "label", "button", "bar", "text_field", "item_slot", "player_inventory", "image", "code_editor", "list"] },
         "id": {
-          "description": "Required on a button, a text_field and a code_editor. Optional on an item_slot and a player_inventory.",
+          "description": "Required on a button, a text_field, a code_editor and a clickable node. Optional on an item_slot and a player_inventory. A clickable list's template has none: its entries are pressed with the list's id.",
           "type": "string",
           "pattern": "^[a-z0-9_]{1,32}$"
         },
@@ -161,6 +164,15 @@
           "minimum": 1,
           "maximum": 256
         },
+        "clickable": {
+          "description": "Pressed like a button: the press reaches the server's ui_screen_action with this node's id, and with the entry's index (from 0) inside a list. Needs an id; not on a button, text_field, code_editor, item_slot or player_inventory. A clickable list makes each entry a press with the list's id.",
+          "type": "boolean"
+        },
+        "selected": {
+          "description": "A bind (as bind): while it reads a number other than 0, the node draws fill_selected, border_selected and, on a label, color_selected.",
+          "type": "string",
+          "pattern": "^([a-z0-9_.-]+:[a-z0-9_./-]{1,64}\\.[a-z0-9_]{1,32}|@editor\\.(line|col|dirty|lines)|model(\\.[a-z0-9_]{1,32}){1,8}|item(\\.[a-z0-9_]{1,32}){0,8})$"
+        },
         "language": {
           "description": "What a code_editor's text is written in, for its colours: lua, or plain (no colours, the default). Only a code_editor has language.",
           "enum": ["lua", "plain"]
@@ -171,22 +183,22 @@
           "pattern": "^[a-z0-9_.-]{1,128}$"
         },
         "bind": {
-          "description": "<namespace>:<name>.<field>: a synced attachment field, read only. Only a label, bar or code_editor has bind; a code_editor starts with the bound text. A label or bar may instead read the screen's code editor: @editor.line, @editor.col (the caret, from 1), @editor.dirty (1 when edited since loaded or saved) or @editor.lines. A text_field has neither bind nor children.",
+          "description": "<namespace>:<name>.<field>: a synced attachment field, read only; or model.<key>...: the screen model the server sends (a number key indexes a list from 0); or, inside a list's template, item.<key>...: that entry. Only a label, bar, code_editor or list has bind; a list's bind is model.<key>... and names a list; a code_editor starts with the bound text and follows a model bind. A label or bar may instead read the screen's code editor: @editor.line, @editor.col (the caret, from 1), @editor.dirty (1 when edited since loaded or saved) or @editor.lines. A text_field has neither bind nor children.",
           "type": "string",
-          "pattern": "^([a-z0-9_.-]+:[a-z0-9_./-]{1,64}\\.[a-z0-9_]{1,32}|@editor\\.(line|col|dirty|lines))$"
+          "pattern": "^([a-z0-9_.-]+:[a-z0-9_./-]{1,64}\\.[a-z0-9_]{1,32}|@editor\\.(line|col|dirty|lines)|model(\\.[a-z0-9_]{1,32}){1,8}|item(\\.[a-z0-9_]{1,32}){0,8})$"
         },
         "args": {
           "description": "A label's translation arguments (only a label with text, at most 8): {name} in its text is the value the bind reads, a number or a string.",
           "type": "object",
           "maxProperties": 8,
           "propertyNames": { "pattern": "^[a-z0-9_]{1,32}$" },
-          "additionalProperties": { "type": "string", "pattern": "^([a-z0-9_.-]+:[a-z0-9_./-]{1,64}\\.[a-z0-9_]{1,32}|@editor\\.(line|col|dirty|lines))$" }
+          "additionalProperties": { "type": "string", "pattern": "^([a-z0-9_.-]+:[a-z0-9_./-]{1,64}\\.[a-z0-9_]{1,32}|@editor\\.(line|col|dirty|lines)|model(\\.[a-z0-9_]{1,32}){1,8}|item(\\.[a-z0-9_]{1,32}){0,8})$" }
         },
         "style": {
           "$ref": "#/definitions/style"
         },
         "children": {
-          "description": "Only a panel, row or column has children. At most 256 nodes in all, 16 deep.",
+          "description": "Only a panel, row, column or list has children; a list exactly one, its template, repeated for each entry of its bound list (at most 256). A template holds no list, text_field, code_editor, item_slot or player_inventory. At most 256 nodes in all, 16 deep.",
           "type": "array",
           "items": { "$ref": "#/definitions/node" }
         }

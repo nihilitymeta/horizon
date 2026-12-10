@@ -841,6 +841,7 @@ mod tests {
     use std::time::Duration;
 
     use mod_api::__private::game::{BackendMutRefOf, BackendRefOf};
+    use mod_api::Compound;
     use mod_api::prelude::{
         EntitiesBackend, EntitiesBackendMut, LevelsBackend, LevelsBackendMut, LivingBackendMut,
         PlayersBackendMut,
@@ -1180,7 +1181,17 @@ mod tests {
             self.maps.push((map_id, colors.to_vec()));
             true
         }
-        fn player_open_screen(&mut self, _: PlayerRef, _: &str, _: Option<&str>) -> bool {
+        fn player_open_screen(
+            &mut self,
+            _: PlayerRef,
+            _: &str,
+            _: Option<&str>,
+            _: Option<Compound>,
+        ) -> bool {
+            self.writes += 1;
+            true
+        }
+        fn player_update_screen(&mut self, _: PlayerRef, _: Compound) -> bool {
             self.writes += 1;
             true
         }

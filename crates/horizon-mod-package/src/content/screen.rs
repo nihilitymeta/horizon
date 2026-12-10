@@ -20,6 +20,22 @@ pub const LANGUAGES: &[&str] = &["lua", "plain"];
 /// caret's line and column (from 1), 1 when the text differs from what was loaded or last saved,
 /// and the number of lines. The open screen's focused editor gives them, else its first one.
 pub const EDITOR_VALUES: &[&str] = &["line", "col", "dirty", "lines"];
+/// Entries a `list` shows at most; the model's entries past this are not drawn.
+pub const MAX_LIST_ENTRIES: usize = 256;
+/// Keys in a `model.` or `item.` bind's path at most.
+pub const MAX_BIND_KEYS: usize = 8;
+/// Nodes a template of a list may hold: none that keeps state of its own (a text field, an
+/// editor), takes part in a menu (a slot), or repeats again (a list).
+fn allowed_in_template(kind: NodeKind) -> bool {
+    !matches!(
+        kind,
+        NodeKind::List
+            | NodeKind::TextField
+            | NodeKind::CodeEditor
+            | NodeKind::ItemSlot
+            | NodeKind::PlayerInventory
+    )
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NodeKind {
@@ -36,6 +52,9 @@ pub enum NodeKind {
     Image,
     /// A multi-line text editor with line numbers and syntax colours, edited on the client.
     CodeEditor,
+    /// A container that repeats its one child, the template, for each entry of the list its
+    /// `bind` names in the screen's model; `item.<key>` binds inside the template read the entry.
+    List,
 }
 
 impl NodeKind {
@@ -53,6 +72,7 @@ impl NodeKind {
             NodeKind::PlayerInventory => "player_inventory",
             NodeKind::Image => "image",
             NodeKind::CodeEditor => "code_editor",
+            NodeKind::List => "list",
         }
     }
 }
@@ -64,7 +84,9 @@ pub struct Node {
     pub id: Option<String>,
     /// A translation key, never a sentence.
     pub text: Option<String>,
-    /// `<namespace>:<name>.<field>`: a synced attachment field, read only.
+    /// What the node shows: `<namespace>:<name>.<field>` (a synced attachment field),
+    /// `model.<key>...` (the open screen's model, from the server), `item.<key>...` (the entry of
+    /// the list the node repeats in) or `@editor.<value>`; read only.
     pub bind: Option<String>,
     /// A label's translation arguments: `{name}` in its text is the value bound by `args[name]`
     /// (a `<namespace>:<name>.<field>` bind, as `bind`).
@@ -75,6 +97,13 @@ pub struct Node {
     pub language: Option<String>,
     /// The index of an item slot in the menu's slots; only an item slot has it, and it has one.
     pub slot: Option<u16>,
+    /// A press on the node is sent to the server (`ui_screen_action`), as a button's is, with the
+    /// index of the list entry it repeats in. Needs an `id`; a clickable list's entries send the
+    /// list's id.
+    pub clickable: bool,
+    /// A bind (as `bind`): while it is true (a number other than 0), the node draws its selected
+    /// looks (`fill_selected`, `border_selected`, `color_selected`).
+    pub selected: Option<String>,
     /// Overrides of the theme for this node; keys are property names without the element.
     pub style: Props,
     pub children: Vec<Node>,
@@ -125,6 +154,9 @@ struct RawNode {
     max_length: Option<u16>,
     language: Option<String>,
     slot: Option<u16>,
+    #[serde(default)]
+    clickable: bool,
+    selected: Option<String>,
     #[serde(default, deserialize_with = "deserialize_style")]
     style: BTreeMap<String, String>,
     #[serde(default)]
@@ -203,7 +235,8 @@ fn nodes_error(name: &str) -> String {
 }
 
 /// Reads the XML form into the raw tree. `<screen>` holds exactly one node; only `theme`, `units` and
-/// `menu` on `<screen>`, only `id`, `text`, `bind`, `args`, `max_length`, `slot` and `style` on a node; no text, DOCTYPE, CDATA or
+/// `menu` on `<screen>`, only `id`, `text`, `bind`, `args`, `max_length`, `language`, `slot`,
+/// `clickable`, `selected` and `style` on a node; no text, DOCTYPE, CDATA or
 /// processing instructions. Depth and count are bounded here too, so a hostile file cannot
 /// build a tree that is too deep to drop.
 fn parse_xml(name: &str, bytes: &[u8]) -> Result<RawScreen, String> {
@@ -279,6 +312,8 @@ fn parse_xml(name: &str, bytes: &[u8]) -> Result<RawScreen, String> {
                     max_length: None,
                     language: None,
                     slot: None,
+                    clickable: false,
+                    selected: None,
                     style: BTreeMap::new(),
                     children: Vec::new(),
                 };
@@ -299,11 +334,24 @@ fn parse_xml(name: &str, bytes: &[u8]) -> Result<RawScreen, String> {
                         node.slot = Some(whole_xml(name, "slot", &value)?);
                         continue;
                     }
+                    if key == "clickable" {
+                        node.clickable = match value.as_str() {
+                            "true" => true,
+                            "false" => false,
+                            _ => {
+                                return Err(format!(
+                                    "{name}: clickable {value:?} is true or false"
+                                ));
+                            }
+                        };
+                        continue;
+                    }
                     let slot = match key.as_str() {
                         "id" => &mut node.id,
                         "text" => &mut node.text,
                         "bind" => &mut node.bind,
                         "language" => &mut node.language,
+                        "selected" => &mut node.selected,
                         _ => {
                             return Err(format!(
                                 "{name}: <{}> has no attribute {key:?}",
@@ -372,7 +420,7 @@ fn check(name: &str, raw: RawScreen, namespaces: &[String]) -> Result<Screen, St
     };
     let mut count = 0;
     let mut ids = BTreeSet::new();
-    let root = check_node(name, raw.root, 1, namespaces, &mut count, &mut ids)?;
+    let root = check_node(name, raw.root, 1, namespaces, &mut count, &mut ids, false)?;
     Ok(Screen {
         id: String::new(),
         theme: raw.theme,
@@ -403,9 +451,43 @@ pub(super) fn check_ref(name: &str, field: &str, value: &str) -> Result<(), Stri
     }
 }
 
-/// `<namespace>:<name>.<field>`, split at the last '.': the namespace is one the mod owns,
-/// the name `[a-z0-9_./-]` of 1 to 64, the field `[a-z0-9_]` of 1 to 32.
-fn check_bind(name: &str, bind: &str, namespaces: &[String]) -> Result<(), String> {
+/// A bind: `model.<key>...` or, inside a list's template, `item` or `item.<key>...`, with 1 to
+/// [`MAX_BIND_KEYS`] keys of `[a-z0-9_]` (1 to 32 each; a key of digits indexes a list, from 0);
+/// `@editor.<value>`; or `<namespace>:<name>.<field>`, split at the last '.': the namespace is
+/// one the mod owns, the name `[a-z0-9_./-]` of 1 to 64, the field `[a-z0-9_]` of 1 to 32.
+fn check_bind(
+    name: &str,
+    bind: &str,
+    namespaces: &[String],
+    in_template: bool,
+) -> Result<(), String> {
+    let model_path = bind.strip_prefix("model.");
+    let item_path = (bind == "item")
+        .then_some("")
+        .or(bind.strip_prefix("item."));
+    if model_path.is_some() || item_path.is_some() {
+        if item_path.is_some() && !in_template {
+            return Err(format!(
+                "{name}: bind {bind:?}: `item` is read only inside a list's template"
+            ));
+        }
+        let path = model_path.or(item_path).unwrap_or_default();
+        let keys: Vec<&str> = if path.is_empty() {
+            Vec::new()
+        } else {
+            path.split('.').collect()
+        };
+        let bad_key = |key: &&str| !(1..=32).contains(&key.len()) || !only(key, b"_");
+        if keys.len() > MAX_BIND_KEYS
+            || keys.iter().any(bad_key)
+            || (model_path.is_some() && keys.is_empty())
+        {
+            return Err(format!(
+                "{name}: bind {bind:?} is model.<key>... or item.<key>..., at most {MAX_BIND_KEYS} keys of [a-z0-9_] (1 to 32 characters)"
+            ));
+        }
+        return Ok(());
+    }
     if let Some(value) = bind.strip_prefix("@editor.") {
         if !EDITOR_VALUES.contains(&value) {
             return Err(format!(
@@ -439,6 +521,7 @@ fn check_node(
     namespaces: &[String],
     count: &mut usize,
     ids: &mut BTreeSet<String>,
+    in_template: bool,
 ) -> Result<Node, String> {
     *count += 1;
     if *count > MAX_SCREEN_NODES {
@@ -459,12 +542,19 @@ fn check_node(
         "player_inventory" => NodeKind::PlayerInventory,
         "image" => NodeKind::Image,
         "code_editor" => NodeKind::CodeEditor,
+        "list" => NodeKind::List,
         other => {
             return Err(format!(
-                "{name}: unknown node type {other:?} (panel, row, column, label, button, bar, text_field, item_slot, player_inventory, image or code_editor)"
+                "{name}: unknown node type {other:?} (panel, row, column, label, button, bar, text_field, item_slot, player_inventory, image, code_editor or list)"
             ));
         }
     };
+    if in_template && !allowed_in_template(kind) {
+        return Err(format!(
+            "{name}: a list's template holds no {}: it repeats, and that node keeps state of its own",
+            kind.name()
+        ));
+    }
     let mut props = Props::new();
     for (prop, text) in &raw.style {
         props.insert(
@@ -498,15 +588,46 @@ fn check_node(
         }
     }
     if let Some(bind) = &raw.bind {
-        if !matches!(kind, NodeKind::Label | NodeKind::Bar | NodeKind::CodeEditor) {
-            return Err(format!("{name}: only a label, bar or code_editor has bind"));
+        if !matches!(
+            kind,
+            NodeKind::Label | NodeKind::Bar | NodeKind::CodeEditor | NodeKind::List
+        ) {
+            return Err(format!(
+                "{name}: only a label, bar, code_editor or list has bind"
+            ));
         }
         if kind == NodeKind::CodeEditor && bind.starts_with('@') {
             return Err(format!(
                 "{name}: a code_editor's bind is the synced text it starts with, not {bind:?}"
             ));
         }
-        check_bind(name, bind, namespaces)?;
+        if kind == NodeKind::List && !bind.starts_with("model.") {
+            return Err(format!(
+                "{name}: a list's bind is a list in the screen's model (model.<key>...), not {bind:?}"
+            ));
+        }
+        check_bind(name, bind, namespaces, in_template)?;
+    }
+    if let Some(selected) = &raw.selected {
+        check_bind(name, selected, namespaces, in_template)?;
+    }
+    if raw.clickable {
+        if raw.id.is_none() {
+            return Err(format!("{name}: a clickable node needs an id"));
+        }
+        if matches!(
+            kind,
+            NodeKind::Button
+                | NodeKind::TextField
+                | NodeKind::CodeEditor
+                | NodeKind::ItemSlot
+                | NodeKind::PlayerInventory
+        ) {
+            return Err(format!(
+                "{name}: a {} takes its own clicks: it is not clickable",
+                kind.name()
+            ));
+        }
     }
     match kind {
         NodeKind::Label if raw.text.is_none() && raw.bind.is_none() => {
@@ -525,6 +646,16 @@ fn check_node(
         NodeKind::Image if !props.contains_key("sprite") => {
             return Err(format!("{name}: an image needs a sprite in its style"));
         }
+        NodeKind::List if raw.bind.is_none() || raw.children.len() != 1 => {
+            return Err(format!(
+                "{name}: a list needs bind and exactly one child, its template"
+            ));
+        }
+        NodeKind::List if raw.clickable && raw.children.first().is_some_and(|t| t.id.is_some()) => {
+            return Err(format!(
+                "{name}: a clickable list's template has no id: its entries send the list's"
+            ));
+        }
         _ => {}
     }
     if !raw.args.is_empty() {
@@ -540,7 +671,7 @@ fn check_node(
                     "{name}: arg {arg:?} is [a-z0-9_] of 1 to 32 characters"
                 ));
             }
-            check_bind(name, bind, namespaces)?;
+            check_bind(name, bind, namespaces, in_template)?;
         }
     }
     if let Some(max) = raw.max_length {
@@ -569,14 +700,20 @@ fn check_node(
         _ => {}
     }
     if !raw.children.is_empty()
-        && !matches!(kind, NodeKind::Panel | NodeKind::Row | NodeKind::Column)
+        && !matches!(
+            kind,
+            NodeKind::Panel | NodeKind::Row | NodeKind::Column | NodeKind::List
+        )
     {
-        return Err(format!("{name}: only a panel, row or column has children"));
+        return Err(format!(
+            "{name}: only a panel, row, column or list has children"
+        ));
     }
+    let template = in_template || kind == NodeKind::List;
     let children = raw
         .children
         .into_iter()
-        .map(|child| check_node(name, child, depth + 1, namespaces, count, ids))
+        .map(|child| check_node(name, child, depth + 1, namespaces, count, ids, template))
         .collect::<Result<Vec<_>, _>>()?;
     Ok(Node {
         kind,
@@ -587,6 +724,8 @@ fn check_node(
         max_length: raw.max_length,
         language: raw.language,
         slot: raw.slot,
+        clickable: raw.clickable,
+        selected: raw.selected,
         style: props,
         children,
     })

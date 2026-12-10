@@ -1033,12 +1033,28 @@ pub trait PlayersBackendMut {
     /// Side: server.
     /// Opens the mod-declared UI screen `screen` (`<namespace>:<name>`, from a mod package's
     /// `data/<namespace>/horizon/screen/` file) on that player's window, drawn with `theme` (a theme id) or,
-    /// without one, the screen's own. The player's client draws it (Escape closes it, a button press is
+    /// without one, the screen's own, with `model` as the screen's model: the compound its `model.` binds and
+    /// `list` nodes read (none: an empty one). The player's client draws it (Escape closes it, a button press is
     /// answered by the screen's button event). False for a player not here, a fake or connectionless one, a
-    /// client that cannot read the message (a vanilla client), a screen or theme this game does not have,
-    /// and a client already showing another screen.
+    /// client that cannot read the message (a vanilla client), a screen or theme this game does not have, a
+    /// model of more than about 1 MB, and a client already showing another screen.
     #[access(WorldOnly)]
-    fn player_open_screen(&mut self, player: PlayerRef, screen: &str, theme: Option<&str>) -> bool;
+    fn player_open_screen(
+        &mut self,
+        player: PlayerRef,
+        screen: &str,
+        theme: Option<&str>,
+        model: Option<Compound>,
+    ) -> bool;
+    /// Side: server.
+    /// Changes the model of the mod-declared UI screen this server opened on that player's window: each
+    /// top-level key of `patch` replaces that key of the model, the others stay. The screen's binds, lists and
+    /// selected looks follow, and a code editor bound to a key that now holds another text loads it. Each player
+    /// has a model of their own. True when the player's client was told; false for a player not here, a fake or
+    /// connectionless one, a vanilla client, a player the server opened no screen for, and a patch of more than
+    /// about 1 MB.
+    #[access(WorldOnly)]
+    fn player_update_screen(&mut self, player: PlayerRef, patch: Compound) -> bool;
     /// Side: server.
     /// Closes the mod-declared UI screen being shown on that player's window, if one is (a screen a mod opened
     /// with `player_open_screen`, or any declared screen the window shows). True when the player's client was

@@ -4,6 +4,8 @@
 //! hit test are `horizon_client::declared_screen`, which touch nothing of the game. Its look is a theme,
 //! resolved once when the screen opens. A text field's editing state (the value, the caret) is a
 //! `screen_draw::TextField` kept here; the themed box is drawn by the module, the text and caret by the widget.
+//! The server's model for the screen (`horizon:ui_screen` Model patches) is kept here too: `model.` binds
+//! read it, its lists are expanded into the screen that is laid out, and an editor bound to it follows it.
 
 use super::{
     Game,
@@ -11,12 +13,13 @@ use super::{
 };
 use crate::game::Screen;
 use horizon_client::{
-    declared_screen::{self, Rect, Theme},
+    declared_screen::{self, Rect, Theme, model},
     hud::HudBatch,
     screen_draw::{Measure, TextField},
     text::Text,
 };
-use horizon_mod_package::content::{Node, NodeKind, style::StyleValue};
+use horizon_core::nbt::Compound;
+use horizon_mod_package::content::{Node, NodeKind, Screen as ContentScreen, style::StyleValue};
 use horizon_mod_runtime::attachments::Holder;
 use std::{collections::HashMap, sync::Arc, time::Instant};
 use winit::keyboard::KeyCode;
@@ -35,7 +38,14 @@ const DEFAULT_FIELD_CHARS: usize = 32;
 
 /// A declared screen being shown, with the theme it was opened with and its text fields.
 pub(in crate::game) struct DeclaredOpen {
-    screen: Arc<horizon_mod_package::content::Screen>,
+    /// The screen as it is laid out and drawn: `declared` with its lists expanded against `model`.
+    screen: Arc<ContentScreen>,
+    /// The registered screen file.
+    declared: Arc<ContentScreen>,
+    /// The model the server sent, empty until its first patch.
+    model: Compound,
+    /// For each node of `screen` in preorder, the index of the list entry it repeats in.
+    entries: Vec<Option<u32>>,
     /// The id of the theme it was opened with (`screen-reload` resolves it again).
     theme_id: String,
     theme: Theme,
@@ -46,6 +56,22 @@ pub(in crate::game) struct DeclaredOpen {
     /// The text field or code editor that takes typing, by id.
     focus: Option<String>,
     focus_since: Instant,
+}
+
+/// `declared` with its lists expanded against `model`, and each node's list entry; a screen without
+/// lists is shown as it is.
+fn shown(
+    declared: &Arc<ContentScreen>,
+    model: &Compound,
+) -> (Arc<ContentScreen>, Vec<Option<u32>>) {
+    fn has_list(node: &Node) -> bool {
+        node.kind == NodeKind::List || node.children.iter().any(has_list)
+    }
+    if !has_list(&declared.root) {
+        return (Arc::clone(declared), Vec::new());
+    }
+    let expanded = model::expand(declared, model);
+    (Arc::new(expanded.screen), expanded.entries)
 }
 
 /// The text fields under `node`, in preorder.
@@ -171,10 +197,15 @@ impl Game<'_> {
         if !self.mod_screen_open(DECLARED_SCREEN_OWNER) {
             return Err("another screen is open, or the world is not showing".to_owned());
         }
-        let fields = build_fields(&screen, &theme);
-        let editors = editors::build(&screen, &theme, &|bind| self.declared_synced_text(bind));
+        let model = Compound::new();
+        let (shown, entries) = shown(&screen, &model);
+        let fields = build_fields(&shown, &theme);
+        let editors = editors::build(&shown, &theme, &|bind| self.declared_synced_text(bind));
         self.declared_screen = Some(DeclaredOpen {
-            screen,
+            screen: shown,
+            declared: screen,
+            model,
+            entries,
             theme_id,
             theme,
             fields,
@@ -196,7 +227,44 @@ impl Game<'_> {
                 }
             }
             Ok(Message::Close) => self.mod_screen_close(DECLARED_SCREEN_OWNER),
+            Ok(Message::Model { patch }) => self.patch_declared_model(patch),
             Err(e) => log::debug!("Horizon: a bad ui screen message: {e}"),
+        }
+    }
+
+    /// A Model patch for the open screen: its keys replace the model's, the lists are expanded again,
+    /// and an editor whose `model.` bind now reads another text loads it (the old text was the old
+    /// file's). A patch with no declared screen open is dropped.
+    fn patch_declared_model(&mut self, patch: Compound) {
+        if !self.declared_screen_open() {
+            log::debug!("Horizon: a screen model patch with no declared screen open");
+            return;
+        }
+        let Some(open) = self.declared_screen.as_mut() else {
+            return;
+        };
+        let text = |model: &Compound, bind: &str| match model::value(model, bind) {
+            Some(declared_screen::Bound::Text(text)) => text,
+            _ => String::new(),
+        };
+        let editor_binds: Vec<(String, String, String)> = editors::model_binds(&open.screen)
+            .into_iter()
+            .map(|(id, bind)| {
+                let before = text(&open.model, &bind);
+                (id, bind, before)
+            })
+            .collect();
+        model::patch(&mut open.model, patch);
+        let (screen, entries) = shown(&open.declared, &open.model);
+        open.screen = screen;
+        open.entries = entries;
+        for (id, bind, before) in editor_binds {
+            let now = text(&open.model, &bind);
+            if now != before
+                && let Some(editor) = open.editors.get_mut(&id)
+            {
+                editor.buffer.load(&now);
+            }
         }
     }
 
@@ -242,8 +310,11 @@ impl Game<'_> {
     }
 
     /// The string a bind (`<namespace>:<name>.<field>`) names in the viewing player's own synced
-    /// attachment.
+    /// attachment. A `model.` bind reads nothing here: the model comes after the screen opens.
     fn declared_synced_text(&self, bind: &str) -> Option<String> {
+        if bind.starts_with("model.") {
+            return None;
+        }
         let (attachment, field) = bind.rsplit_once('.')?;
         let remote = self.remote.as_ref()?;
         let own = remote.attachments.get(&Holder::Player(remote.profile()))?;
@@ -267,7 +338,8 @@ impl Game<'_> {
     }
 
     /// The measure, the translation and the bound values the declared screens draw with. A bind
-    /// (`<namespace>:<name>.<field>`) reads the viewing player's own synced attachment.
+    /// (`<namespace>:<name>.<field>`) reads the viewing player's own synced attachment, a `model.`
+    /// bind the open screen's model, an `@editor.` bind its editor.
     fn with_declared_inputs<R>(
         &self,
         draw: impl FnOnce(
@@ -287,6 +359,11 @@ impl Game<'_> {
                 return self
                     .open_declared()
                     .and_then(|open| editors::value(open, value));
+            }
+            if bind.starts_with("model.") {
+                return self
+                    .open_declared()
+                    .and_then(|open| model::value(&open.model, bind));
             }
             let (attachment, field) = bind.rsplit_once('.')?;
             let own = own?;
@@ -421,14 +498,19 @@ impl Game<'_> {
         }
         let open = self.open_declared()?;
         let laid = self.declared_laid(open, area);
-        let id = declared_screen::click(&open.screen, &laid, mouse)?;
+        let press = declared_screen::click(&open.screen, &laid, mouse, &open.entries)?;
         let screen_id = open.screen.id.clone();
-        log::info!("Horizon: screen {screen_id} button {id} pressed");
+        log::info!(
+            "Horizon: screen {screen_id} button {} pressed (entry {:?})",
+            press.id,
+            press.index
+        );
         self.send_ui_message(horizon_protocol::ui_action::Message::Press {
             screen: screen_id,
-            button: id.clone(),
+            button: press.id.clone(),
+            index: press.index,
         });
-        Some(id)
+        Some(press.id)
     }
 
     /// A key press while a text field has the focus (`text` is what the key types, when the window gives it): Enter submits its text, Tab moves the focus, Escape
@@ -576,7 +658,7 @@ impl Game<'_> {
             return None;
         }
         let old = self.declared_screen.take()?;
-        let Some(screen) = declared_screen::registered_screen(&old.screen.id) else {
+        let Some(declared) = declared_screen::registered_screen(&old.screen.id) else {
             self.mod_screen_close(DECLARED_SCREEN_OWNER);
             return Some(format!(
                 "the open screen {} is gone and was closed",
@@ -590,6 +672,7 @@ impl Game<'_> {
                 Some(format!("kept the old theme: {why}")),
             ),
         };
+        let (screen, entries) = shown(&declared, &old.model);
         let mut fields = build_fields(&screen, &theme);
         for (id, field) in &mut fields {
             if let Some(before) = old.fields.get(id) {
@@ -614,6 +697,9 @@ impl Game<'_> {
             .filter(|id| fields.contains_key(id) || editors.contains_key(id));
         self.declared_screen = Some(DeclaredOpen {
             screen,
+            declared,
+            model: old.model,
+            entries,
             theme_id: old.theme_id,
             theme,
             fields,
@@ -625,7 +711,8 @@ impl Game<'_> {
     }
 
     /// `screen-inspect`: the open declared screen as the game lays it out now, for a developer or an agent:
-    /// its id and theme, every node in preorder with its kind, id, text and rect, and the text fields.
+    /// its id and theme, every node in preorder with its kind, id, text, bind and the value it reads,
+    /// whether it shows selected, the list entry it repeats in and its rect, and the text fields.
     pub(in crate::game) fn declared_screen_inspect(&self) -> Option<serde_json::Value> {
         let open = self.open_declared()?;
         let (w, h) = self.gui_size();
@@ -634,15 +721,20 @@ impl Game<'_> {
         let mut nodes = Vec::new();
         let mut order = Vec::new();
         preorder(&open.screen.root, &mut order);
-        for (node, rect) in order.into_iter().zip(laid.rects()) {
-            nodes.push(serde_json::json!({
-                "kind": node.kind.name(),
-                "id": node.id,
-                "text": node.text.as_deref().map(translate),
-                "bind": node.bind,
-                "rect": [rect.x, rect.y, rect.w, rect.h],
-            }));
-        }
+        self.with_declared_inputs(|_, _, values| {
+            for (i, (node, rect)) in order.into_iter().zip(laid.rects()).enumerate() {
+                nodes.push(serde_json::json!({
+                    "kind": node.kind.name(),
+                    "id": node.id,
+                    "text": node.text.as_deref().map(translate),
+                    "bind": node.bind,
+                    "value": node.bind.as_deref().and_then(values).map(|v| v.text()),
+                    "selected": declared_screen::is_selected(node, values),
+                    "entry": open.entries.get(i).copied().flatten(),
+                    "rect": [rect.x, rect.y, rect.w, rect.h],
+                }));
+            }
+        });
         let mut fields: Vec<_> = open
             .fields
             .iter()
@@ -702,6 +794,8 @@ mod declared_menu_tests {
             language: None,
             max_length: None,
             slot,
+            clickable: false,
+            selected: None,
             style: Default::default(),
             children,
         }

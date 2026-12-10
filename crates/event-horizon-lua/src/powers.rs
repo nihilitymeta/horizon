@@ -153,6 +153,7 @@ pub(crate) struct TurnCounts {
     pub maps: u32,
     pub kicks: u32,
     pub screens: u32,
+    pub screen_updates: u32,
 }
 
 /// The default cap on an explosion's power (the `power` argument of the explosion writes, a Lua number): a
@@ -278,6 +279,16 @@ pub(crate) fn guard(
         counts.screens += 1;
         return Ok(());
     }
+    if op == UPDATE_SCREEN_OP {
+        if counts.screen_updates >= MAX_SCREEN_UPDATES_PER_TURN {
+            return Err(refusal(
+                method,
+                &format!("at most {MAX_SCREEN_UPDATES_PER_TURN} screen updates per turn"),
+            ));
+        }
+        counts.screen_updates += 1;
+        return Ok(());
+    }
     if op == OPEN_MOD_MENU_OP {
         check_menu_open(method, args)?;
         if counts.screens >= MAX_SCREEN_OPENS_PER_TURN {
@@ -332,12 +343,20 @@ const RECIPE_OPS: &[&str] = &["PlayerRef::award_recipes", "PlayerRef::reset_reci
 /// The map write: its first argument is the map id, its second the picture's bytes.
 const SEND_MAP_OP: &str = "PlayerRef::send_map";
 
-/// The screen write: its first argument is the screen id, its optional second a theme id.
+/// The screen write: its first argument is the screen id, its optional second a theme id, its optional
+/// third the model (a table, read as NBT).
 const OPEN_SCREEN_OP: &str = "PlayerRef::open_screen";
 
 /// The most screens one hook turn may open (on any players): a turn that opens more is refused at the
 /// next call, and a refused call is not counted.
 pub const MAX_SCREEN_OPENS_PER_TURN: u32 = 8;
+
+/// The model patch write: its one argument is the patch (a table, read as NBT).
+const UPDATE_SCREEN_OP: &str = "PlayerRef::update_screen";
+
+/// The most model patches one hook turn may send (to any players), each up to about 1 MB on the wire: a
+/// turn that sends more is refused at the next call, and a refused call is not counted.
+pub const MAX_SCREEN_UPDATES_PER_TURN: u32 = 16;
 
 /// The longest screen or theme id `open_screen` takes, as the wire form allows.
 const SCREEN_ID_BYTES: usize = 128;
@@ -544,7 +563,7 @@ mod tests {
     ];
 
     /// The gated writes, written out by hand (not read from the generator): each op and its power.
-    const GATED: [(&str, Power); 57] = [
+    const GATED: [(&str, Power); 58] = [
         ("BossBarRef::remove", Power::World),
         ("BossBarRef::remove_player", Power::World),
         ("ChunkRef::set_forced", Power::World),
@@ -593,6 +612,7 @@ mod tests {
         ("PlayerRef::trigger_block_use", Power::Players),
         ("PlayerRef::send_map", Power::Players),
         ("PlayerRef::open_screen", Power::Players),
+        ("PlayerRef::update_screen", Power::Players),
         ("PlayerRef::open_mod_menu", Power::Players),
         ("MenuRef::set_slot", Power::Inventory),
         ("MenuRef::set_carried", Power::Inventory),
@@ -1065,6 +1085,34 @@ mod tests {
             over.to_string().contains("at most 8 screens per turn"),
             "{over}"
         );
+        Ok(())
+    }
+
+    /// `update_screen` sends a model patch to a player's open screen: at most 16 a turn, and a refused
+    /// call is not counted.
+    #[test]
+    fn a_turn_sends_at_most_16_screen_updates() -> mlua::Result<()> {
+        let lua = mlua::Lua::new();
+        let mut counts = TurnCounts::default();
+        let mut update = || {
+            guard(
+                "PlayerRef::update_screen",
+                &MultiValue::from_vec(vec![Value::Table(lua.create_table()?)]),
+                &mut counts,
+                &Limits::default(),
+                &CommandPolicy::default(),
+            )
+        };
+        for _ in 0..MAX_SCREEN_UPDATES_PER_TURN {
+            assert!(update().is_ok());
+        }
+        let over = update().expect_err("the seventeenth update");
+        assert!(
+            over.to_string()
+                .contains("update_screen refused: at most 16 screen updates per turn"),
+            "{over}"
+        );
+        assert_eq!(counts.screen_updates, MAX_SCREEN_UPDATES_PER_TURN);
         Ok(())
     }
 
