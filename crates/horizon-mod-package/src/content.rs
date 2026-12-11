@@ -3751,13 +3751,13 @@ capabilities = ["registries"]
                 "bind",
                 json,
                 r##"{"root": {"type": "text_field", "id": "name", "bind": "ruby:attachment.field"}}"##,
-                "only a label, bar or code_editor has bind",
+                "only a label, bar, code_editor or list has bind",
             ),
             (
                 "children",
                 json,
                 r##"{"root": {"type": "text_field", "id": "name", "children": [{"type": "label", "text": "ruby.ui.title"}]}}"##,
-                "only a panel, row or column has children",
+                "only a panel, row, column or list has children",
             ),
             (
                 "max_length 0",
