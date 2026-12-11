@@ -1,6 +1,6 @@
-# Hook coverage (issue 74, H3) from surface 0ec06842dfa572045449bf1a831a8627, by event-horizon-lua-gen: do not edit.
+# Hook coverage (issue 74, H3) from surface fd7097883c2d43da7b9ec28a763fa30e, by event-horizon-lua-gen: do not edit.
 # Note (EVE-59): Skipped hot-path hooks stay skipped; "needs measurement" is not a work queue. Binder growth is frozen unless a parasite branch is blocked (EVE-9).
-# hooks: 830, emitted: 454, skipped: 376
+# hooks: 831, emitted: 455, skipped: 376
 # skipped, answer: (): 1
 # skipped, answer: ArmPose: 1
 # skipped, answer: ControllerMoveOverride: 1
@@ -866,6 +866,7 @@ tooltip_component_draw skipped: not a method of the Hooks trait
 trade_select emitted
 trade_with_villager skipped: has an output: its listeners write back, not in this slice
 ui_screen_action emitted
+ui_screen_save emitted
 ui_screen_text emitted
 update_shape skipped: hot path (needs measurement)
 use_animation skipped: not a method of the Hooks trait

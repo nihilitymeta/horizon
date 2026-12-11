@@ -1,5 +1,5 @@
 //! UI action: a client tells the server what the player did on the screen it has open. That is
-//! either a button press or the value of a text field. The screen is a `<namespace>:<path>` id, as
+//! a button press, the value of a text field, or a part of a code editor's saved text. The screen is a `<namespace>:<path>` id, as
 //! in [`crate::ui_screen`], and a button or a field is a short name of lowercase letters, digits
 //! and underscores.
 //!
@@ -7,7 +7,14 @@
 //! string, the button's id as a string, then a byte that is 1 when an index follows and 0 when
 //! none does, and the index as a varint (at most [`MAX_INDEX`]): which entry of a `list` node
 //! the pressed node belongs to. Kind 1 is a text value: the screen's id, the field's
-//! id, then the value as a string. Strings have a varint length. The screen is at most
+//! id, then the value as a string. Kind 2 is a part of a saved text: the screen's id, the code
+//! editor's id, the document's id (a string the screen's model gave, at most
+//! [`MAX_DOCUMENT_BYTES`] bytes of UTF-8 with no control characters; it may be empty), the whole
+//! text's length in bytes as a varint (at most [`MAX_SAVE_BYTES`]), this part's offset in it as a
+//! varint, then the part's bytes with a varint length (at most [`MAX_SAVE_PART_BYTES`], and not past
+//! the whole length). A text longer than one part is sent as consecutive parts; a part may end
+//! inside a character. [`save_parts`] cuts a text into them, and the whole text is UTF-8 with no
+//! control characters but line feeds and tabs ([`check_save_text`]). Strings have a varint length. The screen is at most
 //! [`MAX_ID_BYTES`] bytes, never empty, with exactly one `:` and a non-empty side on each. A button
 //! or a field is 1 to [`MAX_BUTTON_BYTES`] bytes of `[a-z0-9_]`. A value is valid UTF-8 of at most
 //! [`MAX_TEXT_BYTES`] bytes with no control characters; it may be empty. An unknown kind and a
@@ -24,7 +31,7 @@ use crate::{
 /// The custom payload channel, serverbound only: the server sends nothing back on it.
 pub const CHANNEL: &str = "horizon:ui_action";
 /// The channel's exact declaration version in the negotiated table.
-pub const VERSION: &str = "3";
+pub const VERSION: &str = "4";
 /// Bytes in a screen id at most.
 pub const MAX_ID_BYTES: usize = 128;
 /// Bytes in a button or field id at most.
@@ -33,11 +40,20 @@ pub const MAX_BUTTON_BYTES: usize = 32;
 pub const MAX_TEXT_BYTES: usize = 1024;
 /// A press's entry index at most.
 pub const MAX_INDEX: u32 = 65_535;
+/// Bytes in a saved document's id at most.
+pub const MAX_DOCUMENT_BYTES: usize = 256;
+/// Bytes in a saved text at most: as much as a code editor holds.
+pub const MAX_SAVE_BYTES: usize = 256 * 1024;
+/// Bytes of a saved text in one part at most, so a part with the longest ids stays within a
+/// serverbound custom payload (32767 bytes).
+pub const MAX_SAVE_PART_BYTES: usize = 30_000;
 
 /// The kind of a button press.
 const PRESS: i32 = 0;
 /// The kind of a text field's value.
 const TEXT: i32 = 1;
+/// The kind of a part of a saved text.
+const SAVE: i32 = 2;
 
 /// Something the player did on an open screen.
 #[derive(Clone, Debug, PartialEq)]
@@ -55,6 +71,62 @@ pub enum Message {
         field: String,
         value: String,
     },
+    /// A part of the text a code editor saves: `part` is the bytes from `offset` of a text of
+    /// `total` bytes, for the document `document`.
+    Save {
+        screen: String,
+        editor: String,
+        document: String,
+        total: u32,
+        offset: u32,
+        part: Vec<u8>,
+    },
+}
+
+/// The parts that send `text`, saved from the code editor `editor` for `document`, in order; an
+/// error for an id or a text the server would refuse.
+pub fn save_parts(screen: &str, editor: &str, document: &str, text: &str) -> Result<Vec<Message>> {
+    check_screen(screen)?;
+    check_short("editor", editor)?;
+    check_document(document)?;
+    check_save_text(text)?;
+    let total = text.len() as u32;
+    let bytes = text.as_bytes();
+    let mut parts = Vec::new();
+    let mut offset = 0;
+    loop {
+        let end = (offset + MAX_SAVE_PART_BYTES).min(bytes.len());
+        parts.push(Message::Save {
+            screen: screen.to_owned(),
+            editor: editor.to_owned(),
+            document: document.to_owned(),
+            total,
+            offset: offset as u32,
+            part: bytes[offset..end].to_vec(),
+        });
+        offset = end;
+        if offset >= bytes.len() {
+            return Ok(parts);
+        }
+    }
+}
+
+/// A saved text: at most [`MAX_SAVE_BYTES`] bytes, no control characters but line feeds and tabs.
+pub fn check_save_text(text: &str) -> Result<()> {
+    if text.len() > MAX_SAVE_BYTES {
+        return Err(Error::new(format!(
+            "ui action: a saved text is longer than {MAX_SAVE_BYTES} bytes"
+        )));
+    }
+    if text
+        .chars()
+        .any(|c| c.is_control() && c != '\n' && c != '\t')
+    {
+        return Err(Error::new(
+            "ui action: a saved text has a control character other than a line feed or a tab",
+        ));
+    }
+    Ok(())
 }
 
 /// A message's payload; an error for an id or value the server would refuse.
@@ -93,6 +165,27 @@ pub fn encode(message: &Message) -> Result<Vec<u8>> {
             w.string(field);
             w.string(value);
         }
+        Message::Save {
+            screen,
+            editor,
+            document,
+            total,
+            offset,
+            part,
+        } => {
+            check_screen(screen)?;
+            check_short("editor", editor)?;
+            check_document(document)?;
+            check_part(*total, *offset, part.len())?;
+            w.varint(SAVE);
+            w.string(screen);
+            w.string(editor);
+            w.string(document);
+            w.varint(*total as i32);
+            w.varint(*offset as i32);
+            w.varint(part.len() as i32);
+            w.bytes(part);
+        }
     }
     Ok(w.data)
 }
@@ -122,6 +215,28 @@ pub fn decode(data: &[u8]) -> Result<Message> {
             field: read_short(&mut r, "field")?,
             value: read_text(&mut r)?,
         },
+        SAVE => {
+            let screen = read_screen(&mut r)?;
+            let editor = read_short(&mut r, "editor")?;
+            let len = r.count(MAX_DOCUMENT_BYTES)?;
+            let document = std::str::from_utf8(r.bytes(len)?)
+                .map_err(|_| Error::new("ui action: document is not UTF-8"))?
+                .to_owned();
+            check_document(&document)?;
+            let total = read_count(&mut r, "total")?;
+            let offset = read_count(&mut r, "offset")?;
+            let len = r.count(MAX_SAVE_PART_BYTES)?;
+            let part = r.bytes(len)?.to_vec();
+            check_part(total, offset, part.len())?;
+            Message::Save {
+                screen,
+                editor,
+                document,
+                total,
+                offset,
+                part,
+            }
+        }
         kind => return Err(Error::new(format!("ui action: unknown kind {kind}"))),
     };
     if r.remaining() > 0 {
@@ -158,6 +273,52 @@ fn read_text(r: &mut Reader<'_>) -> Result<String> {
         std::str::from_utf8(bytes).map_err(|_| Error::new("ui action: value is not UTF-8"))?;
     check_text(value)?;
     Ok(value.to_owned())
+}
+
+/// Reads a varint that is a byte count or offset of a saved text (`what` in errors): 0 to
+/// [`MAX_SAVE_BYTES`].
+fn read_count(r: &mut Reader<'_>, what: &str) -> Result<u32> {
+    let n = r.varint()?;
+    match u32::try_from(n) {
+        Ok(n) if n as usize <= MAX_SAVE_BYTES => Ok(n),
+        _ => Err(Error::new(format!("ui action: save {what} {n}"))),
+    }
+}
+
+/// An error unless `document` is at most [`MAX_DOCUMENT_BYTES`] bytes with no control character.
+fn check_document(document: &str) -> Result<()> {
+    if document.len() > MAX_DOCUMENT_BYTES {
+        return Err(Error::new(format!(
+            "ui action: document is longer than {MAX_DOCUMENT_BYTES} bytes"
+        )));
+    }
+    if document.chars().any(char::is_control) {
+        return Err(Error::new("ui action: document has a control character"));
+    }
+    Ok(())
+}
+
+/// An error unless a part of `len` bytes at `offset` fits a saved text of `total` bytes: the text
+/// within [`MAX_SAVE_BYTES`], the part within [`MAX_SAVE_PART_BYTES`] and not past the end, and
+/// only the part of an empty text empty.
+fn check_part(total: u32, offset: u32, len: usize) -> Result<()> {
+    let (total, offset) = (total as usize, offset as usize);
+    if total > MAX_SAVE_BYTES {
+        return Err(Error::new(format!(
+            "ui action: a saved text is longer than {MAX_SAVE_BYTES} bytes"
+        )));
+    }
+    if len > MAX_SAVE_PART_BYTES {
+        return Err(Error::new(format!(
+            "ui action: a save part is longer than {MAX_SAVE_PART_BYTES} bytes"
+        )));
+    }
+    if offset + len > total || (len == 0 && total != 0) {
+        return Err(Error::new(format!(
+            "ui action: a save part of {len} bytes at {offset} does not fit a text of {total}"
+        )));
+    }
+    Ok(())
 }
 
 /// An error unless `index` is at most [`MAX_INDEX`].
@@ -430,5 +591,74 @@ mod tests {
             }
         }
         assert!(decode(&[]).is_err(), "empty input");
+    }
+
+    #[test]
+    fn ui_action_save_parts_carry_a_multiline_text_exactly_and_refuse_what_the_server_would() {
+        // Two full parts and a short one, with a three-byte character astride the first boundary.
+        let mut text = "a".repeat(MAX_SAVE_PART_BYTES - 1);
+        text.push('€');
+        text.push_str("\n\tline two\n");
+        text.push_str(&"b".repeat(40_000));
+        let parts = save_parts("ruby:term", "buffer", "lib/util.lua", &text).expect("parts");
+        assert_eq!(parts.len(), 3);
+        let mut joined = Vec::new();
+        for part in &parts {
+            let body = encode(part).expect("a part encodes");
+            assert!(body.len() <= 32_767, "a part fits a serverbound payload");
+            let Message::Save {
+                document,
+                total,
+                offset,
+                part,
+                ..
+            } = decode(&body).expect("a part decodes")
+            else {
+                panic!("not a save part");
+            };
+            assert_eq!(document, "lib/util.lua");
+            assert_eq!(
+                (total as usize, offset as usize),
+                (text.len(), joined.len())
+            );
+            joined.extend(part);
+        }
+        assert_eq!(String::from_utf8(joined).expect("UTF-8"), text);
+        // A full part with the longest ids still fits a serverbound payload.
+        let screen = format!("{}:{}", "n".repeat(63), "p".repeat(64));
+        let longest = save_parts(&screen, &"e".repeat(32), &"d".repeat(256), &text).expect("parts");
+        assert!(encode(&longest[0]).expect("a part encodes").len() <= 32_767);
+        assert_eq!(
+            save_parts("ruby:term", "buffer", "", "")
+                .expect("empty")
+                .len(),
+            1
+        );
+        let long = "x".repeat(MAX_SAVE_BYTES + 1);
+        assert!(
+            save_parts("ruby:term", "buffer", "d", &long).is_err(),
+            "too long"
+        );
+        assert!(
+            save_parts("ruby:term", "buffer", "d", "a\rb").is_err(),
+            "a carriage return"
+        );
+        assert!(
+            save_parts("ruby:term", "buffer", "d\n", "a").is_err(),
+            "a document with a newline"
+        );
+        let past_the_end = Message::Save {
+            screen: "ruby:term".into(),
+            editor: "buffer".into(),
+            document: String::new(),
+            total: 4,
+            offset: 2,
+            part: b"abc".to_vec(),
+        };
+        assert!(encode(&past_the_end).is_err(), "a part past the text's end");
+        // A text longer than an editor holds is refused when the server reads it.
+        let mut too_long = raw(2, &[b"ruby:term", b"buffer", b""]);
+        too_long.extend_from_slice(&[0x81, 0x80, 0x10, 0, 0]); // 262,145 bytes, offset 0, an empty part
+        assert!(decode(&too_long).is_err(), "a text over 256 KiB");
     }
 }

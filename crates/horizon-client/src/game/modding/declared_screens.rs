@@ -615,21 +615,23 @@ impl Game<'_> {
         }
     }
 
-    /// Tells the server about a press or a text, when the connection reads the channel.
-    fn send_ui_message(&mut self, message: horizon_protocol::ui_action::Message) {
+    /// Tells the server about a press, a text or a part of a saved text, when the connection reads the
+    /// channel: whether the message was queued.
+    fn send_ui_message(&mut self, message: horizon_protocol::ui_action::Message) -> bool {
         use horizon_protocol::ui_action;
         let Some(remote) = self.remote.as_ref() else {
-            return;
+            return false;
         };
         let Ok(body) = ui_action::encode(&message) else {
-            return;
+            return false;
         };
         let endpoint = remote.session.payload_endpoint();
-        let _ = self.queue_current_payload(
+        self.queue_current_payload(
             endpoint,
             &mod_api::PayloadId(ui_action::CHANNEL.into()),
             mod_api::PayloadBytes(body),
-        );
+        )
+        .is_ok()
     }
 
     /// `screen-reload`: reads the screens and themes of the mods read from a folder again (only `only` when
@@ -792,6 +794,7 @@ mod declared_menu_tests {
             bind: None,
             args: Default::default(),
             language: None,
+            document: None,
             max_length: None,
             slot,
             clickable: false,

@@ -120,10 +120,11 @@
     </xs:complexType>
   </xs:element>
   <xs:element name="code_editor">
-    <xs:annotation><xs:documentation>A multi-line text editor with line numbers and colours by language, edited on the client: caret, selection, scrolling, copy, cut, paste, undo and redo. bind names the synced text it starts with; a model bind is followed while the screen is open. A label elsewhere on the screen reads its caret and state as @editor.line, @editor.col, @editor.dirty or @editor.lines.</xs:documentation></xs:annotation>
+    <xs:annotation><xs:documentation>A multi-line text editor with line numbers and colours by language, edited on the client: caret, selection, scrolling, copy, cut, paste, undo and redo. bind names the synced text it starts with; a model bind is followed while the screen is open. A label elsewhere on the screen reads its caret and state as @editor.line, @editor.col, @editor.dirty or @editor.lines. Ctrl+S sends its whole text to the server's ui_screen_save, for the document its document bind reads.</xs:documentation></xs:annotation>
     <xs:complexType>
       <xs:attribute name="id" type="id" use="required"/>
       <xs:attribute name="bind" type="bind"/>
+      <xs:attribute name="document" type="bind"/>
       <xs:attribute name="language">
         <xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="lua"/><xs:enumeration value="plain"/></xs:restriction></xs:simpleType>
       </xs:attribute>

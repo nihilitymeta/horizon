@@ -173,6 +173,11 @@
           "type": "string",
           "pattern": "^([a-z0-9_.-]+:[a-z0-9_./-]{1,64}\\.[a-z0-9_]{1,32}|@editor\\.(line|col|dirty|lines)|model(\\.[a-z0-9_]{1,32}){1,8}|item(\\.[a-z0-9_]{1,32}){0,8})$"
         },
+        "document": {
+          "description": "A bind (as bind, but not @editor. or item.): its value when the player saves a code_editor with Ctrl+S is the save's document id, which ui_screen_save gives the mod as event.document (empty without one). Only a code_editor has document.",
+          "type": "string",
+          "pattern": "^([a-z0-9_.-]+:[a-z0-9_./-]{1,64}\\.[a-z0-9_]{1,32}|model(\\.[a-z0-9_]{1,32}){1,8})$"
+        },
         "language": {
           "description": "What a code_editor's text is written in, for its colours: lua, or plain (no colours, the default). Only a code_editor has language.",
           "enum": ["lua", "plain"]

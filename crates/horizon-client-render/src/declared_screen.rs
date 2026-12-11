@@ -1578,6 +1578,7 @@ mod tests {
             bind: bind.map(str::to_owned),
             args: BTreeMap::new(),
             language: None,
+            document: None,
             style: BTreeMap::new(),
             max_length: None,
             slot: None,
