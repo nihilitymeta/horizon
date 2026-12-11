@@ -373,7 +373,8 @@ the player saves it with Ctrl+S (EVE-70, below).
 ## Figma frames to screen files (built, 2026-12-07, EVE-72)
 
 `tools/figma_screen.py` (a dev tool) turns a Figma auto-layout frame into a `units: "dp"` screen file, its text
-into translation keys and its icons into a list to export. Its input is Figma's REST answer for the frame
+into translation keys and its icons into a list to export. The whole path, from the design to a screen Lua fills, is in
+[figma-to-screen.md](figma-to-screen.md). Its input is Figma's REST answer for the frame
 (`GET /v1/files/<key>/nodes?ids=<frame>`, or `--figma-file <key>` with `FIGMA_TOKEN`).
 
 - **What maps one to one:** a horizontal frame is a `row`, a vertical one a `column`, with its padding, gap,
