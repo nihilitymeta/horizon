@@ -233,8 +233,9 @@ impl Game<'_> {
     }
 
     /// A Model patch for the open screen: its keys replace the model's, the lists are expanded again,
-    /// and an editor whose `model.` bind now reads another text loads it (the old text was the old
-    /// file's). A patch with no declared screen open is dropped.
+    /// and an editor whose `model.` text or document bind now reads another value loads the new text
+    /// (so switching between two empty files still clears the old buffer). A patch with no declared
+    /// screen open is dropped.
     fn patch_declared_model(&mut self, patch: Compound) {
         if !self.declared_screen_open() {
             log::debug!("Horizon: a screen model patch with no declared screen open");
@@ -247,23 +248,32 @@ impl Game<'_> {
             Some(declared_screen::Bound::Text(text)) => text,
             _ => String::new(),
         };
-        let editor_binds: Vec<(String, String, String)> = editors::model_binds(&open.screen)
-            .into_iter()
-            .map(|(id, bind)| {
-                let before = text(&open.model, &bind);
-                (id, bind, before)
-            })
-            .collect();
+        let editor_binds: Vec<(String, String, String, String, Option<String>)> =
+            editors::model_binds(&open.screen)
+                .into_iter()
+                .map(|(id, bind, document)| {
+                    let before_text = text(&open.model, &bind);
+                    let before_document = document
+                        .as_deref()
+                        .map(|bind| text(&open.model, bind))
+                        .unwrap_or_default();
+                    (id, bind, before_text, before_document, document)
+                })
+                .collect();
         model::patch(&mut open.model, patch);
         let (screen, entries) = shown(&open.declared, &open.model);
         open.screen = screen;
         open.entries = entries;
-        for (id, bind, before) in editor_binds {
-            let now = text(&open.model, &bind);
-            if now != before
+        for (id, bind, before_text, before_document, document) in editor_binds {
+            let now_text = text(&open.model, &bind);
+            let now_document = document
+                .as_deref()
+                .map(|bind| text(&open.model, bind))
+                .unwrap_or_default();
+            if editors::model_changed(&before_text, &before_document, &now_text, &now_document)
                 && let Some(editor) = open.editors.get_mut(&id)
             {
-                editor.buffer.load(&now);
+                editor.buffer.load(&now_text);
             }
         }
     }
