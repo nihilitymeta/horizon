@@ -233,9 +233,11 @@ pub struct FakeHost {
     pub reads: FakeReads,
 }
 
+// no wire: in-process test fixture of canned read answers, not a mod boundary payload.
 /// Canned answers to the reads of the level and of living entities, for the tests that ask them. A
 /// read without an answer here refuses, as the fake's other unmodelled reads do.
 #[derive(Clone, Debug, Default)]
+// exhaustive: tests in other crates build it with a struct literal and `..Default::default()`.
 pub struct FakeReads {
     /// The answer to `level_clip` for each ray, keyed by its `from` and `to`; a ray not listed refuses.
     pub clip: Vec<([f64; 3], [f64; 3], crate::ClipHit)>,
