@@ -2,10 +2,20 @@
 //! lints. The mod API's globals come from its type definitions (`api_std`): `horizon` has the API's
 //! members as fields, so a misspelt member is an `incorrect_standard_library_use` error. Selene's own
 //! lint levels are kept: a lint that is a warning in selene is a warning here.
+//!
+//! A mod's entries run in one environment, in manifest order (`[lua] entries`), so a global an
+//! entry sets at its top level is there for the entries after it. [`shared_globals`] gives each
+//! entry those globals, and the ones it sets for a later entry, as globals of any kind: reading
+//! them is not `undefined_variable`, and setting them is not `unscoped_variables`. A function body
+//! runs after every entry has, so it may also name a global a later entry sets; a global read at an
+//! entry's top level, before the entry that sets it, stays an error.
 
-use full_moon::ast::Ast;
+use std::collections::BTreeSet;
+
+use full_moon::ast::{Ast, FunctionBody, Prefix, Stmt, Var};
+use full_moon::visitors::Visitor;
 use selene_lib::lints::Severity;
-use selene_lib::standard_library::StandardLibrary;
+use selene_lib::standard_library::{Field, FieldKind, StandardLibrary};
 use selene_lib::{Checker, CheckerConfig};
 
 use crate::api_std;
@@ -13,6 +23,7 @@ use crate::emit::TYPES;
 use crate::finding::{Finding, Level, line_col};
 
 pub struct Linter {
+    std: StandardLibrary,
     checker: Checker<serde_json::Value>,
 }
 
@@ -21,33 +32,179 @@ impl Linter {
         let mut std =
             StandardLibrary::from_name("luau").ok_or("selene has no Luau standard library")?;
         std.extend(api_std::from_types(TYPES));
-        let checker = Checker::new(CheckerConfig::default(), std)
-            .map_err(|error| format!("selene's configuration: {error}"))?;
-        Ok(Linter { checker })
+        let checker = checker(std.clone())?;
+        Ok(Linter { std, checker })
     }
 
     /// Lints a parsed script. A lint that selene sets to allow is not reported.
     pub fn lint(&self, file: &str, text: &str, ast: &Ast) -> Vec<Finding> {
-        self.checker
-            .test_on(ast)
-            .into_iter()
-            .filter_map(|found| {
-                let level = match found.severity {
-                    Severity::Error => Level::Error,
-                    Severity::Warning => Level::Warning,
-                    Severity::Allow => return None,
-                };
-                let (line, column) =
-                    line_col(text, found.diagnostic.primary_label.range.0 as usize);
-                Some(Finding::at(
-                    file,
-                    line,
-                    column,
-                    level,
-                    format!("{} ({})", found.diagnostic.message, found.diagnostic.code),
-                ))
-            })
-            .collect()
+        findings(&self.checker, file, text, ast)
+    }
+
+    /// [`Linter::lint`] with `shared` (from [`shared_globals`]) as globals of any kind.
+    pub fn lint_sharing(
+        &self,
+        file: &str,
+        text: &str,
+        ast: &Ast,
+        shared: &BTreeSet<String>,
+    ) -> Result<Vec<Finding>, String> {
+        if shared.is_empty() {
+            return Ok(self.lint(file, text, ast));
+        }
+        let mut std = self.std.clone();
+        // `any`, as a plain global in `api_std.rs`: the entry may set it, call it and index it.
+        for name in shared {
+            std.globals
+                .insert(name.clone(), Field::from_field_kind(FieldKind::Any));
+        }
+        Ok(findings(&checker(std)?, file, text, ast))
+    }
+}
+
+fn checker(std: StandardLibrary) -> Result<Checker<serde_json::Value>, String> {
+    Checker::new(CheckerConfig::default(), std)
+        .map_err(|error| format!("selene's configuration: {error}"))
+}
+
+fn findings(
+    checker: &Checker<serde_json::Value>,
+    file: &str,
+    text: &str,
+    ast: &Ast,
+) -> Vec<Finding> {
+    checker
+        .test_on(ast)
+        .into_iter()
+        .filter_map(|found| {
+            let level = match found.severity {
+                Severity::Error => Level::Error,
+                Severity::Warning => Level::Warning,
+                Severity::Allow => return None,
+            };
+            let (line, column) = line_col(text, found.diagnostic.primary_label.range.0 as usize);
+            Some(Finding::at(
+                file,
+                line,
+                column,
+                level,
+                format!("{} ({})", found.diagnostic.message, found.diagnostic.code),
+            ))
+        })
+        .collect()
+}
+
+/// For each entry (in manifest order; `None` for one that did not parse), the globals it shares
+/// with the others:
+///
+/// - those an earlier entry sets at its top level;
+/// - those it sets at its top level that another entry names where it may: a later entry
+///   anywhere, an earlier one inside function bodies;
+/// - those a later entry sets at its top level that it names only inside function bodies. A
+///   function body runs when it is called, which for a handler is after every entry has run; a
+///   name read at an entry's top level runs as the entry loads, before the later entry sets it.
+pub fn shared_globals(entries: &[Option<&Ast>]) -> Vec<BTreeSet<String>> {
+    let set: Vec<BTreeSet<String>> = entries
+        .iter()
+        .map(|ast| ast.map(top_level_globals).unwrap_or_default())
+        .collect();
+    let named: Vec<Names> = entries
+        .iter()
+        .map(|ast| {
+            let mut names = Names::default();
+            if let Some(ast) = ast {
+                names.visit_ast(ast);
+            }
+            names
+        })
+        .collect();
+    (0..entries.len())
+        .map(|i| {
+            let earlier = set[..i].iter().flatten();
+            let own = set[i].iter().filter(|name| {
+                let earlier = named[..i].iter().any(|n| n.in_functions_only(name));
+                earlier || named[i + 1..].iter().any(|n| n.names(name))
+            });
+            let later = set[i + 1..]
+                .iter()
+                .flatten()
+                .filter(|name| named[i].in_functions_only(name));
+            earlier.chain(own).chain(later).cloned().collect()
+        })
+        .collect()
+}
+
+/// The globals a script sets at its top level: `name = ...` and `function name() ... end`.
+fn top_level_globals(ast: &Ast) -> BTreeSet<String> {
+    let mut names = BTreeSet::new();
+    for stmt in ast.nodes().stmts() {
+        match stmt {
+            Stmt::Assignment(assignment) => {
+                for var in assignment.variables() {
+                    if let Var::Name(name) = var {
+                        names.insert(name.token().to_string());
+                    }
+                }
+            }
+            Stmt::FunctionDeclaration(function) => {
+                let name = function.name();
+                if name.method_name().is_none() && name.names().len() == 1 {
+                    let first = name.names().iter().next().expect("one name");
+                    names.insert(first.token().to_string());
+                }
+            }
+            _ => {}
+        }
+    }
+    names
+}
+
+/// Every plain name a script reads or sets (`name`, `name.field`, `name(...)`), split by where:
+/// at its top level, or inside a function body.
+#[derive(Default)]
+struct Names {
+    top: BTreeSet<String>,
+    inner: BTreeSet<String>,
+    depth: usize,
+}
+
+impl Names {
+    fn names(&self, name: &str) -> bool {
+        self.top.contains(name) || self.inner.contains(name)
+    }
+
+    fn in_functions_only(&self, name: &str) -> bool {
+        self.inner.contains(name) && !self.top.contains(name)
+    }
+
+    fn add(&mut self, name: String) {
+        if self.depth == 0 {
+            self.top.insert(name);
+        } else {
+            self.inner.insert(name);
+        }
+    }
+}
+
+impl Visitor for Names {
+    fn visit_function_body(&mut self, _body: &FunctionBody) {
+        self.depth += 1;
+    }
+
+    fn visit_function_body_end(&mut self, _body: &FunctionBody) {
+        self.depth -= 1;
+    }
+
+    fn visit_var(&mut self, var: &Var) {
+        if let Var::Name(name) = var {
+            self.add(name.token().to_string());
+        }
+    }
+
+    fn visit_prefix(&mut self, prefix: &Prefix) {
+        if let Prefix::Name(name) = prefix {
+            self.add(name.token().to_string());
+        }
     }
 }
 
@@ -115,6 +272,64 @@ mod tests {
         );
         assert!(
             found.iter().all(|f| !f.text.contains("undefined_variable")),
+            "{found:?}"
+        );
+    }
+
+    /// Lints `entries` as one mod's entries, in this order.
+    fn lint_entries(entries: &[&str]) -> Vec<Vec<Finding>> {
+        let linter = Linter::new().expect("selene's standard library");
+        let asts: Vec<Ast> = entries
+            .iter()
+            .map(|text| parse("entry.luau", text).expect("the script parses"))
+            .collect();
+        let shared = shared_globals(&asts.iter().map(Some).collect::<Vec<_>>());
+        entries
+            .iter()
+            .zip(&asts)
+            .zip(&shared)
+            .map(|((text, ast), shared)| {
+                linter
+                    .lint_sharing("entry.luau", text, ast, shared)
+                    .expect("selene's configuration")
+            })
+            .collect()
+    }
+
+    fn codes(found: &[Finding]) -> Vec<&str> {
+        found
+            .iter()
+            .filter_map(|f| f.text.rsplit_once(" (").map(|(_, code)| code))
+            .collect()
+    }
+
+    #[test]
+    fn a_global_an_entry_sets_for_a_later_entry_is_shared() {
+        let found = lint_entries(&[
+            "Lib = {}\nfunction greet()\n\treturn 1\nend\n",
+            "Lib.x = greet()\nprint(Lib.x)\n",
+        ]);
+        assert_eq!(codes(&found[0]), Vec::<&str>::new(), "{found:?}");
+        assert_eq!(codes(&found[1]), Vec::<&str>::new(), "{found:?}");
+    }
+
+    #[test]
+    fn a_function_body_may_name_a_global_a_later_entry_sets() {
+        let found = lint_entries(&[
+            "horizon.on(\"server_tick\", function()\n\tLater.tick()\nend)\n",
+            "Later = {}\nfunction Later.tick() end\n",
+        ]);
+        assert_eq!(codes(&found[0]), Vec::<&str>::new(), "{found:?}");
+        assert_eq!(codes(&found[1]), Vec::<&str>::new(), "{found:?}");
+    }
+
+    #[test]
+    fn a_global_read_before_the_entry_that_sets_it_is_still_an_error() {
+        let found = lint_entries(&["print(Later)\n", "Later = 1\n"]);
+        assert!(
+            found[0]
+                .iter()
+                .any(|f| f.level == Level::Error && f.text.contains("undefined_variable")),
             "{found:?}"
         );
     }

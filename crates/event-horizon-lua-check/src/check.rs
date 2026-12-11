@@ -112,7 +112,7 @@ pub fn run(path: &Path, strict: bool) -> ExitCode {
     }
 }
 
-/// Lints and format-checks every script the manifest lists. The `Err` is a problem with the checker
+/// Lints and format-checks every script the manifest lists, in its order. The `Err` is a problem with the checker
 /// itself (its lint setup, or a config file that does not parse), not a finding in the mod.
 fn check_scripts(package: &Package, folder: Option<&Path>) -> Result<Vec<Finding>, String> {
     let config = format::config_for(folder)?;
@@ -127,12 +127,20 @@ fn check_scripts(package: &Package, folder: Option<&Path>) -> Result<Vec<Finding
             )]);
         }
     };
+    // The entries share one environment, in manifest order: parse them all first, so each is
+    // linted with the globals the others set (`lint::shared_globals`).
+    let parsed: Vec<_> = scripts
+        .iter()
+        .map(|(name, text)| lint::parse(name, text))
+        .collect();
+    let asts: Vec<_> = parsed.iter().map(|parsed| parsed.as_ref().ok()).collect();
+    let shared = lint::shared_globals(&asts);
     let mut findings = Vec::new();
-    for (name, text) in &scripts {
-        match lint::parse(name, text) {
+    for (((name, text), parsed), shared) in scripts.iter().zip(parsed).zip(&shared) {
+        match parsed {
             Err(errors) => findings.extend(errors),
             Ok(ast) => {
-                findings.extend(linter.lint(name, text, &ast));
+                findings.extend(linter.lint_sharing(name, text, &ast, shared)?);
                 match format::would_reformat(&config, text) {
                     Ok(false) => {}
                     Ok(true) => findings.push(Finding::whole(

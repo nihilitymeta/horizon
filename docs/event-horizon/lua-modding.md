@@ -729,6 +729,11 @@ checks their format with StyLua. Exit code 0 means fine, 1 is a finding (a refus
 a syntax or lint error, a failure of the script check itself, or a warning with `--strict`; `emit-types`
 also returns 1 when it cannot write or an existing file differs and `--force` is not given), and 2 is a
 usage error or a path that is neither a folder nor a `.hmod` archive.
+The lint takes the entries in manifest order, as the host runs them in one environment: a global an
+entry sets at its top level (`Terminal = {}`, `function greet() end`) is known to the entries after
+it, and to function bodies in the entries before it, which run once every entry has. Reading it at an
+earlier entry's top level is still `undefined_variable`, and a global no other entry names is still
+`unscoped_variables`; make it `local`.
 `--list` shows which Lua mods a game folder and dev paths give, and their status.
 `emit-types <dir>` writes `horizon.d.luau` and a `.luaurc` for `luau-lsp`.
 
