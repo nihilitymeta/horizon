@@ -1,14 +1,19 @@
-//! UI screen: a Horizon server asks a client to open a mod's screen, or to close the one it
-//! has open. The screen and its theme are `<namespace>:<path>` ids.
+//! UI screen: a Horizon server asks a client to open a mod's screen, to close the one it has
+//! open, or to change the open screen's model. The screen and its theme are `<namespace>:<path>`
+//! ids.
 //!
 //! A payload is a varint kind. Open (0) then the screen's id as a string, a byte that is 1
 //! when a theme follows and 0 when none does, then the theme's id if there is one. Close (1)
-//! has nothing more. Ids are at most [`MAX_ID_BYTES`] bytes, never empty, with exactly one
-//! `:` and a non-empty side on each. A payload with trailing bytes is refused.
+//! has nothing more. Model (2) is a network NBT compound, the patch: each of its top-level keys
+//! replaces that key of the open screen's model (an Open starts it empty). Ids are at most
+//! [`MAX_ID_BYTES`] bytes, never empty, with exactly one `:` and a non-empty side on each. A
+//! Model payload is at most [`MAX_MODEL_BYTES`]. A payload with trailing bytes is refused.
 //!
 //! The channel is an engine declaration in the negotiated payload table
 //! (docs/design/mod-api/typed-payloads.md): only a peer that offers it at [`VERSION`] is
 //! sent anything.
+use horizon_core::nbt::{self, Compound, Tag};
+
 use crate::{
     Error, Result,
     buf::{Reader, Writer},
@@ -17,9 +22,12 @@ use crate::{
 /// The custom payload channel, clientbound only: a client sends nothing back.
 pub const CHANNEL: &str = "horizon:ui_screen";
 /// The channel's exact declaration version in the negotiated table.
-pub const VERSION: &str = "1";
+pub const VERSION: &str = "2";
 /// Bytes in a screen or theme id at most.
 pub const MAX_ID_BYTES: usize = 128;
+/// Bytes in a Model payload at most: under a clientbound custom payload's 1 MiB, with room for
+/// the packet's channel name.
+pub const MAX_MODEL_BYTES: usize = 1_040_000;
 
 /// A UI screen message.
 #[derive(Clone, Debug, PartialEq)]
@@ -31,6 +39,8 @@ pub enum Message {
     },
     /// Close the open screen.
     Close,
+    /// Replace the open screen's model keys that `patch` names.
+    Model { patch: Compound },
 }
 
 /// A message's payload; an error for an id the client would refuse.
@@ -51,12 +61,24 @@ pub fn encode(message: &Message) -> Result<Vec<u8>> {
             }
         }
         Message::Close => w.varint(1),
+        Message::Model { patch } => {
+            w.varint(2);
+            let tag = Tag::Compound(patch.clone());
+            nbt::write_network_into(&tag, model_limits(), &mut w.data)
+                .map_err(|e| Error::new(format!("ui screen: model: {e}")))?;
+            if w.data.len() > MAX_MODEL_BYTES {
+                return Err(Error::new(format!(
+                    "ui screen: model is longer than {MAX_MODEL_BYTES} bytes"
+                )));
+            }
+        }
     }
     Ok(w.data)
 }
 
 /// A payload's message; an error for an unknown kind, a bad id, a has-theme byte other
-/// than 0 or 1, invalid UTF-8, a cut payload or trailing bytes.
+/// than 0 or 1, invalid UTF-8, a model that is not a compound or is too long, a cut payload
+/// or trailing bytes.
 pub fn decode(data: &[u8]) -> Result<Message> {
     let mut r = Reader::new(data);
     let message = match r.varint()? {
@@ -70,12 +92,28 @@ pub fn decode(data: &[u8]) -> Result<Message> {
             Message::Open { screen, theme }
         }
         1 => Message::Close,
+        2 => {
+            if data.len() > MAX_MODEL_BYTES {
+                return Err(Error::new(format!(
+                    "ui screen: model is longer than {MAX_MODEL_BYTES} bytes"
+                )));
+            }
+            match r.nbt_within(model_limits())? {
+                Tag::Compound(patch) => Message::Model { patch },
+                _ => return Err(Error::new("ui screen: model is not a compound")),
+            }
+        }
         kind => return Err(Error::new(format!("ui screen: kind {kind}"))),
     };
     if r.remaining() > 0 {
         return Err(Error::new("ui screen: trailing bytes"));
     }
     Ok(message)
+}
+
+/// The NBT limits of a model, both ways.
+fn model_limits() -> nbt::Limits {
+    nbt::Limits::network()
 }
 
 /// Reads one id: a length within [`MAX_ID_BYTES`], then UTF-8 bytes that pass [`check_id`].
@@ -185,6 +223,7 @@ mod tests {
         for message in [
             open("mana:pool", None),
             open("mana:pool", Some("mana:dark")),
+            model(),
         ] {
             let bytes = encode(&message).unwrap();
             for len in 0..bytes.len() {
@@ -197,9 +236,46 @@ mod tests {
         }
     }
 
+    fn model() -> Message {
+        let row: Compound = [
+            ("name".into(), Tag::String("startup.lua".into())),
+            ("selected".into(), Tag::Byte(1)),
+        ]
+        .into();
+        let patch: Compound = [
+            ("title".into(), Tag::String("circuit 1a2b".into())),
+            ("files".into(), Tag::List(vec![Tag::Compound(row)])),
+        ]
+        .into();
+        Message::Model { patch }
+    }
+
+    #[test]
+    fn ui_screen_model_round_trips_and_must_be_a_compound_within_the_cap() {
+        let message = model();
+        let bytes = encode(&message).unwrap();
+        assert_eq!(bytes[0], 2, "kind 2");
+        assert_eq!(decode(&bytes).unwrap(), message);
+        // Kind 2, then a network string tag (8) "x": not a compound.
+        assert!(decode(&[2, 8, 0, 1, b'x']).is_err(), "a string");
+        // Kind 2, then no tag (0).
+        assert!(decode(&[2, 0]).is_err(), "no tag");
+        let big: Compound = [(
+            "text".into(),
+            Tag::List(vec![Tag::String("x".repeat(30_000).as_str().into()); 40]),
+        )]
+        .into();
+        assert!(encode(&Message::Model { patch: big }).is_err(), "too long");
+    }
+
     #[test]
     fn ui_screen_trailing_bytes_are_refused() {
-        for message in [open("a:b", None), open("a:b", Some("c:d")), Message::Close] {
+        for message in [
+            open("a:b", None),
+            open("a:b", Some("c:d")),
+            Message::Close,
+            model(),
+        ] {
             let mut bytes = encode(&message).unwrap();
             bytes.push(0);
             assert!(decode(&bytes).is_err(), "trailing byte after {message:?}");

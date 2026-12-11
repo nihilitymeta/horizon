@@ -258,6 +258,7 @@ pub const GATED_WRITES: &[(&str, &str)] = &[
     ("MenuRef::peek_slot", "inventory"),
     ("MenuRef::peek_carried", "inventory"),
     ("PlayerRef::close_screen", "players"),
+    ("PlayerRef::update_screen", "players"),
     ("PlayerRef::disconnect", "players"),
     ("EntityRef::run_command_with_output", "commands"),
     ("PlayerRef::place_block", "world"),

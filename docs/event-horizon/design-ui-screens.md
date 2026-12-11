@@ -320,7 +320,7 @@ instead of vanilla's GUI. All of these are a node's own style, not a theme's:
   `ui_theme`'s way: glyphs and corner masks rasterized with `ab_glyph` into their own atlas region
   (`horizon/screen-text`), every edge snapped to the window's physical pixels. A dp screen's rects keep their
   fractional GUI-pixel positions for this (`Laid::exact`), so its text is sharp at any GUI scale.
-- **Not yet:** `fill_selected` and clickable rows wait for the screen model (EVE-69); a clip is rectangular, so a
+- **Not yet:** a clip is rectangular, so a
   rounded frame's children round their own corners to match (the mock gives its sidebar and status bar
   `radius`); vanilla text (a label without a font, a button's label) is still in GUI pixels.
 - **The static mock:** the parasite mod's `horizon_parasite_mod:script_terminal_mock` (branch
@@ -338,8 +338,8 @@ the screen saves it (EVE-70).
 ```
 
 - **Its text:** the synced string its `bind` names when the screen opens (none: empty); `screen-reload` keeps
-  an editor's text, caret and undo. Following a bind that changes while the screen is open waits for the screen
-  model (EVE-69).
+  an editor's text, caret and undo. An editor bound to the screen model (`model.<key>...`) follows it while the
+  screen is open (EVE-69, below).
 - **Editing:** a caret and a selection under the mouse (a press places, Shift extends, a drag selects);
   arrows (Ctrl by word), Home (the indent, then the line's start), End, Ctrl+Home and Ctrl+End, Page Up and Down;
   Enter keeps the line's indent; Tab inserts spaces to the next stop or indents the selected lines, Shift+Tab
@@ -386,13 +386,69 @@ into translation keys and its icons into a list to export. Its input is Figma's 
   its radius, less its border, to the children in its corners, since a screen's clip is square.
 - **Live nodes, by layer name** (or `--name <id>=<name>` without touching the design): `editor:<id>[:<language>]`
   is a `code_editor` whose font, line height, padding, gutter and token colours come from the sample lines drawn
-  inside it; a text named `@Ln {@editor.line}, Col {@editor.col}` is a label with those `args`. `list:` waits for
-  EVE-69. `--style <id>:<key>=<value>` adds what Figma has no field for (an editor's `selection`).
+  inside it; a text named `@Ln {@editor.line}, Col {@editor.col}` is a label with those `args`. A `list:` layer
+  is not converted yet: the `list` node exists (EVE-69), the converter's side of it is a follow-up. `--style <id>:<key>=<value>` adds what Figma has no field for (an editor's `selection`).
 - **Checking it:** `--rects-out` writes each screen node's rect in the frame; `screen-inspect` gives the rects the
   game lays out. The Script terminal frame (file `2dYgZLW5MdqgnBzGiK8W04`, frame `2:2`) converts to 169 nodes with no
   warnings, and 111 of its 120 rects land within 2 dp of Figma's. The rest: "scripts" and "lib" are Inter in Figma
   and Plex Mono here, and a code line split into coloured runs drifts up to 5 dp, each run's width being
   rounded up to a whole dp.
+
+## Screen model, lists, clickable and selected (built, 2026-12-10, EVE-69)
+
+The server can now give an open screen data of its own, a **model**, and a screen can repeat a row for each entry
+of a list in it. The Script terminal's file tree and tabs are made this way.
+
+- **The model:** `PlayerRef:open_screen(screen, theme?, model?)` takes a Lua table, sent as an NBT compound on
+  `horizon:ui_screen` right after the `Open` (a new `Model {patch}` kind; the channel is now version 2).
+  `PlayerRef:update_screen(patch)` sends another table: the patch replaces each top-level key it names and keeps
+  the others. Both are behind the `players` power; `update_screen` returns false when the server opened no
+  screen for that player, and either returns false for a model or patch too long to send. A model is at most 1,040,000 bytes encoded (a clientbound payload is at most 1 MiB),
+  and a hook turn sends at most 16 updates. The model goes on that player's connection only, so a LAN guest
+  never sees the host's.
+- **Binds read it:** `model.<key>.<key>...` on a label, a bar, a label's `args`, a code editor or a list. A number
+  key indexes a list from 0 (`model.files.0.name`). Keys are `[a-z0-9_]`, 1 to 32 characters, at most 8 in a
+  bind. A string or a number shows as it is; anything else, or nothing at that path, shows `?` as an attachment
+  bind does. A Lua boolean arrives as a number, 1 or 0, and an empty Lua table as an empty compound, which a
+  list reads as no entries.
+- **`list`:** `{"type": "list", "id": "file", "bind": "model.files", "clickable": true, "children": [...]}`
+  holds exactly one child, its template, repeated for each entry of the list its bind names (at most 256
+  entries, and at most 4096 nodes in the whole screen once repeated: the entries past that are left out).
+  Inside the template, `item.<key>` reads the entry. A list lays out as a column, or a row with
+  `"direction": "row"`, and takes a container's style. A template holds no other list, text field, code editor
+  or item slot.
+- **`clickable`:** a node with an id, other than a button, text field, code editor or slot, takes
+  `"clickable": true` (XML `clickable="true"`) and is pressed like a button.
+  A clickable list makes each of its entries a press named after the list, so its template has no id of its own;
+  a clickable node inside a template (the tab's close cross, `tab_close`) is pressed with its own id. The
+  innermost clickable node under the mouse wins.
+- **The press:** `horizon:ui_action` (now version 3) carries the entry's index, from 0, for a press inside a list,
+  and `ui_screen_action` gives it to Lua as `event.index` (nil outside a list). The server drops a press whose
+  index doesn't fit the screen: an index for a node outside a list, none for one inside, or 256 and over.
+  Whether the entry is still in the model is the mod's to check, since a patch may be on its way.
+- **`selected`:** a node's `selected` names a bind (`"selected": "item.selected"`, XML `selected="item.selected"`).
+  While it reads a number other than 0, the node draws `fill_selected` and `border_selected` in place of its
+  fill and border, hover included, and a label draws `color_selected`.
+- **A code editor bound to the model** loads the bound text when it arrives and again whenever an update changes
+  that text, which drops the editor's undo and unsaved edits (the terminal switching tabs). An update that leaves
+  the text alone keeps them.
+- **Code:** the codecs in `crates/horizon-protocol/src/ui_screen.rs` and `ui_action.rs`; the node and its checks in
+  `crates/horizon-mod-package/src/content/screen.rs`; `declared_screen::model`
+  (`crates/horizon-client-render/src/declared_screen/model.rs`) repeats the templates before layout, so layout,
+  drawing and `screen-inspect` see an ordinary tree, a repeated node carrying its `"entry"` in the inspector;
+  `game/modding/declared_screens.rs` keeps the model and applies patches; `native_player_open_screen.rs` sends
+  them and checks the presses.
+- **Not yet:** `tools/figma_screen.py` doesn't write a `list:` layer; a model string is at most 32767 bytes (the
+  Lua converter's cap); a list can't indent an entry by a bound depth or hide a node by a bind, so the terminal's
+  tree draws flat. All three are EVE-83.
+- **Checked in a real game:** a scratch copy of the parasite mod (never pushed) opens the Script terminal with its
+  file tree and tabs as lists, from `terminal.luau`'s model. A click on a file row opens it in the editor; the row
+  and its tab take the selected looks. A click on a tab switches the editor back; a tab's cross closes it; the "+"
+  makes `untitled.lua`; a click on the `lib` folder opens it. `screen-inspect` showed each step's bound values,
+  selected nodes and entries. Over LAN, a host and a guest each opened the terminal on their own circuit, and the
+  guest's click changed only the guest's screen.
+- **A TrueType label with only a bind** is laid out as wide as the value it shows, as a label with `args` is, so
+  a row of bound labels (the terminal's breadcrumb) doesn't overlap.
 
 ## Slots and menus (built, 2026-12-02, issue #99)
 

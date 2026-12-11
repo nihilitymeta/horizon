@@ -51,6 +51,19 @@ pub(super) fn build(
         .collect()
 }
 
+/// Each editor of `screen` whose bind reads the screen's model, by id, with that bind.
+pub(super) fn model_binds(screen: &Screen) -> Vec<(String, String)> {
+    let mut nodes = Vec::new();
+    collect(&screen.root, &mut nodes);
+    nodes
+        .into_iter()
+        .filter_map(|node| {
+            let bind = node.bind.as_ref().filter(|b| b.starts_with("model."))?;
+            Some((node.id.clone()?, bind.clone()))
+        })
+        .collect()
+}
+
 /// `@editor.<value>`: the focused editor's, else the screen's first one's.
 pub(super) fn value(open: &DeclaredOpen, value: &str) -> Option<Bound> {
     let mut nodes = Vec::new();

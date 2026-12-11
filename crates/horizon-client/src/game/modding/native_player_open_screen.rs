@@ -1,17 +1,19 @@
-//! `player_open_screen`, `player_close_screen` and the button press that comes back
+//! `player_open_screen`, `player_update_screen`, `player_close_screen` and the button press that comes back
 //! (docs/event-horizon/design-ui-screens.md). A server mod opens one of its declared UI screens on a player's
-//! window by the engine payload `horizon:ui_screen`; the window answers a button press on `horizon:ui_action`,
-//! which the server checks before any mod hears it as `ui_screen_action`. The server only sends a screen and
-//! theme it has registered itself, and only takes a press for the screen it opened for that guest.
+//! window by the engine payload `horizon:ui_screen`, with a model its binds and lists read, and patches that
+//! model while the screen is open; the window answers a button press on `horizon:ui_action`, which the server
+//! checks before any mod hears it as `ui_screen_action`. The server only sends a screen and theme it has
+//! registered itself, only patches the screen it opened for that guest, and only takes a press for it. Each
+//! model goes to one connection, so a guest sees only its own.
 
 use super::Game;
 use horizon_client::{declared_screen, lan::conn::PlayerSender, raw_payloads::Endpoint};
-use horizon_mod_package::content::{Node, NodeKind};
+use horizon_mod_package::content::{MAX_LIST_ENTRIES, Node, NodeKind};
 use horizon_protocol::{
     ui_action::{self, Message as Action},
     ui_screen::{self, Message},
 };
-use mod_api::{PayloadBytes, PayloadId, PlayerRef};
+use mod_api::{Compound, PayloadBytes, PayloadId, PlayerRef};
 
 /// A guest may press at most this many buttons in one window of [`PRESS_WINDOW_TICKS`] ticks (a second).
 const MAX_PRESSES_PER_WINDOW: u32 = 10;
@@ -41,10 +43,24 @@ impl UiScreenOpen {
     }
 }
 
-/// Whether `node` or a node under it is a button with the id `id`.
-fn has_button(node: &Node, id: &str) -> bool {
-    (node.kind == NodeKind::Button && node.id.as_deref() == Some(id))
-        || node.children.iter().any(|child| has_button(child, id))
+/// Whether a press of `id` with `index` names something on the screen under `node`: a button or a
+/// clickable node with that id, with an index exactly when it repeats in a list's template (below
+/// [`MAX_LIST_ENTRIES`]), or a clickable list with that id and an index.
+fn has_press(node: &Node, id: &str, index: Option<u32>) -> bool {
+    fn walk(node: &Node, id: &str, index: Option<u32>, in_template: bool) -> bool {
+        let named = node.id.as_deref() == Some(id);
+        let here = match node.kind {
+            NodeKind::List => named && node.clickable && index.is_some(),
+            NodeKind::Button => named && index.is_some() == in_template,
+            _ => named && node.clickable && index.is_some() == in_template,
+        };
+        let template = in_template || node.kind == NodeKind::List;
+        here || node
+            .children
+            .iter()
+            .any(|child| walk(child, id, index, template))
+    }
+    index.is_none_or(|i| (i as usize) < MAX_LIST_ENTRIES) && walk(node, id, index, false)
 }
 
 /// The text field `id` of the screen under `node`, if there is one.
@@ -70,14 +86,15 @@ fn text_fits(value: &str, limit: usize) -> bool {
 }
 
 impl Game<'_> {
-    /// Tells the player's client to open `screen` (with `theme` or the screen's own). False for a
-    /// stale, fake or connectionless player, a client without the channel, and a screen or theme the
-    /// game does not have.
+    /// Tells the player's client to open `screen` (with `theme` or the screen's own), with `model` as
+    /// its model. False for a stale, fake or connectionless player, a client without the channel, a
+    /// screen or theme the game does not have, and a model too long to send.
     pub(super) fn player_open_screen(
         &mut self,
         player: PlayerRef,
         screen: &str,
         theme: Option<&str>,
+        model: Option<Compound>,
     ) -> bool {
         if declared_screen::registered_screen(screen).is_none() {
             return false;
@@ -88,13 +105,22 @@ impl Game<'_> {
         let Some((conn, sender)) = self.ui_screen_target(player) else {
             return false;
         };
-        let sent = self.send_ui_screen(
-            sender,
+        // The model is checked before the screen opens, so a model that cannot go leaves nothing open.
+        let model = match model.map(|patch| ui_screen::encode(&Message::Model { patch })) {
+            Some(Ok(body)) => Some(body),
+            Some(Err(_)) => return false,
+            None => None,
+        };
+        let mut sent = self.send_ui_screen(
+            sender.clone(),
             &Message::Open {
                 screen: screen.to_owned(),
                 theme: theme.map(str::to_owned),
             },
         );
+        if let (true, Some(body)) = (sent, model) {
+            sent = self.send_ui_screen_body(sender, body);
+        }
         if sent {
             // Only the guests still here keep a record.
             let here: Vec<u32> = self
@@ -115,6 +141,18 @@ impl Game<'_> {
         sent
     }
 
+    /// Sends the player's open screen a model patch: its top-level keys replace the model's. False as
+    /// `player_open_screen`, for a player the server opened no screen for, and a patch too long to send.
+    pub(super) fn player_update_screen(&mut self, player: PlayerRef, patch: Compound) -> bool {
+        let Some((conn, sender)) = self.ui_screen_target(player) else {
+            return false;
+        };
+        if !self.ui_screens_open.contains_key(&conn) {
+            return false;
+        }
+        self.send_ui_screen(sender, &Message::Model { patch })
+    }
+
     /// Tells the player's client to close the declared screen it shows. False as `player_open_screen`.
     pub(super) fn player_close_screen(&mut self, player: PlayerRef) -> bool {
         let Some((conn, sender)) = self.ui_screen_target(player) else {
@@ -129,6 +167,11 @@ impl Game<'_> {
         let Ok(body) = ui_screen::encode(message) else {
             return false;
         };
+        self.send_ui_screen_body(sender, body)
+    }
+
+    /// One encoded `horizon:ui_screen` message to one connection.
+    fn send_ui_screen_body(&mut self, sender: PlayerSender, body: Vec<u8>) -> bool {
         self.queue_current_payload(
             Endpoint::server(sender),
             &PayloadId(ui_screen::CHANNEL.into()),
@@ -181,7 +224,7 @@ impl Game<'_> {
             return;
         };
         let valid = match &message {
-            Action::Press { button, .. } => has_button(&screen.root, button),
+            Action::Press { button, index, .. } => has_press(&screen.root, button, *index),
             Action::Text { field, value, .. } => find_field(&screen.root, field)
                 .is_some_and(|node| text_fits(value, field_limit(node))),
         };
@@ -192,9 +235,11 @@ impl Game<'_> {
             return;
         };
         match message {
-            Action::Press { screen, button } => {
-                self.native_ui_screen_action(player, &screen, &button)
-            }
+            Action::Press {
+                screen,
+                button,
+                index,
+            } => self.native_ui_screen_action(player, &screen, &button, index),
             Action::Text {
                 screen,
                 field,
@@ -219,6 +264,8 @@ mod tests {
             children,
             max_length: None,
             slot: None,
+            clickable: false,
+            selected: None,
             style: Default::default(),
         }
     }
@@ -257,17 +304,63 @@ mod tests {
                 node(NodeKind::Bar, Some("bar"), vec![]),
             ],
         );
-        assert!(has_button(&tree, "go"), "the nested button");
-        assert!(!has_button(&tree, "bar"), "a bar is not a button");
-        assert!(!has_button(&tree, "nope"));
+        assert!(has_press(&tree, "go", None), "the nested button");
+        assert!(!has_press(&tree, "bar", None), "a bar is not a button");
+        assert!(!has_press(&tree, "nope", None));
         let labels_only = node(
             NodeKind::Panel,
             None,
             vec![node(NodeKind::Label, Some("go"), vec![])],
         );
         assert!(
-            !has_button(&labels_only, "go"),
+            !has_press(&labels_only, "go", None),
             "a label with that id is not a button"
+        );
+    }
+
+    #[test]
+    fn a_press_in_a_list_needs_an_index_and_one_outside_needs_none() {
+        let mut close = node(NodeKind::Image, Some("close"), vec![]);
+        close.clickable = true;
+        let mut list = node(
+            NodeKind::List,
+            Some("tab"),
+            vec![node(NodeKind::Row, None, vec![close])],
+        );
+        list.clickable = true;
+        let mut status = node(NodeKind::Row, Some("status"), vec![]);
+        status.clickable = true;
+        let tree = node(
+            NodeKind::Column,
+            None,
+            vec![list, status, node(NodeKind::Row, Some("plain"), vec![])],
+        );
+        assert!(has_press(&tree, "tab", Some(3)), "an entry of the list");
+        assert!(!has_press(&tree, "tab", None), "the list without an entry");
+        assert!(
+            has_press(&tree, "close", Some(0)),
+            "a clickable in the template"
+        );
+        assert!(
+            !has_press(&tree, "close", None),
+            "the same without an entry"
+        );
+        assert!(
+            has_press(&tree, "status", None),
+            "a clickable outside any list"
+        );
+        assert!(
+            !has_press(&tree, "status", Some(0)),
+            "with an entry it has none of"
+        );
+        assert!(
+            !has_press(&tree, "plain", None),
+            "a row that is not clickable"
+        );
+        let past = MAX_LIST_ENTRIES as u32;
+        assert!(
+            !has_press(&tree, "tab", Some(past)),
+            "past the entries a list shows"
         );
     }
 

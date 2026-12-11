@@ -4,7 +4,9 @@
 //! and underscores.
 //!
 //! A payload is a varint kind, then the kind's parts. Kind 0 is a press: the screen's id as a
-//! string, then the button's id as a string. Kind 1 is a text value: the screen's id, the field's
+//! string, the button's id as a string, then a byte that is 1 when an index follows and 0 when
+//! none does, and the index as a varint (at most [`MAX_INDEX`]): which entry of a `list` node
+//! the pressed node belongs to. Kind 1 is a text value: the screen's id, the field's
 //! id, then the value as a string. Strings have a varint length. The screen is at most
 //! [`MAX_ID_BYTES`] bytes, never empty, with exactly one `:` and a non-empty side on each. A button
 //! or a field is 1 to [`MAX_BUTTON_BYTES`] bytes of `[a-z0-9_]`. A value is valid UTF-8 of at most
@@ -22,13 +24,15 @@ use crate::{
 /// The custom payload channel, serverbound only: the server sends nothing back on it.
 pub const CHANNEL: &str = "horizon:ui_action";
 /// The channel's exact declaration version in the negotiated table.
-pub const VERSION: &str = "2";
+pub const VERSION: &str = "3";
 /// Bytes in a screen id at most.
 pub const MAX_ID_BYTES: usize = 128;
 /// Bytes in a button or field id at most.
 pub const MAX_BUTTON_BYTES: usize = 32;
 /// Bytes in a text field's value at most.
 pub const MAX_TEXT_BYTES: usize = 1024;
+/// A press's entry index at most.
+pub const MAX_INDEX: u32 = 65_535;
 
 /// The kind of a button press.
 const PRESS: i32 = 0;
@@ -38,8 +42,13 @@ const TEXT: i32 = 1;
 /// Something the player did on an open screen.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Message {
-    /// A button pressed on an open screen.
-    Press { screen: String, button: String },
+    /// A button (or a clickable node) pressed on an open screen; `index` is the entry of the
+    /// `list` it is in, from 0.
+    Press {
+        screen: String,
+        button: String,
+        index: Option<u32>,
+    },
     /// The value of a text field on an open screen.
     Text {
         screen: String,
@@ -52,12 +61,24 @@ pub enum Message {
 pub fn encode(message: &Message) -> Result<Vec<u8>> {
     let mut w = Writer::new();
     match message {
-        Message::Press { screen, button } => {
+        Message::Press {
+            screen,
+            button,
+            index,
+        } => {
             check_screen(screen)?;
             check_short("button", button)?;
             w.varint(PRESS);
             w.string(screen);
             w.string(button);
+            match index {
+                Some(index) => {
+                    check_index(*index)?;
+                    w.u8(1);
+                    w.varint(*index as i32);
+                }
+                None => w.u8(0),
+            }
         }
         Message::Text {
             screen,
@@ -84,6 +105,17 @@ pub fn decode(data: &[u8]) -> Result<Message> {
         PRESS => Message::Press {
             screen: read_screen(&mut r)?,
             button: read_short(&mut r, "button")?,
+            index: match r.u8()? {
+                0 => None,
+                1 => {
+                    let index = r.varint()?;
+                    let index = u32::try_from(index)
+                        .map_err(|_| Error::new(format!("ui action: index {index}")))?;
+                    check_index(index)?;
+                    Some(index)
+                }
+                flag => return Err(Error::new(format!("ui action: has-index byte {flag}"))),
+            },
         },
         TEXT => Message::Text {
             screen: read_screen(&mut r)?,
@@ -126,6 +158,16 @@ fn read_text(r: &mut Reader<'_>) -> Result<String> {
         std::str::from_utf8(bytes).map_err(|_| Error::new("ui action: value is not UTF-8"))?;
     check_text(value)?;
     Ok(value.to_owned())
+}
+
+/// An error unless `index` is at most [`MAX_INDEX`].
+fn check_index(index: u32) -> Result<()> {
+    if index > MAX_INDEX {
+        return Err(Error::new(format!(
+            "ui action: index {index} is over {MAX_INDEX}"
+        )));
+    }
+    Ok(())
 }
 
 /// An error unless `screen` is a non-empty `<namespace>:<path>` of at most [`MAX_ID_BYTES`].
@@ -187,6 +229,7 @@ mod tests {
         Message::Press {
             screen: screen.into(),
             button: button.into(),
+            index: None,
         }
     }
 
@@ -217,15 +260,51 @@ mod tests {
     fn ui_action_round_trips_and_encodes_kind_screen_then_button() {
         let message = press("mana:pool", "confirm_2");
         assert_eq!(decode(&encode(&message).unwrap()).unwrap(), message);
-        // Kind 0, screen "a:b" as length 3 then bytes, button "c" as length 1 then bytes.
+        // Kind 0, screen "a:b" as length 3 then bytes, button "c" as length 1 then bytes,
+        // has-index 0.
         assert_eq!(
             encode(&press("a:b", "c")).unwrap(),
-            [0, 3, b'a', b':', b'b', 1, b'c']
+            [0, 3, b'a', b':', b'b', 1, b'c', 0]
         );
         let longest_screen = format!("a:{}", "x".repeat(MAX_ID_BYTES - 2));
         let longest_button = "z".repeat(MAX_BUTTON_BYTES);
         let edge = press(&longest_screen, &longest_button);
         assert_eq!(decode(&encode(&edge).unwrap()).unwrap(), edge);
+    }
+
+    #[test]
+    fn ui_action_press_carries_an_index_up_to_the_cap() {
+        let at = |index| Message::Press {
+            screen: "a:b".into(),
+            button: "c".into(),
+            index: Some(index),
+        };
+        // Kind 0, "a:b", "c", has-index 1, then 300 as a varint (0xAC 0x02).
+        assert_eq!(
+            encode(&at(300)).unwrap(),
+            [0, 3, b'a', b':', b'b', 1, b'c', 1, 0xac, 0x02]
+        );
+        for index in [0, 300, MAX_INDEX] {
+            assert_eq!(decode(&encode(&at(index)).unwrap()).unwrap(), at(index));
+        }
+        assert!(encode(&at(MAX_INDEX + 1)).is_err(), "over the cap");
+        // has-index 1, then 65536 (0x80 0x80 0x04).
+        assert!(decode(&[0, 3, b'a', b':', b'b', 1, b'c', 1, 0x80, 0x80, 0x04]).is_err());
+        // has-index 1, then -1 as a varint.
+        assert!(
+            decode(&[
+                0, 3, b'a', b':', b'b', 1, b'c', 1, 0xff, 0xff, 0xff, 0xff, 0x0f
+            ])
+            .is_err()
+        );
+        assert!(
+            decode(&[0, 3, b'a', b':', b'b', 1, b'c', 2]).is_err(),
+            "has-index 2"
+        );
+        assert!(
+            decode(&[0, 3, b'a', b':', b'b', 1, b'c']).is_err(),
+            "no has-index byte"
+        );
     }
 
     #[test]

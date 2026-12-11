@@ -246,6 +246,7 @@ PlayerRef::place_block world
 PlayerRef::trigger_block_use players
 PlayerRef::disconnect players
 PlayerRef::open_screen players
+PlayerRef::update_screen players
 PlayerRef::open_mod_menu players
 MenuRef::set_slot inventory
 MenuRef::set_carried inventory
