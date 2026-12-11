@@ -63,6 +63,7 @@ fn mob_at(position: Vec3, width: f32, height: f32, in_water: bool) -> PathMob {
         can_pass_doors: true,
         can_walk_over_fences: false,
         stands_on_lava: false,
+        home: None,
     }
 }
 

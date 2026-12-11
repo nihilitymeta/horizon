@@ -57,6 +57,7 @@ EntityRef::play_bound_sound
 EntityRef::play_sound
 EntityRef::push
 EntityRef::reset_fall_distance
+EntityRef::set_activation_range
 EntityRef::set_air_supply
 EntityRef::set_custom_name
 EntityRef::set_custom_name_visible
@@ -69,6 +70,7 @@ EntityRef::set_invisible
 EntityRef::set_invulnerable
 EntityRef::set_invulnerable_time
 EntityRef::set_item_frame_rotation
+EntityRef::set_leashable
 EntityRef::set_no_gravity
 EntityRef::set_no_physics
 EntityRef::set_portal_cooldown
@@ -76,7 +78,9 @@ EntityRef::set_remaining_fire_ticks
 EntityRef::set_rotation
 EntityRef::set_silent
 EntityRef::set_swimming
+EntityRef::set_targetable
 EntityRef::set_ticks_frozen
+EntityRef::set_tracking_range
 EntityRef::set_velocity
 EntityRef::set_visible_to
 EntityRef::start_riding
@@ -153,6 +157,7 @@ MobRef::set_can_pass_doors
 MobRef::set_can_pick_up_loot
 MobRef::set_left_handed
 MobRef::set_navigation_speed
+MobRef::set_navigation_ticks
 MobRef::set_no_action_time
 MobRef::set_no_ai
 MobRef::set_pathfinding_malus

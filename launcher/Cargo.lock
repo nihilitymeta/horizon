@@ -3229,6 +3229,7 @@ dependencies = [
  "minisign-verify",
  "os_pipe",
  "png 0.18.1",
+ "quick-xml",
  "rustix",
  "semver",
  "serde",
@@ -3371,7 +3372,10 @@ name = "horizon-release-sign"
 version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
+ "libc",
  "ring",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
@@ -3387,6 +3391,7 @@ dependencies = [
  "log",
  "serde",
  "ureq",
+ "url",
  "windows-sys 0.61.2",
 ]
 

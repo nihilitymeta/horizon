@@ -975,6 +975,9 @@ impl Game<'_> {
     fn remote_effect(&mut self, p: &play::UpdateMobEffect) {
         self.remote_effect_body(p)
     }
+    fn remote_remove_effect(&mut self, p: &play::RemoveMobEffect) {
+        self.remote_remove_effect_body(p)
+    }
     fn item_id(&self, name: &str) -> i32 {
         self.item_id_body(name)
     }
@@ -2267,6 +2270,19 @@ impl Remote {
             .filter(|id| **id != self.profile)
             .count()
     }
+    /// `ClientPacketListener.enforcesSecureChat()`: `canValidateProfileKeys() &&
+    /// serverEnforcesSecureChat`. None while the server enforces it and the services' keys are
+    /// still on their way.
+    pub(super) fn client_enforces_secure_chat(&self) -> Option<bool> {
+        if !self.enforces_secure_chat {
+            return Some(false);
+        }
+        match &*self.services_keys.lock().unwrap_or_else(|e| e.into_inner()) {
+            ServicesKeys::Ready(_) => Some(true),
+            ServicesKeys::Missing => Some(false),
+            ServicesKeys::Pending => None,
+        }
+    }
     /// `PlayerInfo.getMessageValidator().updateAndValidate(message)` for `message.sender`.
     fn validate_chat(
         &mut self,
@@ -2348,6 +2364,13 @@ impl Remote {
     pub(super) fn player_uuid(&self, id: u32) -> Option<u128> {
         let uuid = *self.level_players.get(&(id as i32))?;
         (uuid != self.profile).then_some(uuid)
+    }
+    /// `AbstractClientPlayer.isSpectator` for the player of `uuid`: its
+    /// player-info entry is in spectator mode (no entry: not a spectator).
+    pub(super) fn player_is_spectator(&self, uuid: u128) -> bool {
+        self.tab_players
+            .get(&uuid)
+            .is_some_and(|t| t.game_mode == SPECTATOR)
     }
     /// The entity id of a player in the level, by profile UUID.
     pub(super) fn player_entity(&self, uuid: u128) -> Option<u32> {
@@ -2503,18 +2526,29 @@ mod native_entity_tests;
 
 #[cfg(test)]
 mod dimension_transition_tests;
+#[cfg(test)]
+mod previous_game_mode_tests;
+
+#[cfg(test)]
+mod respawn_cooldown_tests;
 
 #[cfg(test)]
 mod effect_blend_tests;
+#[cfg(test)]
+mod event_sound_source_tests;
 #[cfg(test)]
 mod level_sound_tests;
 
 #[cfg(test)]
 mod attachment_query_tests;
 #[cfg(test)]
+mod border_use_tests;
+#[cfg(test)]
 mod item_menu_screen_tests;
 #[cfg(test)]
 mod passage_cross_tests;
+#[cfg(test)]
+mod relative_teleport_tests;
 
 #[cfg(test)]
 pub(crate) mod tests;
@@ -2524,3 +2558,5 @@ mod movement_input_tests;
 #[cfg(test)]
 #[path = "player_tick_tests.rs"]
 mod player_tick_tests;
+#[cfg(test)]
+mod spawner_player_tests;

@@ -86,30 +86,14 @@ impl SkinJob {
     /// axis rides in the part's first 6 normal words ([`SkinPart::item`]), shaded on
     /// the CPU, and the normal is `mesher::CULL_BACK`.
     pub const ITEM: u32 = 1;
-    /// Polygons with no normal at all (all four bytes 0) and no texture identity in
-    /// `glint_uv`: a glowing outline of an item's quads.
+    /// Polygons with no normal at all (all four bytes 0) and no source rect in
+    /// `glint_uv`: an item's glowing outline.
     pub const FLAT: u32 = 2;
-    /// A model's polygons with no normal, which entity.wgsl leaves unshaded, keeping
-    /// the model's texture identity in `glint_uv` as [`SkinJob::MODEL`] does: the eyes
-    /// render type's layers, and a glowing outline of a model's draws.
+    /// A model's polygons with no normal at all, keeping the source rect in `glint_uv`
+    /// as [`SkinJob::MODEL`] does: the eyes render type's layers, which entity.wgsl
+    /// leaves unshaded, and a model's glowing outline.
     pub const FLAT_MODEL: u32 = 3;
-
-    /// Whether the job's vertices tag their source rect in `glint_uv` (signed V), as
-    /// `mobs::render::draw_normals` does for an ordinary overlay. The CPU walk decides
-    /// before the HDR tier (bits 16..24) and `OIT_ENTITY` (bit 24) are added to the
-    /// overlay word, so they are left out here (entity_skin.wgsl does the same).
-    fn core(&self) -> bool {
-        let r = self.rect;
-        matches!(self.mode, SkinJob::MODEL | SkinJob::FLAT_MODEL)
-            && self.scroll == 0.0
-            && matches!(self.overlay & OVERLAY_INDEX, 0 | 1 | 5 | 16..=31)
-            && r[0] < r[2]
-            && r[1] < r[3]
-    }
 }
-
-/// The overlay word's overlay index, below the tags renderers add after the walk.
-const OVERLAY_INDEX: u32 = 0xffff;
 
 const _: () = assert!(std::mem::size_of::<Vertex>() == 44);
 const _: () = assert!(std::mem::size_of::<SkinVertex>() == 7 * 4);
@@ -520,7 +504,13 @@ fn expand_jobs(
     let mut out = vec![bytemuck::Zeroable::zeroed(); vertices as usize];
     for job in jobs {
         let r = job.rect;
-        let core = job.core();
+        let core = matches!(job.mode, SkinJob::MODEL | SkinJob::FLAT_MODEL)
+            && job.scroll == 0.0
+            // The overlay is the layer's low 16 bits: the HDR tier and `OIT_ENTITY` ride above it,
+            // added after the CPU walk tags the vertex.
+            && matches!(job.overlay & 0xffff, 0 | 1 | 5 | 16..=31)
+            && r[0] < r[2]
+            && r[1] < r[3];
         for k in 0..job.count {
             let v = model[(job.first + k) as usize];
             let part = &frame.parts[(job.part + v.part) as usize];

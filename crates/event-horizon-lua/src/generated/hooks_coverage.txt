@@ -1,6 +1,6 @@
-# Hook coverage (issue 74, H3) from surface 6157da12b8515408d5f6df3ae062f2d2, by event-horizon-lua-gen: do not edit.
+# Hook coverage (issue 74, H3) from surface 133e1bec6f12c327082dd53a5e754a33, by event-horizon-lua-gen: do not edit.
 # Note (EVE-59): Skipped hot-path hooks stay skipped; "needs measurement" is not a work queue. Binder growth is frozen unless a parasite branch is blocked (EVE-9).
-# hooks: 821, emitted: 448, skipped: 373
+# hooks: 830, emitted: 454, skipped: 376
 # skipped, answer: (): 1
 # skipped, answer: ArmPose: 1
 # skipped, answer: ControllerMoveOverride: 1
@@ -14,7 +14,7 @@
 # skipped, argument <..> has type <..> (kind Collection): no Lua conversion: 13
 # skipped, argument <..> has type <..> (kind DynHost): a mutable argument writes back, not in this slice: 32
 # skipped, argument <..> has type <..> (kind Event): a mutable argument writes back, not in this slice: 6
-# skipped, argument <..> has type <..> (kind Event): no Lua conversion: 18
+# skipped, argument <..> has type <..> (kind Event): no Lua conversion: 19
 # skipped, argument <..> has type <..> (kind Identifier): a mutable argument writes back, not in this slice: 2
 # skipped, argument <..> has type <..> (kind Other): a reference inside Option has no Lua conversion: 5
 # skipped, argument <..> has type <..> (kind Other): no Lua conversion: 9
@@ -27,7 +27,7 @@
 # skipped, has an output: its listeners write back, not in this slice: 46
 # skipped, hot path (needs measurement): 10
 # skipped, listen hook returns <..>: its listeners answer nothing: 1
-# skipped, not a method of the Hooks trait: 152
+# skipped, not a method of the Hooks trait: 153
 # skipped, output <..>: <..> has no <..> field of that name: 9
 # skipped, output: ArmAngles: 1
 # skipped, output: BakedModels<'_>: 1
@@ -60,6 +60,7 @@
 # skipped, output: Vec<ProfileProperty>: 1
 # skipped, output: Vec<RecipeBookCategory>: 1
 # skipped, output: Vec<SpawnEntry>: 1
+# skipped, output: Vec<Text>: 1
 # skipped, output: Vec<TooltipElement>: 1
 # skipped, output: [Option<ItemStack>;5]: 2
 # skipped, output: [[f32;4];8]: 1
@@ -216,6 +217,7 @@ client_tick_pre emitted
 clone_item_stack skipped: not a method of the Hooks trait
 closing_save_screen_draw skipped: answer: ()
 command emitted
+command_block_command skipped: output: Vec<Text>
 component_hover skipped: argument `draw` has type `&'a mut dyn DrawContext` (kind DynHost): a mutable argument writes back, not in this slice
 component_types emitted
 compost_item emitted
@@ -225,6 +227,7 @@ compute_fov_modifier skipped: argument `player` has type `&'a FovPlayer` (kind E
 config_loading emitted
 config_reloading emitted
 config_unloading emitted
+connection_accepted emitted
 connects_to skipped: not a method of the Hooks trait
 console_command emitted
 console_line emitted
@@ -381,6 +384,7 @@ highlight_tip skipped: not a method of the Hooks trait
 hopper_inventory_search emitted
 hopper_pickup_item emitted
 hotbar_attack_indicator_progress emitted
+http_response skipped: argument `outcome` has type `&'a HttpOutcome` (kind Event): no Lua conversion
 hurt_camera emitted
 hurt_enemy skipped: not a method of the Hooks trait
 ignited_by_lava skipped: not a method of the Hooks trait
@@ -412,6 +416,7 @@ item_consumption_teleport emitted
 item_crafted skipped: argument `inputs` has type `&'a[Option<item::item_stack::ItemStack>]` (kind Collection): no Lua conversion
 item_decorations skipped: not a method of the Hooks trait
 item_despawn emitted
+item_durability_cancel emitted
 item_expire emitted
 item_fished skipped: listen hook returns `Flow`: its listeners answer nothing
 item_interact_mob skipped: not a method of the Hooks trait
@@ -469,6 +474,7 @@ living_heal_cause emitted
 living_incoming_damage skipped: hot path (needs measurement)
 living_jump emitted
 living_jump_power emitted
+living_jump_velocity emitted
 living_knockback emitted
 living_shield_block skipped: output: ShieldBlock
 living_speed emitted
@@ -493,6 +499,7 @@ menu_extra_data skipped: answer: Vec<u8>
 menu_links emitted
 menu_quick_move skipped: not a method of the Hooks trait
 menu_screen skipped: not a method of the Hooks trait
+menu_slot_pickup skipped: not a method of the Hooks trait
 menu_slot_rules skipped: not a method of the Hooks trait
 menu_slot_take emitted
 menu_still_valid skipped: not a method of the Hooks trait
@@ -614,9 +621,11 @@ player_logged_in emitted
 player_logged_out emitted
 player_login emitted
 player_login_profile skipped: output: Vec<ProfileProperty>
+player_login_start emitted
 player_loom_pattern_select emitted
 player_map_filled emitted
 player_move emitted
+player_move_check emitted
 player_move_packet emitted
 player_name_entity emitted
 player_name_format skipped: has an output: its listeners write back, not in this slice
@@ -663,6 +672,7 @@ player_toggle_flight emitted
 player_toggle_sneak emitted
 player_totem emitted
 player_trade emitted
+player_turn emitted
 player_unleash_entity emitted
 player_velocity emitted
 player_xp_change emitted
@@ -1060,6 +1070,7 @@ entity_part.spawn_cluster_size emitted
 
 # menu parts (issue 74, B): the MenuPart trait's methods
 menu_part.menu_screen skipped: answer: Screen
+menu_part.menu_slot_pickup skipped: argument `context` has type `&'a MenuSlotContext` (kind Event): no Lua conversion
 menu_part.menu_slot_rules skipped: hot path (needs measurement): asked per click for each slot and stack it consults
 menu_part.menu_still_valid emitted
 menu_part.menu_transfer skipped: hot path (needs measurement): asked per recipe transfer action on a mod menu

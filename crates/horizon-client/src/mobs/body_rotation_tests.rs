@@ -82,3 +82,41 @@ fn frozen_holds_a_standing_body() {
     assert_close(&bodies(&mut m, &[-120.0]), &[0.0]);
     assert!((m.head_yaw + 75.0).abs() < 1.0e-4, "head {}", m.head_yaw);
 }
+
+/// `BodyRotationControl.clientTick`: a standing mob whose head is turned 40 degrees squares
+/// its body up behind it, unless a mob rides it (`notCarryingMobPassengers`): then the body
+/// stays put however long it stands, and walking turns it again.
+#[test]
+fn a_standing_vehicle_with_a_mob_passenger_keeps_its_body() {
+    let stand = |mob_passenger: bool| {
+        let mut kind = (*crate::mobs::sensor_scan_tests::kind()).clone();
+        kind.species = Species::Spider;
+        kind.max_head_y_rot = 75.0;
+        let mut m = Mob::new(1, Arc::new(kind), Vec3::ZERO, 0.0);
+        m.ai.body.mob_passenger = mob_passenger;
+        m.body_yaw = 0.0;
+        m.head_yaw = 40.0;
+        for _ in 0..30 {
+            m.previous = m.position;
+            m.body_rotation_tick();
+        }
+        m
+    };
+    let free = stand(false);
+    assert!(
+        free.body_yaw > 30.0,
+        "a free mob's body turned only to {}",
+        free.body_yaw
+    );
+    let mut held = stand(true);
+    assert_eq!(
+        held.body_yaw, 0.0,
+        "the vehicle's body turned after its head"
+    );
+    // Moving: yBodyRot = getYRot whoever rides.
+    held.yaw = 90.0;
+    held.previous = held.position;
+    held.position.x += 1.0;
+    held.body_rotation_tick();
+    assert_eq!(held.body_yaw, 90.0);
+}

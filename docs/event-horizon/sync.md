@@ -188,6 +188,11 @@ the matching line first.
 - `crates/horizon-client/src/game/native_hooks/client_input_reads.rs`: the owner title of `key.devTools` (one `chain`).
 - The dev-tools lines in the client network code (`network/remote/connection.rs`, `apply_packet.rs`, `tick.rs`): a call each
   (`dev_tools_world_closed`, the `observe_wire` payload arm, `dev_tools_client_tick`). They moved there in the 2026-11-28 sync.
+- `launcher/src/backend.rs`: `stage_update` sends an Event Horizon tag (`game_sources::digest_check`) to
+  `stage_event_horizon` before upstream's releases-list path, and `offered_event_horizon_stage` checks such a stage
+  again at hand-off. Upstream installs only what its signed releases list names, and Event Horizon's releases are on
+  no Horizon list; ours are pinned at the SHA-256 GitHub gives for the asset instead. Added in the 2026-12-10 sync.
+- `launcher/src/update_handoff.rs`: `install` checks an Event Horizon stage with `offered_event_horizon_stage` (one `if`).
 
 Everything else on the Lua side (`crates/event-horizon-lua/`, `event-horizon-lua-gen/`,
 `event-horizon-lua-convert/`) is ours and not listed. The loot hooks' `tags` field and the

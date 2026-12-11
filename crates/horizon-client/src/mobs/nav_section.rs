@@ -53,6 +53,8 @@ fn body(profile: &NavigationProfile) -> PathMob {
         can_pass_doors: true,
         can_walk_over_fences: flags.contains(ProfileFlags::FENCE_WALKING),
         stands_on_lava: flags.contains(ProfileFlags::STAND_ON_LAVA),
+        // A profile's body belongs to no creaking heart (`Creaking.HomeNodeEvaluator`).
+        home: None,
     }
 }
 
