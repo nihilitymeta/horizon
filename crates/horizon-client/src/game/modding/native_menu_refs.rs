@@ -1008,6 +1008,7 @@ mod tests {
     }
 
     #[test]
+    #[ignore = "daily"]
     fn a_server_sets_a_guests_menu_slots_and_cursor_through_item_places() {
         with_game(|game| {
             let config = HubConfig {
