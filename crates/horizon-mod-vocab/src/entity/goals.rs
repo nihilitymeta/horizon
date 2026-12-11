@@ -143,6 +143,7 @@ pub trait Goal: Send + Sync + 'static {
 /// (`EntityPart::body_rotation`), matching the entity type `body_rotation`
 /// setting.
 #[derive(Clone, Copy, Debug, Default, PartialEq, horizon_mod_api_macros::Wire)]
+// exhaustive: the closed set of body modes (vanilla's, smooth, frozen); a new mode is a mod API change with a change note
 pub enum BodyRotation {
     /// `BodyRotationControl`: after a 10 tick pause the torso catches up with
     /// the head over 10 ticks.
