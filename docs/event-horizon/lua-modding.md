@@ -731,9 +731,11 @@ also returns 1 when it cannot write or an existing file differs and `--force` is
 usage error or a path that is neither a folder nor a `.hmod` archive.
 The lint takes the entries in manifest order, as the host runs them in one environment: a global an
 entry sets at its top level (`Terminal = {}`, `function greet() end`) is known to the entries after
-it, and to function bodies in the entries before it, which run once every entry has. Reading it at an
-earlier entry's top level is still `undefined_variable`, and a global no other entry names is still
-`unscoped_variables`; make it `local`.
+it. A name declared `local` in an entry is not shared. Function bodies in earlier entries may also
+name a later entry's globals (handlers run after every entry has loaded); that is an approximation —
+a function an earlier entry calls while it is still loading can be treated as knowing a later global.
+Reading a later global at an earlier entry's top level is still `undefined_variable`, and a global no
+other entry names is still `unscoped_variables`; make it `local`.
 `--list` shows which Lua mods a game folder and dev paths give, and their status.
 `emit-types <dir>` writes `horizon.d.luau` and a `.luaurc` for `luau-lsp`.
 

@@ -4,11 +4,14 @@
 //! lint levels are kept: a lint that is a warning in selene is a warning here.
 //!
 //! A mod's entries run in one environment, in manifest order (`[lua] entries`), so a global an
-//! entry sets at its top level is there for the entries after it. [`shared_globals`] gives each
-//! entry those globals, and the ones it sets for a later entry, as globals of any kind: reading
-//! them is not `undefined_variable`, and setting them is not `unscoped_variables`. A function body
-//! runs after every entry has, so it may also name a global a later entry sets; a global read at an
-//! entry's top level, before the entry that sets it, stays an error.
+//! entry sets at its top level is there for the entries after it. A name declared `local` in an
+//! entry is not shared: the host keeps chunk locals private. [`shared_globals`] gives each entry
+//! those globals, and the ones it sets for a later entry, as globals of any kind: reading them is
+//! not `undefined_variable`, and setting them is not `unscoped_variables`. Function bodies in an
+//! earlier entry may also name a later entry's globals (handlers run after every entry has loaded);
+//! that is an approximation — a function called while an earlier entry is still loading can be
+//! treated as knowing a later global. A global read at an entry's top level, before the entry that
+//! sets it, stays an error.
 
 use std::collections::BTreeSet;
 
@@ -54,9 +57,12 @@ impl Linter {
         }
         let mut std = self.std.clone();
         // `any`, as a plain global in `api_std.rs`: the entry may set it, call it and index it.
+        // Keep names the Luau / mod API std already defines (for example `horizon`), so a shared
+        // name does not wipe typed members and hide `incorrect_standard_library_use`.
         for name in shared {
             std.globals
-                .insert(name.clone(), Field::from_field_kind(FieldKind::Any));
+                .entry(name.clone())
+                .or_insert_with(|| Field::from_field_kind(FieldKind::Any));
         }
         Ok(findings(&checker(std)?, file, text, ast))
     }
@@ -135,14 +141,28 @@ pub fn shared_globals(entries: &[Option<&Ast>]) -> Vec<BTreeSet<String>> {
 }
 
 /// The globals a script sets at its top level: `name = ...` and `function name() ... end`.
+/// Assignments to names already declared `local` (or `local function`) in this chunk are not
+/// globals: those stay private to the entry, as they do in the host.
 fn top_level_globals(ast: &Ast) -> BTreeSet<String> {
+    let mut locals = BTreeSet::new();
     let mut names = BTreeSet::new();
     for stmt in ast.nodes().stmts() {
         match stmt {
+            Stmt::LocalAssignment(local) => {
+                for name in local.names() {
+                    locals.insert(name.token().to_string());
+                }
+            }
+            Stmt::LocalFunction(function) => {
+                locals.insert(function.name().token().to_string());
+            }
             Stmt::Assignment(assignment) => {
                 for var in assignment.variables() {
                     if let Var::Name(name) = var {
-                        names.insert(name.token().to_string());
+                        let name = name.token().to_string();
+                        if !locals.contains(&name) {
+                            names.insert(name);
+                        }
                     }
                 }
             }
@@ -150,7 +170,10 @@ fn top_level_globals(ast: &Ast) -> BTreeSet<String> {
                 let name = function.name();
                 if name.method_name().is_none() && name.names().len() == 1 {
                     let first = name.names().iter().next().expect("one name");
-                    names.insert(first.token().to_string());
+                    let name = first.token().to_string();
+                    if !locals.contains(&name) {
+                        names.insert(name);
+                    }
                 }
             }
             _ => {}
@@ -330,6 +353,36 @@ mod tests {
             found[0]
                 .iter()
                 .any(|f| f.level == Level::Error && f.text.contains("undefined_variable")),
+            "{found:?}"
+        );
+    }
+
+    #[test]
+    fn a_local_assignment_is_not_shared_with_later_entries() {
+        let found = lint_entries(&[
+            "local Cache\nCache = {}\n",
+            "horizon.on(\"server_tick\", function()\n\tCache.tick()\nend)\n",
+        ]);
+        assert!(
+            found[1]
+                .iter()
+                .any(|f| f.level == Level::Error && f.text.contains("undefined_variable")),
+            "{found:?}"
+        );
+    }
+
+    #[test]
+    fn a_shared_name_does_not_replace_the_mod_api_global() {
+        // An earlier entry that assigns `horizon` must not wipe the typed API table, or a
+        // misspelt member would stop being `incorrect_standard_library_use`.
+        let found = lint_entries(&[
+            "horizon = 1\n",
+            "horizon.on_ticks(\"server_tick\", function() end)\n",
+        ]);
+        assert!(
+            found[1]
+                .iter()
+                .any(|f| f.level == Level::Error && f.text.contains("on_ticks")),
             "{found:?}"
         );
     }
