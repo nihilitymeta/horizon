@@ -1,3 +1,4 @@
 # event-horizon-lua's ignored tests that never run in the daily shards, and who runs them (README.md: `manual`).
 event-horizon-lua builtin::tests::hot_path_bench by-hand manual # a benchmark, run by hand
+event-horizon-lua goal_tests::empty_goal_call_cost_does_not_follow_host_entity_count by-hand manual # a measurement probe, run by hand in release mode with --ignored --nocapture
 event-horizon-lua menu_tests::menu_still_valid_bench by-hand manual # a benchmark, run by hand

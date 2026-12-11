@@ -1336,6 +1336,14 @@
     "rationale": "needs the game's surface.json named by EH_SURFACE, which no CI job sets; run by hand Its manual row in tools/ci/ignored-tests/manual-event-horizon-lua-gen.txt names who runs it."
   },
   {
+    "package": "event-horizon-lua",
+    "target": "lib",
+    "test": "goal_tests::empty_goal_call_cost_does_not_follow_host_entity_count",
+    "path": "crates/event-horizon-lua/src/goal_tests.rs",
+    "reason": "cost probe",
+    "rationale": "A measurement probe, not a timing assertion: it prints the fixed work of one empty goal call with empty and crowded hosts. Run by hand in release mode with --ignored --nocapture. Its manual row in tools/ci/ignored-tests/manual-event-horizon-lua.txt names who runs it. Not selected by daily shards."
+  },
+  {
     "package": "horizon-client-lib",
     "target": "lib",
     "test": "lan::hub::tests::block_send_bench::block_fanout_benchmark",
