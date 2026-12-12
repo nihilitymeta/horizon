@@ -1335,27 +1335,23 @@ pub struct Press {
 
 /// The button or clickable node under `mouse`, if one is. When they overlap, the one drawn last
 /// wins, so a close button inside a clickable tab takes the press. A node without an id gives
-/// `None`. `entries` is the expanded screen's (empty for a screen without lists).
+/// `None`. `entries` is the expanded screen's (empty for a screen without lists). A press outside
+/// an ancestor `clip` does not hit, as drawing would not show that node there.
 pub fn click(
     screen: &Screen,
     laid: &Laid,
     mouse: (i32, i32),
     entries: &[Option<u32>],
 ) -> Option<Press> {
-    preorder(&screen.root)
-        .into_iter()
-        .zip(&laid.rects)
-        .enumerate()
-        .rev()
-        .find(|(_, (node, r))| {
-            (node.kind == NodeKind::Button || node.clickable) && contains(r, mouse)
+    hit(screen, laid, mouse, |node, r, mouse| {
+        (node.kind == NodeKind::Button || node.clickable) && contains(r, mouse)
+    })
+    .and_then(|(i, node)| {
+        Some(Press {
+            id: node.id.clone()?,
+            index: entries.get(i).copied().flatten(),
         })
-        .and_then(|(i, (node, _))| {
-            Some(Press {
-                id: node.id.clone()?,
-                index: entries.get(i).copied().flatten(),
-            })
-        })
+    })
 }
 
 /// The id and rect of every text field with an id, in preorder.
@@ -1369,14 +1365,43 @@ pub fn field_rects(screen: &Screen, laid: &Laid) -> Vec<(String, Rect)> {
 }
 
 /// The id of the text field under `mouse`, if one is. When fields overlap, the one drawn last
-/// wins. A field without an id gives `None`.
+/// wins. A field without an id gives `None`. Outside an ancestor `clip` there is none, as for
+/// [`click`].
 pub fn field_at(screen: &Screen, laid: &Laid, mouse: (i32, i32)) -> Option<String> {
-    preorder(&screen.root)
+    hit(screen, laid, mouse, |node, r, mouse| {
+        node.kind == NodeKind::TextField && contains(r, mouse)
+    })
+    .and_then(|(_, node)| node.id.clone())
+}
+
+/// The last preorder node under `mouse` that `want` accepts, respecting ancestor `clip` rects the
+/// way [`draw`] scissors.
+fn hit<'a>(
+    screen: &'a Screen,
+    laid: &Laid,
+    mouse: (i32, i32),
+    want: impl Fn(&Node, &Rect, (i32, i32)) -> bool,
+) -> Option<(usize, &'a Node)> {
+    let ends = subtree_ends(&screen.root);
+    let mut clips: Vec<(usize, Rect)> = Vec::new();
+    let mut found = None;
+    for (i, (node, r)) in preorder(&screen.root)
         .into_iter()
         .zip(&laid.rects)
-        .rev()
-        .find(|(node, r)| node.kind == NodeKind::TextField && contains(r, mouse))
-        .and_then(|(node, _)| node.id.clone())
+        .enumerate()
+    {
+        while clips.last().is_some_and(|(end, _)| *end == i) {
+            clips.pop();
+        }
+        let inside_clips = clips.iter().all(|(_, clip)| contains(clip, mouse));
+        if inside_clips && want(node, r, mouse) {
+            found = Some((i, node));
+        }
+        if node.style.get("clip") == Some(&StyleValue::Bool(true)) && ends[i] > i + 1 {
+            clips.push((ends[i], *r));
+        }
+    }
+    found
 }
 
 /// The engine's menu layout for a laid-out screen: the root's size, each `item_slot`'s item position
@@ -2360,6 +2385,52 @@ mod tests {
                 id: "close".to_owned(),
                 index: Some(1)
             })
+        );
+    }
+
+    /// A clickable child that draws past a `clip` panel is only pressed where the panel shows it.
+    #[test]
+    fn declared_screen_a_press_outside_a_clip_misses() {
+        use NodeKind::Panel;
+        let atlas = atlas();
+        let m = Measure(&atlas.font);
+        let mut child = laid_out(
+            Panel,
+            &[("width", "80"), ("height", "80"), ("padding", "0")],
+            vec![],
+        );
+        child.id = Some("inside".into());
+        child.clickable = true;
+        let frame = laid_out(
+            Panel,
+            &[
+                ("width", "40"),
+                ("height", "40"),
+                ("padding", "0"),
+                ("clip", "true"),
+            ],
+            vec![child],
+        );
+        let screen = screen(frame);
+        let laid = layout(&screen, &m, &key_text, &Theme::vanilla(), (100, 100));
+        let clip = laid.rects()[0];
+        let child_rect = laid.rects()[1];
+        assert!(
+            child_rect.w > clip.w || child_rect.h > clip.h,
+            "the child must overflow the clip for this check: clip={clip:?} child={child_rect:?}"
+        );
+        assert_eq!(
+            click(&screen, &laid, (clip.x + 1, clip.y + 1), &[]),
+            Some(Press {
+                id: "inside".to_owned(),
+                index: None
+            }),
+            "inside the clip hits"
+        );
+        assert_eq!(
+            click(&screen, &laid, (clip.x + clip.w + 5, clip.y + 5), &[]),
+            None,
+            "past the clip does not hit, even where the child's laid rect reaches"
         );
     }
 

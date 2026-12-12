@@ -471,10 +471,17 @@ mod mint_tests {
 
     /// The real mint on the process's table: the names resolve, minting them again is
     /// idempotent, a flood fills the table, and the minted names still resolve with their
-    /// keys while a new name past the cap is refused. Run alone: the table is process-wide.
+    /// keys while a new name past the cap is refused. Own process: the table is process-wide.
     #[test]
     #[ignore = "daily"]
     fn the_load_time_mint_on_the_real_table_survives_a_flood() {
+        crate::game::in_own_process(
+            "game::native_tags::mint_tests::the_load_time_mint_on_the_real_table_survives_a_flood",
+            the_load_time_mint_on_the_real_table_survives_a_flood_in_own_process,
+        );
+    }
+
+    fn the_load_time_mint_on_the_real_table_survives_a_flood_in_own_process() {
         use super::mint_tag_names;
         let names = ["minecraft:logs", "minecraft:oak_planks"];
         assert_eq!(mint_tag_names(names), 2);

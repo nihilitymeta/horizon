@@ -52,17 +52,34 @@ pub(super) fn build(
         .collect()
 }
 
-/// Each editor of `screen` whose bind reads the screen's model, by id, with that bind.
-pub(super) fn model_binds(screen: &Screen) -> Vec<(String, String)> {
+/// Each editor of `screen` whose bind reads the screen's model, by id: the text bind, and the
+/// document bind when that also reads the model (else `None`).
+pub(super) fn model_binds(screen: &Screen) -> Vec<(String, String, Option<String>)> {
     let mut nodes = Vec::new();
     collect(&screen.root, &mut nodes);
     nodes
         .into_iter()
         .filter_map(|node| {
             let bind = node.bind.as_ref().filter(|b| b.starts_with("model."))?;
-            Some((node.id.clone()?, bind.clone()))
+            let document = node
+                .document
+                .as_ref()
+                .filter(|b| b.starts_with("model."))
+                .cloned();
+            Some((node.id.clone()?, bind.clone(), document))
         })
         .collect()
+}
+
+/// Whether a model patch should reload an editor: its text changed, or the document it names did
+/// (two empty files still reload when the path changes).
+pub(super) fn model_changed(
+    before_text: &str,
+    before_document: &str,
+    now_text: &str,
+    now_document: &str,
+) -> bool {
+    now_text != before_text || now_document != before_document
 }
 
 /// `@editor.<value>`: the focused editor's, else the screen's first one's.
@@ -409,5 +426,18 @@ impl Game<'_> {
             .collect();
         editors.sort_by_key(|e| e["id"].as_str().map(str::to_owned));
         editors
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::model_changed;
+
+    /// Two empty files still reload when only the document path changes.
+    #[test]
+    fn an_empty_document_switch_still_reloads() {
+        assert!(model_changed("", "a.lua", "", "b.lua"));
+        assert!(!model_changed("", "a.lua", "", "a.lua"));
+        assert!(model_changed("old", "a.lua", "", "a.lua"));
     }
 }
