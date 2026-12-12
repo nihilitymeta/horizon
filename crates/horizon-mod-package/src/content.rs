@@ -3416,8 +3416,8 @@ capabilities = ["registries"]
 
     #[test]
     fn screen_list_parses_alike_and_refuses_its_misuse() {
-        let json = r##"{"root": {"type": "column", "children": [{"type": "list", "id": "file", "bind": "model.files", "clickable": true, "style": {"direction": "column", "gap": 2}, "children": [{"type": "row", "selected": "item.selected", "style": {"fill_selected": "#122219", "border_selected": "#53B973"}, "children": [{"type": "label", "bind": "item.name", "selected": "item.selected", "style": {"color_selected": "#64F58F"}}, {"type": "image", "id": "close", "clickable": true, "style": {"sprite": "ruby:close"}}]}]}, {"type": "label", "bind": "model.status.text"}]}}"##;
-        let xml = r##"<screen><column><list id="file" bind="model.files" clickable="true" style="direction:column; gap:2"><row selected="item.selected" style="fill_selected:#122219; border_selected:#53B973"><label bind="item.name" selected="item.selected" style="color_selected:#64F58F"/><image id="close" clickable="true" style="sprite:ruby:close"/></row></list><label bind="model.status.text"/></column></screen>"##;
+        let json = r##"{"root": {"type": "column", "children": [{"type": "list", "id": "file", "bind": "model.files", "clickable": true, "style": {"direction": "column", "gap": 2}, "children": [{"type": "row", "indent": 12, "selected": "item.selected", "style": {"fill_selected": "#122219", "border_selected": "#53B973"}, "children": [{"type": "label", "bind": "item.name", "selected": "item.selected", "style": {"color_selected": "#64F58F"}}, {"type": "image", "visible": "item.open", "id": "close", "clickable": true, "style": {"sprite": "ruby:close"}}]}]}, {"type": "label", "bind": "model.status.text"}]}}"##;
+        let xml = r##"<screen><column><list id="file" bind="model.files" clickable="true" style="direction:column; gap:2"><row indent="12" selected="item.selected" style="fill_selected:#122219; border_selected:#53B973"><label bind="item.name" selected="item.selected" style="color_selected:#64F58F"/><image visible="item.open" id="close" clickable="true" style="sprite:ruby:close"/></row></list><label bind="model.status.text"/></column></screen>"##;
         let from_json = hmod(
             "screen_list_json",
             MANIFEST_TEXT,
@@ -3436,6 +3436,16 @@ capabilities = ["registries"]
         assert!(list.clickable);
         assert_eq!(list.children[0].selected.as_deref(), Some("item.selected"));
         for (case, text, why) in [
+            (
+                "indent outside a list",
+                r#"{"root": {"type": "row", "indent": 12}}"#,
+                "direct child of a list",
+            ),
+            (
+                "visibility outside a template",
+                r#"{"root": {"type": "row", "visible": "item.open"}}"#,
+                "inside a list template",
+            ),
             (
                 "a list without a template",
                 r#"{"root": {"type": "list", "bind": "model.files"}}"#,

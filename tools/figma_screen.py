@@ -24,7 +24,7 @@ What a screen can't say comes out as a warning on stderr, never silently:
   `editor:<id>[:<language>]` is a `code_editor` whose font, line height, padding and colours come
   from the sample lines inside it; a text layer named `@<template>` shows bound values, each
   `{<bind>}` in the template becoming an argument (`@Ln {@editor.line}, Col {@editor.col}`).
-  `list:` waits for the screen model (EVE-69) and converts as a plain container.
+  `list:<id>:<key>` repeats its first visible child for each entry in model.<key>.
 - `--style <id>:<key>=<value>` adds a style property Figma has no field for.
 - `--rects-out` writes, for each screen node in order, its rect in the frame (null for a run of a
   split text), to check a laid-out screen against the design.
@@ -202,6 +202,8 @@ class Converter:
             out = self.text(n, name)
         elif name.startswith("editor:"):
             out = self.editor(n, name)
+        elif kind in CONTAINERS and name.startswith("list:"):
+            out = self.container(n, name, corners)
         elif self.is_icon(n):
             out = self.icon(n, name)
         elif kind in CONTAINERS or kind in ("RECTANGLE", "ELLIPSE"):
@@ -253,8 +255,12 @@ class Converter:
     def container(self, n, name, corners):
         mode = n.get("layoutMode", "NONE")
         kids = [c for c in n.get("children", []) if c.get("visible", True)]
+        listing = None
         if name.startswith("list:"):
-            self.warn(n, "list nodes come with the screen model (EVE-69); converted as a container")
+            listing = re.fullmatch(r"list:([a-z0-9_]{1,32}):(?:model\.)?([a-z0-9_]{1,32}(?:\.[a-z0-9_]{1,32}){0,7})", name)
+            if not listing or not kids:
+                self.warn(n, "expected list:<id>:<model key> with a visible template; kept as a container")
+                listing = None
         if mode == "HORIZONTAL":
             kind = "row"
         elif mode == "VERTICAL":
@@ -314,6 +320,11 @@ class Converter:
             t, r, b, l = border
             inner = (max(0, tl - max(t, l)), max(0, tr - max(t, r)), max(0, br - max(b, r)), max(0, bl - max(b, l)))
         out = {"type": kind, "style": style}
+        if listing:
+            out.update(type="list", id=listing[1], bind="model." + listing[2])
+            if kind == "row":
+                style["direction"] = "row"
+            kids = kids[:1]
         children = []
         x0, y0, w0, h0 = box(n)
         for c in kids:
@@ -330,6 +341,9 @@ class Converter:
             node = self.node(c, n, align, child_corners)
             if node is not None:
                 children.append(node)
+        if listing and not children:
+            self.warn(n, "list template could not be converted; left out")
+            return None
         if children:
             out["children"] = children
         return out

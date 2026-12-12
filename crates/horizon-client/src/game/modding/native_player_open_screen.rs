@@ -403,6 +403,8 @@ mod tests {
             slot: None,
             clickable: false,
             selected: None,
+            visible: None,
+            indent: None,
             style: Default::default(),
         }
     }

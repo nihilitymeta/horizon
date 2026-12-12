@@ -387,8 +387,8 @@ into translation keys and its icons into a list to export. The whole path, from 
   its radius, less its border, to the children in its corners, since a screen's clip is square.
 - **Live nodes, by layer name** (or `--name <id>=<name>` without touching the design): `editor:<id>[:<language>]`
   is a `code_editor` whose font, line height, padding, gutter and token colours come from the sample lines drawn
-  inside it; a text named `@Ln {@editor.line}, Col {@editor.col}` is a label with those `args`. A `list:` layer
-  is not converted yet: the `list` node exists (EVE-69), the converter's side of it is a follow-up. `--style <id>:<key>=<value>` adds what Figma has no field for (an editor's `selection`).
+  inside it; a text named `@Ln {@editor.line}, Col {@editor.col}` is a label with those `args`. A `list:<id>:<key>` layer
+  repeats its first visible child for each entry in `model.<key>`. `--style <id>:<key>=<value>` adds what Figma has no field for (an editor’s `selection`).
 - **Checking it:** `--rects-out` writes each screen node's rect in the frame; `screen-inspect` gives the rects the
   game lays out. The Script terminal frame (file `2dYgZLW5MdqgnBzGiK8W04`, frame `2:2`) converts to 169 nodes with no
   warnings, and 111 of its 120 rects land within 2 dp of Figma's. The rest: "scripts" and "lib" are Inter in Figma
@@ -439,9 +439,10 @@ of a list in it. The Script terminal's file tree and tabs are made this way.
   drawing and `screen-inspect` see an ordinary tree, a repeated node carrying its `"entry"` in the inspector;
   `game/modding/declared_screens.rs` keeps the model and applies patches; `native_player_open_screen.rs` sends
   them and checks the presses.
-- **Not yet:** `tools/figma_screen.py` doesn't write a `list:` layer; a model string is at most 32767 bytes (the
-  Lua converter's cap); a list can't indent an entry by a bound depth or hide a node by a bind, so the terminal's
-  tree draws flat. All three are EVE-83.
+- **Trees:** `list:<id>:<key>` converts the first visible child into a template. Its `indent` adds
+  left padding per level of `item.depth`, capped at 4096 units total. Inside the template, `visible`
+  reads an item or model bind. Missing, zero and nonnumeric values omit the subtree before layout.
+  A model string still has a 32767-byte limit (EVE-86).
 - **Checked in a real game:** a scratch copy of the parasite mod (never pushed) opens the Script terminal with its
   file tree and tabs as lists, from `terminal.luau`'s model. A click on a file row opens it in the editor; the row
   and its tab take the selected looks. A click on a tab switches the editor back; a tab's cross closes it; the "+"
