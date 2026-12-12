@@ -188,7 +188,7 @@
           "pattern": "^[a-z0-9_.-]{1,128}$"
         },
         "bind": {
-          "description": "<namespace>:<name>.<field>: a synced attachment field, read only; or model.<key>...: the screen model the server sends (a number key indexes a list from 0); or, inside a list's template, item.<key>...: that entry. Only a label, bar, code_editor or list has bind; a list's bind is model.<key>... and names a list; a code_editor starts with the bound text and follows a model bind. A label or bar may instead read the screen's code editor: @editor.line, @editor.col (the caret, from 1), @editor.dirty (1 when edited since loaded or saved) or @editor.lines. A text_field has neither bind nor children.",
+          "description": "<namespace>:<name>.<field>: a synced attachment field, read only; or model.<key>...: the screen model the server sends (a number key indexes a list from 0); or, inside a list's template, item.<key>...: that entry. Only a label, bar, code_editor or list has bind; a list's bind is model.<key>... and names a list; a code_editor starts with the bound text and follows a model bind. A label or bar may instead read the screen's code editor: @editor.line, @editor.col (the caret, from 1), @editor.dirty (1 when edited since loaded) or @editor.lines. A text_field has neither bind nor children.",
           "type": "string",
           "pattern": "^([a-z0-9_.-]+:[a-z0-9_./-]{1,64}\\.[a-z0-9_]{1,32}|@editor\\.(line|col|dirty|lines)|model(\\.[a-z0-9_]{1,32}){1,8}|item(\\.[a-z0-9_]{1,32}){0,8})$"
         },

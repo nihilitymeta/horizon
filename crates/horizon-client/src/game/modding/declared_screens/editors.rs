@@ -324,9 +324,8 @@ impl Game<'_> {
     }
 
     /// Ctrl+S in the focused editor: its whole text goes to the server in `horizon:ui_action` save
-    /// parts, for the document its `document` bind reads (empty without one), and the editor counts
-    /// as saved once every part is queued. A connection that doesn't read saves takes none, and the
-    /// editor stays unsaved.
+    /// parts, for the document its `document` bind reads (empty without one). Queuing
+    /// parts cannot confirm a write. Only a reload establishes a new clean version.
     fn declared_editor_save(&mut self) {
         let Some(open) = self.open_declared() else {
             return;
@@ -365,16 +364,9 @@ impl Game<'_> {
             }
         }
         log::info!(
-            "Horizon: screen {screen} editor {id} saved {} bytes for {document:?} in {count} parts",
+            "Horizon: screen {screen} editor {id} queued {} bytes for {document:?} in {count} parts",
             text.len()
         );
-        if let Some(editor) = self
-            .declared_screen
-            .as_mut()
-            .and_then(|open| open.editors.get_mut(&id))
-        {
-            editor.buffer.mark_saved();
-        }
     }
 
     /// Text typed into the focused editor (a committed character, an input method's text, or
