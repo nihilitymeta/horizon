@@ -69,6 +69,12 @@ pub fn expand(screen: &Screen, model: &Compound) -> Expanded {
     }
 }
 
+fn visible(node: &Node, model: &Compound) -> bool {
+    node.visible.as_deref().is_none_or(
+        |bind| matches!(value(model, bind), Some(Bound::Number(n)) if n.is_finite() && n != 0.0),
+    )
+}
+
 fn expand_node(
     node: &Node,
     model: &Compound,
@@ -80,6 +86,7 @@ fn expand_node(
         let children = node
             .children
             .iter()
+            .filter(|child| visible(child, model))
             .map(|child| expand_node(child, model, entry, entries))
             .collect();
         return Node {
@@ -107,7 +114,26 @@ fn expand_node(
         if entries.len() + size > MAX_EXPANDED_NODES {
             break;
         }
-        let mut copy = with_item(template, &format!("{bind}.{i}"));
+        let path = format!("{bind}.{i}");
+        let mut copy = with_item(template, &path);
+        if !visible(&copy, model) {
+            continue;
+        }
+        if let Some(step) = copy.indent
+            && let Some(Bound::Number(depth)) = value(model, &format!("{path}.depth"))
+            && depth.is_finite()
+            && depth > 0.0
+        {
+            let padding = copy
+                .style
+                .entry("padding".into())
+                .or_insert(StyleValue::Edges([0; 4]));
+            if let StyleValue::Edges(edges) = padding {
+                edges[3] = edges[3]
+                    .saturating_add(i32::from(step).saturating_mul(depth as i32))
+                    .min(horizon_mod_package::content::style::MAX_LENGTH);
+            }
+        }
         if node.clickable {
             copy.id = node.id.clone();
             copy.clickable = true;
@@ -132,6 +158,7 @@ fn with_item(node: &Node, entry: &str) -> Node {
     Node {
         bind: node.bind.as_ref().map(swap),
         selected: node.selected.as_ref().map(swap),
+        visible: node.visible.as_ref().map(swap),
         args: node
             .args
             .iter()
@@ -165,6 +192,8 @@ mod tests {
             slot: None,
             clickable: false,
             selected: None,
+            visible: None,
+            indent: None,
             children,
         }
     }
@@ -177,6 +206,7 @@ mod tests {
                         "name".into(),
                         Tag::String(format!("f{i}.lua").as_str().into()),
                     ),
+                    ("open".into(), Tag::Byte((i == 1) as i8)),
                     ("depth".into(), Tag::Int(i as i32)),
                 ]
                 .into(),
@@ -269,5 +299,28 @@ mod tests {
             many.screen.root.children[0].children.len(),
             MAX_LIST_ENTRIES
         );
+    }
+
+    #[test]
+    fn tree_padding_and_visibility_preserve_entry_indices() {
+        let mut icon = node(NodeKind::Image, None, vec![]);
+        icon.visible = Some("item.open".into());
+        let mut row = node(NodeKind::Row, None, vec![icon]);
+        row.indent = Some(12);
+        row.style
+            .insert("padding".into(), StyleValue::Edges([1, 2, 3, 4]));
+        let screen = Screen {
+            id: "ruby:t".into(),
+            theme: None,
+            menu: None,
+            units: Default::default(),
+            root: node(NodeKind::List, Some("model.files"), vec![row]),
+        };
+        let out = expand(&screen, &model(3));
+        let rows = &out.screen.root.children;
+        assert!(rows[0].children.is_empty());
+        assert_eq!(rows[1].children.len(), 1);
+        assert_eq!(rows[2].style["padding"], StyleValue::Edges([1, 2, 3, 28]));
+        assert_eq!(out.entries, [None, Some(0), Some(1), Some(1), Some(2)]);
     }
 }

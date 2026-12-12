@@ -47,6 +47,8 @@
     <xs:sequence><xs:group ref="node" minOccurs="0" maxOccurs="unbounded"/></xs:sequence>
     <xs:attribute name="id" type="id"/>
     <xs:attribute name="clickable" type="clickable"/>
+    <xs:attribute name="visible" type="bind"/>
+    <xs:attribute name="indent" type="xs:unsignedShort"/>
     <xs:attribute name="selected" type="bind"/>
     <xs:attribute name="style" type="style"/>
   </xs:complexType>
@@ -61,6 +63,8 @@
       <xs:attribute name="id" type="id"/>
       <xs:attribute name="bind" type="bind" use="required"/>
       <xs:attribute name="clickable" type="clickable"/>
+      <xs:attribute name="visible" type="bind"/>
+      <xs:attribute name="indent" type="xs:unsignedShort"/>
       <xs:attribute name="selected" type="bind"/>
       <xs:attribute name="style" type="style"/>
     </xs:complexType>
@@ -71,6 +75,8 @@
       <xs:attribute name="text" type="key"/>
       <xs:attribute name="bind" type="bind"/>
       <xs:attribute name="clickable" type="clickable"/>
+      <xs:attribute name="visible" type="bind"/>
+      <xs:attribute name="indent" type="xs:unsignedShort"/>
       <xs:attribute name="selected" type="bind"/>
       <xs:attribute name="args">
         <xs:annotation><xs:documentation>A label's translation arguments: name:bind pairs split on ';' (at most 8); {name} in the text is the value the bind reads. Only a label with text.</xs:documentation></xs:annotation>
@@ -91,6 +97,8 @@
       <xs:attribute name="id" type="id"/>
       <xs:attribute name="bind" type="bind" use="required"/>
       <xs:attribute name="clickable" type="clickable"/>
+      <xs:attribute name="visible" type="bind"/>
+      <xs:attribute name="indent" type="xs:unsignedShort"/>
       <xs:attribute name="selected" type="bind"/>
       <xs:attribute name="style" type="style"/>
     </xs:complexType>
@@ -115,6 +123,8 @@
     <xs:complexType>
       <xs:attribute name="id" type="id"/>
       <xs:attribute name="clickable" type="clickable"/>
+      <xs:attribute name="visible" type="bind"/>
+      <xs:attribute name="indent" type="xs:unsignedShort"/>
       <xs:attribute name="selected" type="bind"/>
       <xs:attribute name="style" type="style" use="required"/>
     </xs:complexType>

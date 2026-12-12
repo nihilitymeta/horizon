@@ -107,6 +107,10 @@ pub struct Node {
     /// A bind (as `bind`): while it is true (a number other than 0), the node draws its selected
     /// looks (`fill_selected`, `border_selected`, `color_selected`).
     pub selected: Option<String>,
+    /// A numeric model or item bind controlling inclusion in a list template.
+    pub visible: Option<String>,
+    /// Extra left padding per level of item.depth on a list entry.
+    pub indent: Option<u16>,
     /// Overrides of the theme for this node; keys are property names without the element.
     pub style: Props,
     pub children: Vec<Node>,
@@ -161,6 +165,8 @@ struct RawNode {
     #[serde(default)]
     clickable: bool,
     selected: Option<String>,
+    visible: Option<String>,
+    indent: Option<u16>,
     #[serde(default, deserialize_with = "deserialize_style")]
     style: BTreeMap<String, String>,
     #[serde(default)]
@@ -319,6 +325,8 @@ fn parse_xml(name: &str, bytes: &[u8]) -> Result<RawScreen, String> {
                     slot: None,
                     clickable: false,
                     selected: None,
+                    visible: None,
+                    indent: None,
                     style: BTreeMap::new(),
                     children: Vec::new(),
                 };
@@ -333,6 +341,10 @@ fn parse_xml(name: &str, bytes: &[u8]) -> Result<RawScreen, String> {
                     }
                     if key == "max_length" {
                         node.max_length = Some(whole_xml(name, "max_length", &value)?);
+                        continue;
+                    }
+                    if key == "indent" {
+                        node.indent = Some(whole_xml(name, "indent", &value)?);
                         continue;
                     }
                     if key == "slot" {
@@ -358,6 +370,7 @@ fn parse_xml(name: &str, bytes: &[u8]) -> Result<RawScreen, String> {
                         "language" => &mut node.language,
                         "document" => &mut node.document,
                         "selected" => &mut node.selected,
+                        "visible" => &mut node.visible,
                         _ => {
                             return Err(format!(
                                 "{name}: <{}> has no attribute {key:?}",
@@ -529,6 +542,14 @@ fn check_node(
     ids: &mut BTreeSet<String>,
     in_template: bool,
 ) -> Result<Node, String> {
+    if raw.indent.is_some_and(|n| i32::from(n) > style::MAX_LENGTH) {
+        return Err(format!("{name}: indent exceeds {}", style::MAX_LENGTH));
+    }
+    if depth == 1 && raw.indent.is_some() {
+        return Err(format!(
+            "{name}: indent belongs on the direct child of a list"
+        ));
+    }
     *count += 1;
     if *count > MAX_SCREEN_NODES {
         return Err(nodes_error(name));
@@ -613,6 +634,16 @@ fn check_node(
             ));
         }
         check_bind(name, bind, namespaces, in_template)?;
+    }
+    if let Some(visible) = &raw.visible {
+        if !in_template
+            || !(visible == "item" || visible.starts_with("item.") || visible.starts_with("model."))
+        {
+            return Err(format!(
+                "{name}: visible needs an item or model bind inside a list template"
+            ));
+        }
+        check_bind(name, visible, namespaces, in_template)?;
     }
     if let Some(selected) = &raw.selected {
         check_bind(name, selected, namespaces, in_template)?;
@@ -726,6 +757,11 @@ fn check_node(
             "{name}: only a panel, row, column or list has children"
         ));
     }
+    if kind != NodeKind::List && raw.children.iter().any(|child| child.indent.is_some()) {
+        return Err(format!(
+            "{name}: indent belongs on the direct child of a list"
+        ));
+    }
     let template = in_template || kind == NodeKind::List;
     let children = raw
         .children
@@ -744,6 +780,8 @@ fn check_node(
         slot: raw.slot,
         clickable: raw.clickable,
         selected: raw.selected,
+        visible: raw.visible,
+        indent: raw.indent,
         style: props,
         children,
     })

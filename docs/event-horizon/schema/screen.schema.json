@@ -168,6 +168,15 @@
           "description": "Pressed like a button: the press reaches the server's ui_screen_action with this node's id, and with the entry's index (from 0) inside a list. Needs an id; not on a button, text_field, code_editor, item_slot or player_inventory. A clickable list makes each entry a press with the list's id.",
           "type": "boolean"
         },
+        "indent": {
+          "description": "On a list template, add this many screen units of left padding per item.depth.",
+          "type": "integer", "minimum": 0, "maximum": 4096
+        },
+        "visible": {
+          "description": "Inside a list template, include this subtree only for a nonzero numeric item or model bind.",
+          "type": "string",
+          "pattern": "^(model([.][a-z0-9_]{1,32}){1,8}|item([.][a-z0-9_]{1,32}){0,8})$"
+        },
         "selected": {
           "description": "A bind (as bind): while it reads a number other than 0, the node draws fill_selected, border_selected and, on a label, color_selected.",
           "type": "string",

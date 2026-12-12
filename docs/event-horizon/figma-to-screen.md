@@ -20,7 +20,7 @@ A declared screen in `"units": "dp"` is laid out with flexbox, as Figma's auto l
     height, padding and token colours taken from the sample.
   - `@<template>` on a text layer: a label that shows bound values, `{<bind>}` in the template becoming an
     argument (`@Ln {@editor.line}, Col {@editor.col}`).
-  - Lists are not converted yet (EVE-83): draw one sample row, and make it a `list` by hand (step 5).
+  - Name a vertical frame `list:file:files` or a horizontal one `list:tab:tabs`. The first visible child becomes the template. Other sample rows are dropped.
 
 ## 2. Convert it
 
@@ -80,12 +80,12 @@ A screen the converter wrote is a picture. Five things make it a screen:
   Both need the `players` power. Each player's model goes to that player only.
 - **Binds.** A label, a bar or a code editor reads the model with `"bind": "model.<key>..."`
   (`model.editor.text`, `model.files.0.name`).
-- **Lists.** Replace the sample rows with a `list` whose one child is the row, bound to a list in the model.
+- **Lists.** Bind the template label to `item.name`. Set `indent` on the template to add left padding per level of `item.depth`. On a child such as a chevron, `"visible": "item.open"` includes it only when the bind is a nonzero number or true. Supply a separate `item.closed` flag for the other chevron.
   Inside it, `item.<key>` reads the entry:
 
   ```json
   {"type": "list", "id": "file", "bind": "model.files", "clickable": true, "children": [
-    {"type": "row", "selected": "item.selected",
+    {"type": "row", "indent": 12, "selected": "item.selected",
      "style": {"fill_selected": "#122219", "border_selected": "#53B973"},
      "children": [{"type": "label", "bind": "item.name", "selected": "item.selected",
                    "style": {"color": "#A8A8A8", "color_selected": "#64F58F"}}]}
@@ -144,4 +144,3 @@ Check a screen with two players too: over LAN, each player's screen shows only t
   and a screen at most 4096 nodes once its lists are repeated.
 - A turn sends at most 16 updates and opens at most 8 screens.
 - A save is at most 256 KiB (all an editor holds), and a player saves at most twice a second.
-- A list can't indent an entry by a bound depth or hide a node by a bind yet (EVE-83).

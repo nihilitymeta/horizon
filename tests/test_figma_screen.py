@@ -57,6 +57,20 @@ def convert(root, **opts):
 
 
 class FigmaScreenTest(unittest.TestCase):
+    def test_tree_and_tabs_keep_only_the_template(self):
+        for key, mode in [("files", "VERTICAL"), ("tabs", "HORIZONTAL")]:
+            sample = text("a", 0, 0, 30, 14, "first", WHITE)
+            extra = text("b", 0, 14, 30, 14, "extra", WHITE)
+            conv, screen = convert(frame("f", "list:entry:" + key, 0, 0, 60, 30,
+                                         [sample, extra], layoutMode=mode))
+            node = screen["root"]
+            self.assertEqual((node["type"], node["id"], node["bind"]), ("list", "entry", "model." + key))
+            self.assertEqual(node["style"].get("direction", "column"), "row" if key == "tabs" else "column")
+            self.assertEqual(len(node["children"]), 1)
+            self.assertEqual(len(conv.rects), 2)
+            self.assertNotIn("extra", conv.lang.values())
+
+
     def test_auto_layout_frame_becomes_flex_nodes_with_its_looks(self):
         # A rounded, stroked, clipping column 200 wide: a stretched header row in its top corners,
         # holding an icon and a two-colour text, then a fixed-size panel.
