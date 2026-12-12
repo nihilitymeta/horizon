@@ -124,13 +124,15 @@ A screen the converter wrote is a picture. Five things make it a screen:
       if not is_open(event.player, event.document) then
           return -- the document is the player's word: write only what you offered
       end
-      volume:write(event.document, event.text)
-      event.player:update_screen({ status = { text = "saved " .. event.document } })
+      local ok = pcall(function() volume:write(event.document, event.text) end)
+      event.player:update_screen({ status = { text = if ok then "saved " .. event.document else "save failed" } })
   end)
   ```
 
-  Once every part is sent the editor counts as saved (`@editor.dirty` reads 0 again); a server that takes no
-  saves leaves it unsaved. The terminal writes the open tab's file into the circuit's volume this way.
+  Ctrl+S queues a request. A rate limit or a failed write can still prevent saving. Show success only
+  after the write succeeds. `@editor.dirty` stays set until a reload or undo back to the loaded version.
+  A status-only patch leaves the buffer untouched.
+
 
 ## 6. Check it in the game
 

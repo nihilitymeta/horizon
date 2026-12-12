@@ -57,7 +57,7 @@ pub struct Buffer {
     /// Which text this is: every edit makes a new id, undo brings an old one back.
     id: u64,
     next_id: u64,
-    /// The id of the text that was loaded or last saved.
+    /// The id of the text that was loaded.
     saved: u64,
     pub tab_size: usize,
     /// How far the text is scrolled, in the screen's units: right, down.
@@ -132,14 +132,9 @@ impl Buffer {
         self.caret
     }
 
-    /// Whether the text differs from what was loaded or last saved (undo back to it is clean).
+    /// Whether the text differs from what was loaded (undo back to it is clean).
     pub fn dirty(&self) -> bool {
         self.id != self.saved
-    }
-
-    /// The text as it is now was saved.
-    pub fn mark_saved(&mut self) {
-        self.saved = self.id;
     }
 
     /// The selected range, start first, when something is selected.
