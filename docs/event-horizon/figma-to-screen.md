@@ -39,7 +39,7 @@ Without a token, save the answer of `GET /v1/files/<key>/nodes?ids=<frame>` to a
 a live name for the run without touching the design, and `--style <id>:<key>=<value>` adds what Figma has no field
 for (an editor's `selection` colour).
 
-The Script terminal's frame converts to 169 nodes with no warnings.
+The original Script terminal frame converts to 169 nodes. Supply a font mapping for Inter Semi Bold as well as IBM Plex Mono to cover the two folder labels.
 
 ## 3. Ship what it names
 
