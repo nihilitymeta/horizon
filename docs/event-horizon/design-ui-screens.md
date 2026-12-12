@@ -358,7 +358,7 @@ the player saves it with Ctrl+S (EVE-70, below).
   `number`, `comment` and `tab_size`. The node's own style adds `font`, `size`, `line_height` and `padding`.
   Without a font the editor draws in the pack's font.
 - **What it tells the screen:** a label or bar binds `@editor.line`, `@editor.col` (the caret, from 1),
-  `@editor.dirty` (1 once edited, 0 again when undone back or saved) or `@editor.lines`: the focused editor's,
+  `@editor.dirty` (1 once edited, 0 again when undone back or reloaded) or `@editor.lines`: the focused editor's,
   else the screen's first. The status bar's `"Ln {line}, Col {col}"` follows the caret without the server.
 - **Code:** `crates/horizon-client-render/src/code_editor.rs` (the buffer, the tokenizer, the painting);
   `declared_screen::editors` places them; `game/modding/declared_screens/editors.rs` keeps one per editor and
@@ -467,9 +467,8 @@ Ctrl+S in a focused code editor sends the editor's whole text to the server, and
 - **What goes:** the editor's text exactly, line feeds and tabs kept, up to the editor's 256 KiB. A text is cut
   into parts of at most 30,000 bytes (a serverbound payload is at most 32,767 bytes), sent in order on
   `horizon:ui_action` (now version 4) as a new `Save` kind: the screen, the editor, the document, the whole
-  length, the part's offset and its bytes. A part may end inside a character. The editor counts as saved
-  (`@editor.dirty` back to 0) once every part is queued; on a server that doesn't read version 4, nothing is sent
-  and the editor stays unsaved.
+  length, the part's offset and its bytes. A part may end inside a character. Queuing all parts does not confirm a write.
+  The editor stays dirty until reloaded or undone back to the loaded version.
 - **The server's checks**, before any mod hears of it: the screen is the one it opened for that player, the screen
   has a code editor with that id, the parts follow on from each other (a part at offset 0 starts a new text in
   place of any unfinished one; a part that doesn't follow drops the unfinished text), the whole text is UTF-8 with
