@@ -1232,6 +1232,21 @@ mod tests {
         Pos { line, col }
     }
 
+    /// Queuing a save cannot confirm a write: dirty stays set until reload or undo to the loaded text.
+    #[test]
+    fn dirty_clears_only_on_reload_or_undo_to_loaded() {
+        let mut b = Buffer::new("a", 4);
+        assert!(!b.dirty());
+        b.insert("b");
+        assert!(b.dirty());
+        b.load("ab");
+        assert!(!b.dirty(), "reload establishes a new clean baseline");
+        b.insert("c");
+        assert!(b.dirty());
+        assert!(b.undo());
+        assert!(!b.dirty(), "undo back to the loaded text is clean");
+    }
+
     /// Typing, a new line that keeps the indent, word deletes and tab stops, and undo and redo by
     /// steps: a typed word is one, and undoing back to the loaded text is clean again.
     #[test]

@@ -131,7 +131,9 @@ A screen the converter wrote is a picture. Five things make it a screen:
 
   Ctrl+S queues a request. A rate limit or a failed write can still prevent saving. Show success only
   after the write succeeds. `@editor.dirty` stays set until a reload or undo back to the loaded version.
-  A status-only patch leaves the buffer untouched.
+  A status-only patch leaves the buffer untouched; to clear dirty without losing caret and undo, echo
+  the saved text back into the editor's model bind (that reloads the buffer). A server ack that clears
+  dirty without a reload is a follow-up.
 
 
 ## 6. Check it in the game
