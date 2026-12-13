@@ -100,7 +100,8 @@ READERS = {
     ],
     "horizon-official": ["packaging/windows/exe.rs"],
     "horizon-perf": ["crates/horizon-perf-format/tests/fixtures", "tests/fixtures/pacing_slow_frames.hzperf"],
-    "horizon-port-pack": ["docs/modpacks/atm10-mods.csv"],
+    # Its build script reads the mod API declarations for the hook counterparts catalog.
+    "horizon-port-pack": MOD_API_GEN,
     "horizon-prepare": [
         "crates/horizon-client/src/game/runtime/launch_api.rs", "mods/horizon/src/test/java", "research-lock.json",
     ],

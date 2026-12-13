@@ -33,7 +33,7 @@ ban_after = 0              # the kick (counting this check's earlier ones) that 
 | `prediction` | no, logs only | 5, 15, 60 |
 
 It lives in the server for now, in its own crate (`horizon-anticheat`) plus one file of the hub
-(`lan/anticheat.rs`), because the native mod API ([modding/src/how-to/native-mods.md](modding/src/how-to/native-mods.md)) has no hooks yet for a
+(`lan/anticheat.rs`), because the native mod API (modding/src/how-to/native-mods.md) has no hooks yet for a
 player's moves (the position, the on-ground claim, cancelling a move) or for packet timing. It moves into a
 native mod once those hooks exist.
 

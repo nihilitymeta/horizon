@@ -20,7 +20,7 @@ the MCP server is off.
 
 1. `horizon-launcher versions`, `horizon-launcher install latest`, `horizon-launcher play`.
 2. Modpacks: `horizon-launcher modpack import <file>`, then `modpack port` and `modpack play`
-   ([modpacks.md](../modpacks.md)).
+   (modpacks.md).
 3. For an agent: `horizon-launcher agent-config` prints how to connect a client to `horizon-launcher mcp`.
 
 ## Reference

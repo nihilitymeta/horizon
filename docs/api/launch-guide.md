@@ -30,7 +30,7 @@ Builds are GitHub releases of `horizon-rust/horizon`, one archive per platform:
 - Check the archive before unpacking: `SHA256SUMS` lists every archive's SHA-256, and `SHA256SUMS.sig` signs it
   with Ed25519 over `horizon release <tag>\n` followed by `SHA256SUMS`, so a signed list can't be replayed under
   another tag (a Nightly's message says `horizon release nightly`, whichever date it carries). The public keys are in `crates/horizon-release-sign/release-keys.txt`
-  ([data-formats.md](data-formats.md), [release-flow.md](../release-flow.md#signed-checksums)).
+  ([data-formats.md](data-formats.md), release-flow.md).
 - Unpack each build into a folder of its own and keep it whole: `horizon-client`, `horizon-prepare`,
   `research-lock.json` and `exporters/` work together. On macOS the build is signed ad hoc, so the first start
   needs the usual right-click > Open, or your launcher clears the quarantine flag.

@@ -72,7 +72,7 @@ change players could notice goes behind a setting.
 - **One change per PR**, under about 3000 lines of code (not counting Markdown, test files, `#[cfg(test)]` modules or
   lines moved unchanged). Split bigger work into pieces that each make sense alone.
 - **Name the Linear issue** (`EVE-123`) in the branch or title, and say in the description what changed and why.
-- **Run the self-check** and paste the block it prints into the PR:
+- **Run the self-check** and paste the block it prints into the PR. CI is off on this fork, so this is the check:
 
   ```sh
   python3 tools/pr_ready.py --base origin/engine-work
@@ -87,6 +87,9 @@ change players could notice goes behind a setting.
   nothing in the game don't need it.
 - **Changes to upstream-owned files** are listed in [docs/event-horizon/sync.md](docs/event-horizon/sync.md#edits-to-upstream-owned-files)
   with the reason, in the same PR.
+- **Fork-owned files** (the ones we rewrote or removed) are listed in `tools/fork_owned.txt`. Add yours to it in the same PR
+  and run `python3 tools/fork_sync.py setup`; the Python tests fail when the list and `.gitattributes` disagree.
+- **Releases** are made by hand: `gh workflow run "event horizon release" -f tag=eh-v<version>`.
 - **Sync PRs** land as a merge commit, never a squash or a rebase: `tools/merge_base.py` finds the sync through the upstream
   parent. Don't rebase or force-push a branch someone else has pushed to either; merge into it.
 

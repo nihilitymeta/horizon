@@ -637,7 +637,7 @@ The removal list is the only way an internal may go: one line per path, as `inte
 `cfg` or both: `horizon_x::S::x  kind=field  #1`, `horizon_x::f  cfg=unix  #1` (`cfg=` alone: the unconditional ones).
 Remove the line when the internal comes back. The
 injection points (`[[inject]]`, #19576) are not compared; the mod API's types and calls are the surface report's
-([SDK surface](modding/src/reference/sdk/02-surface.md)), which runs beside this check.
+(SDK surface), which runs beside this check.
 
 CI runs it, with `--allow-added`, in `verify (mod API)` on a pull request that can reach the mod API: a change to
 `crates/horizon-client/src/game/`, `game.rs` or `entry.rs`, to the generator's crates (`crates/horizon-mod-*`), to the

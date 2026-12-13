@@ -280,7 +280,7 @@ its value. Areas end when the player leaves.
 
 ### Levels a mod opens: `horizon-max-runtime-levels`
 
-A mod can open levels of its own while the server runs ([runtime levels](modding/src/how-to/world/runtime-levels.md)).
+A mod can open levels of its own while the server runs (runtime levels).
 The server keeps at most 64 of them open at once, for all mods together; the 65th request is refused
 with `CapReached`. Set another number under `[properties]` in `server.toml`:
 
@@ -299,7 +299,7 @@ keep vanilla's names and formats, so going back to vanilla works too.
 
 A native-mods build exports a standalone engine
 (`horizon-launcher native-build FOLDER --server-output DIR --version TAG --trust-native-code`;
-see [Native mods](modding/src/how-to/native-mods/12-standalone-server-export.md)). Point the server at it:
+see Native mods). Point the server at it:
 
     horizon-server --dir SERVER config set engine.path=/absolute/export/horizon-engine
     horizon-server --dir SERVER restart
@@ -415,7 +415,7 @@ with it: players looking at the same land cost one sample, even when they ask wh
 they waited in the queue, took to sample, and waited for the tick that sends them, and how busy each thread was.
 
 `horizon-server report` records the running server for 60 seconds (`report 300` for five minutes, up to 600) into
-`reports/profile-<time>Z.hzperf`, a capture the performance tools read ([perf-platform.md](perf-platform.md)), and
+`reports/profile-<time>Z.hzperf`, a capture the performance tools read (perf-platform.md), and
 prints a short summary (TPS, MSPT, CPU, memory, players and the heaviest tick phases) and where it went. On the console it is `horizon-report [SECONDS]`; `horizon-report stop` ends it now and
 `horizon-report status` says how far it is. Nothing restarts: the report runs beside the game.
 
@@ -446,7 +446,7 @@ thread's timed steps to `reports/profile-<time>Z.hzperf`, one row per thread. `h
 capture, or until they pass 256 MiB; the capture then says when they stopped. `HORIZON_TRACE=FILE` in the server's
 environment writes such a capture to FILE from the first tick. It holds step names and times only.
 
-To profile your server from a game, join it as an operator of level 4 and run `horizon-ctl profile server start` (or `profile start`, which captures your game and the server in one file). Another operator level is refused and nothing is written. One server capture runs at a time. The server writes its copy to its own `reports/`, logs who started it and when, and sends the file to your game in the background, at most 256 KiB a second and after gameplay packets; the game says where it saved it. Open a capture with `horizon-perf` ([perf-platform.md](perf-platform.md)), which you build from this repository (`cargo build --release -p horizon-perf`).
+To profile your server from a game, join it as an operator of level 4 and run `horizon-ctl profile server start` (or `profile start`, which captures your game and the server in one file). Another operator level is refused and nothing is written. One server capture runs at a time. The server writes its copy to its own `reports/`, logs who started it and when, and sends the file to your game in the background, at most 256 KiB a second and after gameplay packets; the game says where it saved it. Open a capture with `horizon-perf` (perf-platform.md), which you build from this repository (`cargo build --release -p horizon-perf`).
 
 Between reports, the server keeps its last 256 slow ticks in memory, each with its eight largest steps. A tick
 counts as slow from 250 ms (`HORIZON_SPIKES=MS` in the engine's environment sets another threshold), and every
@@ -529,7 +529,7 @@ and puts the world back as it was just before the switch (the world the new game
 (it backs it up first). `--version vX.Y.Z` installs a given release, and `--archive FILE --version NAME` an
 archive you have, such as your own build. A server still on a release from before the last dated one doesn't know
 that 0.2 comes after the dated releases and says it is up to date: run `horizon-server update --version v0.2.0`
-once ([versioning](versioning.md)). A stopped server is switched and starts on the new release next
+once (versioning). A stopped server is switched and starts on the new release next
 time. Set `HORIZON_NO_UPDATE_CHECK=1` in the server's environment to turn the check off.
 
 ## 6. Web panel
@@ -732,7 +732,7 @@ filesystem corruption or storage hardware that ignores flushes.
 ### 1.8 combat: `[combat]`
 
 Fights follow 26.3's rules. For 1.8.9's (no attack cooldown or sweep, 1.8 weapon damage, Strength and
-Sharpness; the list is in [pvp.md](pvp.md#18-combat-in-worlds-you-host-combatrules-default-off)), add to
+Sharpness; the list is in pvp.md), add to
 `server.toml`, then restart:
 
 ```toml
@@ -744,7 +744,7 @@ Players join with any vanilla 26.3 client: only the server decides the damage.
 
 ### Mods' biome regions: `[biome_regions]`
 
-A world made with a mod that adds a [biome region](modding/src/how-to/content-mods/biome-regions.md) saves that region with the
+A world made with a mod that adds a biome region saves that region with the
 world. If the mod is later removed, the server refuses to start and names the mod and region. To start anyway with
 vanilla's biomes where that region was (chunks that already exist stay as they are), add to `server.toml`, then
 restart:
@@ -760,7 +760,7 @@ Substitution keeps the missing region's slot and weight; a returning mod does no
 Adoption keeps saved weights for returning regions, takes declared weights for new regions and
 drops absent regions. Completed chunks keep their saved biomes and blocks. New generation may
 differ in surface material, carving, features and structures. The
-[design note](design/mod-api/mod-biome-regions.md) lists record limits and fixture coverage.
+design note lists record limits and fixture coverage.
 
 ### Worlds saved with mods that are gone: `[missing_mods]`
 
@@ -847,7 +847,7 @@ docker run -d --name horizon -p 25565:25565 --stop-timeout 180 \
 ## 10. How fast is it
 
 The latest bot benchmark compares Horizon with vanilla 26.3, Paper, Fabric + Lithium and Pumpkin:
-[performance/server-benchmarks.md](performance/server-benchmarks.md). It ran main on 2026-12-07 on 4 cores of
+performance/server-benchmarks.md. It ran main on 2026-12-07 on 4 cores of
 a Ryzen 5 5600X, with 0 to 100 players walking, exploring and standing around spawn. In short:
 
 - **Memory:** 0.35 GB idle, 0.8 GB with 10 players and 1.25 GB with 100, against 3.7 to 4.8 GB for the Java

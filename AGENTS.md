@@ -17,7 +17,17 @@ product shape, DIRECTION wins. Crates, file map and `Game` layout: [docs/archite
   names a script path. Regenerate bindings only after a needed `mod_api` change ([docs/event-horizon/sync.md](docs/event-horizon/sync.md#4-regenerate-the-lua-bindings)).
 - **Build the fork's game with `cargo eh`** ([docs/event-horizon/building.md](docs/event-horizon/building.md)), never the
   platform's `horizon-game` or upstream's `horizon-official`. Do not run `cargo build --workspace` or a bare `cargo build`.
-- **Do not depend on horizon-modkit** (`@modkit`). It is obsolete. There is no Java modding here.
+- **Do not depend on horizon-modkit** (`@modkit`). It is obsolete. There is no Java modding here: Java modpack porting
+  (`crates/horizon-port-pack` and its launcher pages, `tools/neoforge_oracle.py`, the mod-port harnesses) is unsupported.
+  Leave it as it is; don't fix, extend or build on it. It carries no modpack data any more.
+- **The Rust release is pinned** in `rust-toolchain.toml` (rustup picks it up in `launcher/` too) and matches the release
+  workflow. Don't change it on the side. `tools/ci/rust-version` is the separate pin of the native-mod toolchain the
+  launcher downloads, with checksums.
+- **CI is off.** No workflow runs on a push or PR; `tools/pr_ready.py` is the check, so run it. A release is made by hand:
+  `gh workflow run "event horizon release" -f tag=eh-v<version>` ([docs/event-horizon/releases.md](docs/event-horizon/releases.md)).
+- **Fork-owned files stay recorded.** When you rewrite an upstream file or remove a path, add an `ours` or `prune` line to
+  `tools/fork_owned.txt` and run `python3 tools/fork_sync.py setup` in the same change
+  ([docs/event-horizon/sync.md](docs/event-horizon/sync.md#3-merge-upstream)). `fork_sync.py check` is part of the Python tests.
 - **Keep upstream-owned files untouched** when an Event Horizon-local verb or built-in package would do. Every edit to an
   upstream file is listed in [docs/event-horizon/sync.md](docs/event-horizon/sync.md#edits-to-upstream-owned-files); add yours there.
 - **Never commit Mojang files** (game jars, assets, decompiled source, `.local/`). `tools/check_public_tree.py` checks it

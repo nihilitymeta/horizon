@@ -105,7 +105,7 @@ answer; those fields now live only under `provenance`.
 ## Not there yet
 
 - **Mods on a dedicated server**: turn on and off, and their settings, once native mods can be built for the
-  server ([content mods](../modding/src/how-to/content-mods.md), [native mods](../modding/src/how-to/native-mods/11-multiplayer.md)).
+  server (content mods, native mods).
 - **Compatibility tests**: golden replies for the remaining endpoint groups (the lifecycle replies are pinned),
   and a `server.toml` from each release line.
 - **Vanilla's management protocol**: a kick's translatable message is sent as its key.

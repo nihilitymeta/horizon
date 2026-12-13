@@ -43,7 +43,7 @@ the previous settings if they have not been manually changed since applying.
 On x86-64 musl distributions, download `horizon-linux-musl-x86_64.tar.gz` from the
 [Nightly release](https://github.com/horizon-rust/horizon/releases/tag/nightly), when available. This optional
 build is omitted if its build fails. The launcher does not install or update it. Its desktop gameplay and
-vanilla parity are still unverified; see the [musl build limitations](release-flow.md#builds).
+vanilla parity are still unverified; see the musl build limitations.
 
 You need a working X11 or Wayland desktop, musl, libgcc, ALSA and libudev. For Vulkan, install both the loader
 (`libvulkan.so.1`) and your GPU's driver. On Alpine, the common runtime packages are:
@@ -152,7 +152,7 @@ in `horizon-ctl stats` and `bench`. The normal benchmark keeps these CPU-clock r
 query, cache-hit and cull counters remain available without profiling.
 
 Optional Windows allocator build features are documented in
-[Windows allocator experiments](windows-allocators.md).
+Windows allocator experiments.
 
 | Option | Meaning |
 | --- | --- |

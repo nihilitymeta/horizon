@@ -7,12 +7,12 @@ and worlds. Each entry names its version field, its documentation and its level 
 
 | Format | Where | Version | Level | Documented in |
 | --- | --- | --- | --- | --- |
-| Benchmark report | the benchmark's output, the local log, opt-in uploads | `"format": "horizon-benchmark-report"`, `"version": 1` | stable | [benchmark-report.md](../benchmark-report.md) |
+| Benchmark report | the benchmark's output, the local log, opt-in uploads | `"format": "horizon-benchmark-report"`, `"version": 1` | stable | benchmark-report.md |
 | Telemetry batch | `POST /v1/batch` from the launcher (opt-in) | `"schema": 1` | stable | [telemetry.md](../telemetry.md) |
 | Telemetry consent | `telemetry/consent.json` in the game folder | `"version": 2` | stable | [telemetry.md](../telemetry.md) |
-| Content mod package | `.hmod`: a zip with `horizon-mod.toml`, `assets/`, `data/` and optional `icon.png` | the manifest's `api` | preview | [../modding/src/reference/manifest.md](../modding/src/reference/manifest.md), [mods.md](../modding/src/how-to/content-mods.md#the-manifest), [../modding/src/reference/registry-index.md](../modding/src/reference/registry-index.md) |
-| Native mod package | `.hmod` with native code: the same flat package plus root `Cargo.toml` and `src/`, with `[native]` in `horizon-mod.toml` | the manifest's `api` for content; exact `horizon` and `mixins` source pins for code | experimental | [../modding/src/reference/manifest.md](../modding/src/reference/manifest.md), [../modding/src/how-to/native-mods.md](../modding/src/how-to/native-mods.md) |
-| Mods turned on | `horizon-mods.txt` | none | preview | [installing.md](../modding/src/start/installing.md#turning-mods-on) |
+| Content mod package | `.hmod`: a zip with `horizon-mod.toml`, `assets/`, `data/` and optional `icon.png` | the manifest's `api` | preview | ../modding/src/reference/manifest.md, mods.md, ../modding/src/reference/registry-index.md |
+| Native mod package | `.hmod` with native code: the same flat package plus root `Cargo.toml` and `src/`, with `[native]` in `horizon-mod.toml` | the manifest's `api` for content; exact `horizon` and `mixins` source pins for code | experimental | ../modding/src/reference/manifest.md, ../modding/src/how-to/native-mods.md |
+| Mods turned on | `horizon-mods.txt` | none | preview | installing.md |
 | Horizon settings | `horizon-graphics.txt`, `horizon-extras.txt` (`key:value`, as `options.txt`) | none: unknown keys fall back to defaults | preview | [graphics.md](../graphics.md), [extras.md](../extras.md#options-storage) |
 | Server settings | `server.toml` | its keys | stable | [server-reference.md](server-reference.md) |
 | Control endpoints | the game's socket file (TCP form), `.horizon/api.json` | none | preview | [agent-control.md](agent-control.md), [server-reference.md](server-reference.md) |

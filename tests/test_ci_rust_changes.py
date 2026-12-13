@@ -245,17 +245,17 @@ def rust_embeds():
 
 class EmbeddedFileTests(unittest.TestCase):
     def test_files_rust_embeds_select_the_rust_checks(self):
-        for path in ["docs/modpacks/atm10-mods.csv", "docs/parity/random-chance-seeded.jsonl",
+        for path in ["docs/parity/random-chance-seeded.jsonl",
                      "crates/horizon-mod-api-gen/coverage-notes.md"]:
             with self.subTest(path=path):
                 self.assertTrue(needs_rust([path]))
         self.assertTrue(needs_launcher(["docs/media/village.webp"]))
-        self.assertFalse(needs_rust(["docs/setup.md", "docs/modpacks.md", "README.md"]))
+        self.assertFalse(needs_rust(["docs/setup.md", "README.md"]))
 
     def test_the_embedded_list_is_every_embed_the_rules_would_skip(self):
         embeds = rust_embeds()
         # The scan finds the embeds at all: one the list has always had.
-        self.assertIn("crates/horizon-port-pack/src/classify.rs", embeds["docs/modpacks/atm10-mods.csv"])
+        self.assertIn("crates/horizon-client/src/advancements/tests.rs", embeds["docs/parity/random-chance-seeded.jsonl"])
         skipped = {
             target: sources for target, sources in embeds.items()
             if not needs_rust_alone([target]) and any(needs_rust_alone([source]) for source in sources)

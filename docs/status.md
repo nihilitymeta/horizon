@@ -4,7 +4,7 @@
 
 # Horizon status
 
-How close Horizon is to vanilla 26.3: the player-visible gaps the port ledger found, and what the differential harnesses compare. Performance numbers are in the [benchmark guide](benchmark.md).
+How close Horizon is to vanilla 26.3: the player-visible gaps the port ledger found, and what the differential harnesses compare. Performance numbers are in the benchmark guide.
 
 ## Project status
 

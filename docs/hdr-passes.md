@@ -5,7 +5,7 @@ DLSS in a native mod), anti-aliasing and TAA, sharpening, frame generation, post
 and anything that captures the picture (screenshots, recordings, streams). With HDR the frame holds light above
 white, and a pass written for SDR alone breaks it, mostly without any test failing. HDR's work is tracked in
 [#12989](https://github.com/horizon-rust/horizon/issues/12989); the design behind it is
-[design/hdr-linear-light.md](design/hdr-linear-light.md), and what players see is in [graphics.md](graphics.md).
+design/hdr-linear-light.md, and what players see is in [graphics.md](graphics.md).
 
 ## The frame
 
@@ -87,7 +87,7 @@ curve, the HUD's layer and the last pass as the real one does.
 
 - **HDR off stays byte-identical** unless the pass means to change it:
   `python3 tools/test_frame_identity_parity.py --base origin/main`, and the `frame-identity` label
-  ([release-flow.md](release-flow.md)). It also draws the float frame with HDR on, and holds it to SDR.
+  (release-flow.md). It also draws the float frame with HDR on, and holds it to SDR.
 - **Its sessions run with anti-aliasing and frame generation off,** as by default: TAA and frame generation build
   on earlier frames, which `HORIZON_STILL` doesn't repeat. Check a temporal pass by hand: offscreen with HDR on
   (`hdr:true` in `horizon-graphics.txt`) and `HORIZON_HDR_OUTPUT=pq`, with the camera moving over torches, lava and
