@@ -1,6 +1,7 @@
 name: event horizon release
 # Event Horizon's releases (docs/event-horizon/releases.md): the game, the launcher and cargo-horizon-mod for Windows x64
-# and Linux x86_64, built on GitHub-hosted runners and published as a GitHub release. No automatic builds: only a tag or a manual run.
+# and Linux x86_64, built on GitHub-hosted runners and published as a GitHub release, plus the Linux build as a Flatpak
+# bundle. No automatic builds: only a tag or a manual run.
 # - Push a tag: git tag eh-v0.1.0 && git push origin eh-v0.1.0
 # - By hand: Actions, this workflow, Run workflow, with the tag (it must start with eh-v).
 # Another platform is another row in all three build matrices (a Linux row needs the apt step below).
@@ -204,8 +205,42 @@ jobs:
           path: dist/event-horizon-${{ matrix.name }}.*
           if-no-files-found: error
           retention-days: 3
-  publish:
+  # The Linux archive's programs as a Flatpak bundle (packaging/linux/flatpak). Nothing is compiled: it repackages the
+  # archive, so it comes after `package`.
+  flatpak:
     needs: [decide, package]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: release-linux-x86_64
+          path: parts
+      - name: Install flatpak and flatpak-builder
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends flatpak flatpak-builder
+          flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+          # ubuntu-24.04 blocks the user namespaces bubblewrap builds and runs the sandbox in.
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: Build the bundle
+        env:
+          TAG: ${{ needs.decide.outputs.tag }}
+          FLATPAK_BUILDER_ARGS: --install-deps-from=flathub
+        run: packaging/linux/flatpak/build.sh parts/event-horizon-linux-x86_64.tar.gz "$TAG" dist
+      - name: The game starts in the sandbox
+        run: |
+          flatpak install --user --noninteractive dist/event-horizon-linux-x86_64.flatpak
+          flatpak run --command=horizon-client io.github.nihilitymeta.EventHorizon --help | grep -q -- '--resources'
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release-flatpak-linux-x86_64
+          path: dist/event-horizon-linux-x86_64.flatpak
+          if-no-files-found: error
+          retention-days: 3
+  publish:
+    needs: [decide, package, flatpak]
     runs-on: ubuntu-24.04
     permissions:
       contents: write

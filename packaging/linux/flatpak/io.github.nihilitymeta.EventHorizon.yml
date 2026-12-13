@@ -1,0 +1,61 @@
+# Event Horizon's Flatpak (docs/event-horizon/releases.md). It repackages the programs of the release's Linux archive,
+# event-horizon-linux-x86_64.tar.gz; nothing is compiled here. Build it with build.sh, which stages the archive's files
+# as `payload/` and the icons as `icons/` beside this manifest.
+app-id: io.github.nihilitymeta.EventHorizon
+runtime: org.freedesktop.Platform
+# freedesktop 24.08 is end of life; a branch is supported for two years from each August. The programs link the glibc of
+# ubuntu-24.04 (2.39), which every runtime from 24.08 on has.
+runtime-version: '25.08'
+sdk: org.freedesktop.Sdk
+command: horizon-launcher
+finish-args:
+  # The window: Wayland, or X11 where there is no Wayland session. IPC is what X11 shared memory needs.
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --share=ipc
+  # Rendering (Vulkan through wgpu): the GPU's render nodes. The drivers come from the runtime's GL extensions.
+  - --device=dri
+  # Sound, through PulseAudio or PipeWire's PulseAudio socket (the game's ALSA output goes through it).
+  - --socket=pulseaudio
+  # Minecraft's services, the release downloads, multiplayer and Microsoft sign-in.
+  - --share=network
+  # No --filesystem: the launcher keeps its data in ~/.var/app/io.github.nihilitymeta.EventHorizon (instances, worlds,
+  # the game it downloads, Java), and file choosers go through the desktop portal. The sign-in secrets use the Secret portal.
+  # The package manager updates the launcher, not the launcher: the files in /app are read-only.
+  - --env=HORIZON_LAUNCHER_NO_SELF_UPDATE=1
+modules:
+  - name: event-horizon
+    buildsystem: simple
+    # The release's programs are already stripped, and the native mods are archives the game links against: the
+    # packager must not touch them.
+    no-debuginfo: true
+    build-options:
+      strip: false
+    build-commands:
+      # The programs and horizon-native-mods/ stay together: the game loads the mods from beside its executable.
+      - install -d /app/lib/event-horizon /app/bin
+      - cp -a payload/horizon-launcher payload/horizon-client payload/horizon-ctl payload/horizon-native-mods /app/lib/event-horizon/
+      - for program in horizon-launcher horizon-client horizon-ctl; do ln -s "../lib/event-horizon/$program" "/app/bin/$program"; done
+      - install -Dm644 payload/THIRD_PARTY_NOTICES.md /app/share/licenses/io.github.nihilitymeta.EventHorizon/THIRD_PARTY_NOTICES.md
+      - install -Dm644 io.github.nihilitymeta.EventHorizon.desktop /app/share/applications/io.github.nihilitymeta.EventHorizon.desktop
+      - install -Dm644 io.github.nihilitymeta.EventHorizon.Game.desktop /app/share/applications/io.github.nihilitymeta.EventHorizon.Game.desktop
+      - install -Dm644 io.github.nihilitymeta.EventHorizon.metainfo.xml /app/share/metainfo/io.github.nihilitymeta.EventHorizon.metainfo.xml
+      # Exported icons must be named after the app id.
+      - |
+        for size in 16x16 24x24 32x32 48x48 64x64 128x128 256x256 512x512; do
+          install -Dm644 "icons/$size/apps/horizon.png" "/app/share/icons/hicolor/$size/apps/io.github.nihilitymeta.EventHorizon.png"
+        done
+        install -Dm644 icons/scalable/apps/horizon.svg /app/share/icons/hicolor/scalable/apps/io.github.nihilitymeta.EventHorizon.svg
+    sources:
+      - type: dir
+        path: payload
+        dest: payload
+      - type: dir
+        path: icons
+        dest: icons
+      - type: file
+        path: io.github.nihilitymeta.EventHorizon.desktop
+      - type: file
+        path: io.github.nihilitymeta.EventHorizon.Game.desktop
+      - type: file
+        path: io.github.nihilitymeta.EventHorizon.metainfo.xml

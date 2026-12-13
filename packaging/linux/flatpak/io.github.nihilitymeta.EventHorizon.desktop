@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Event Horizon
+GenericName=Game launcher
+Comment=Install, prepare and play Event Horizon, Minecraft: Java Edition 26.3 rewritten in Rust
+Exec=horizon-launcher
+Icon=io.github.nihilitymeta.EventHorizon
+Terminal=false
+Categories=Game;
+# The launcher's window names itself horizon-launcher (its Wayland app id and X11 class).
+StartupWMClass=horizon-launcher
