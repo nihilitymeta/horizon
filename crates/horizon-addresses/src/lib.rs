@@ -20,8 +20,10 @@ pub const MINECRAFT_ISSUES: &str = "https://bugs.mojang.com";
 /// The front of a GitHub repository's address: the launcher reads a source's repository and its release
 /// links against it (`https://github.com/<owner>/<repo>/...`).
 pub const GITHUB_REPOSITORIES: &str = "https://github.com/";
-/// The GitHub repository whose main branch is trusted for prebuilt native-mod base commits.
-pub const HORIZON_GITHUB_REPO: &str = "horizon-rust/horizon";
+/// The GitHub repository whose [`HORIZON_GITHUB_BRANCH`] is trusted for prebuilt native-mod base commits.
+pub const HORIZON_GITHUB_REPO: &str = "nihilitymeta/horizon";
+/// Its trunk: the branch a base commit must descend from.
+pub const HORIZON_GITHUB_BRANCH: &str = "engine-work";
 
 /// Horizon's license and issue tracker, offered by the official build's Mods screen.
 pub const LICENSE: &str = "https://gitlab.com/horizon-rust/horizon/-/blob/main/LICENSE";
@@ -41,10 +43,6 @@ pub const MODPACK_DOWNLOAD_HOSTS: &[&str] = &[
     "gitlab.com",
     "maven.neoforged.net",
 ];
-
-/// The cosmetics service: cosmetics, emotes, "Show me as a Horizon player"
-/// (`HORIZON_COSMETICS_API` overrides it).
-pub const COSMETICS_API: &str = "https://cosmetics.playhorizon.dev";
 
 /// The performance viewer page a saved capture opens in (`HORIZON_PERF_VIEWER` overrides it).
 pub const PERF_VIEWER: &str = "https://playhorizon.dev/perf";
@@ -66,9 +64,6 @@ pub const COMMUNITY_DISCORD: &str = "https://discord.gg/playhorizon";
 /// The sponsoring hosting provider’s referral page.
 pub const HOSTING_PARTNER: &str = "https://my.sculkhosting.com/ref/horizon";
 
-/// The official cosmetics shop.
-pub const SHOP: &str = "https://playhorizon.dev/shop";
-
 /// The official launcher installer's product home.
 pub const LAUNCHER_ABOUT: &str = "https://playhorizon.dev";
 
@@ -88,4 +83,4 @@ pub const HORIZON_MIXINS_SOURCE: &str =
 /// Where the fork publishes each game build's mod SDK (`sdk-<build id>`) and the game releases
 /// whose `sdk.json` names their build; a release's tag and file follow. `HORIZON_SDK_BASE`
 /// overrides it.
-pub const SDK_RELEASES: &str = "https://github.com/horizon-rust/horizon/releases/download";
+pub const SDK_RELEASES: &str = "https://github.com/nihilitymeta/horizon/releases/download";

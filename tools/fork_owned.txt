@@ -182,12 +182,7 @@ keep launcher/src/native_mods/registry_generate.rs # an address the code still c
 keep launcher/src/refusals.rs # an address the code still calls or documents (update feed, mod registry, telemetry, official server, installers); replaced with the launcher rebrand
 keep launcher/src/rust_toolchain.rs # an address the code still calls or documents (update feed, mod registry, telemetry, official server, installers); replaced with the launcher rebrand
 keep launcher/src/server_list/tests.rs # an address the code still calls or documents (update feed, mod registry, telemetry, official server, installers); replaced with the launcher rebrand
-keep launcher/src/shop.rs # an address the code still calls or documents (update feed, mod registry, telemetry, official server, installers); replaced with the launcher rebrand
-keep launcher/src/shop/tests.rs # an address the code still calls or documents (update feed, mod registry, telemetry, official server, installers); replaced with the launcher rebrand
 keep launcher/src/telemetry.rs # an address the code still calls or documents (update feed, mod registry, telemetry, official server, installers); replaced with the launcher rebrand
-keep launcher/src/wardrobe.rs # an address the code still calls or documents (update feed, mod registry, telemetry, official server, installers); replaced with the launcher rebrand
-keep launcher/src/wardrobe_page.rs # an address the code still calls or documents (update feed, mod registry, telemetry, official server, installers); replaced with the launcher rebrand
-keep launcher/src/wardrobe_page/shop.rs # an address the code still calls or documents (update feed, mod registry, telemetry, official server, installers); replaced with the launcher rebrand
 keep nix/horizon-client.nix # an address the code still calls or documents (update feed, mod registry, telemetry, official server, installers); replaced with the launcher rebrand
 keep nix/horizon-engine.nix # an address the code still calls or documents (update feed, mod registry, telemetry, official server, installers); replaced with the launcher rebrand
 keep nix/horizon-prepare.nix # an address the code still calls or documents (update feed, mod registry, telemetry, official server, installers); replaced with the launcher rebrand
@@ -269,3 +264,12 @@ prune tests/test_install_ps1_signature.py
 prune tests/test_install_sh_signature.py
 prune tests/test_server_panels.py
 prune tests/test_release_key_copies.py
+
+prune crates/horizon-cosmetics/**
+prune crates/horizon-client/src/game/interface/cosmetics/**
+prune launcher/src/wardrobe.rs
+prune launcher/src/wardrobe/**
+prune launcher/src/wardrobe_page.rs
+prune launcher/src/wardrobe_page/**
+prune launcher/src/shop.rs
+prune launcher/src/shop/**

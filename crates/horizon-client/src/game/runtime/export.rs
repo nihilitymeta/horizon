@@ -186,7 +186,7 @@ fn allowed_while_running(words: &[&str]) -> bool {
             | ["profile", "client" | "server", "status"]
             | ["lan" | "friends" | "pad", "status"]
             | ["profile", "status", "--side", "client" | "server"]
-            | ["book" | "emote" | "gpu-passes" | "trace"]
+            | ["book" | "gpu-passes" | "trace"]
             | ["render-capture" | "parallel-tick" | "gpu-culling"]
             | ["section-draws" | "section-cull" | "section-sides" | "sculk"]
             | ["stats"]
@@ -1957,7 +1957,6 @@ mod tests {
             &["servers"],
             &["effects"],
             &["book"],
-            &["emote"],
             &["lan", "status"],
             &["friends", "status"],
             &["pad", "status"],
@@ -1980,7 +1979,6 @@ mod tests {
             &["connect", "server"],
             &["effect", "clear"],
             &["book", "next"],
-            &["emote", "stop"],
             &["lan", "close"],
             &["friends", "stop"],
             &["pad", "release"],

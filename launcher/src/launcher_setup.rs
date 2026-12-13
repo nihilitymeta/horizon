@@ -176,12 +176,6 @@ impl Launcher {
             sheet_tab: Default::default(),
             look: horizon_theme::glass::Glass::default_look(),
             menu_closed_at: None,
-            wardrobe: None,
-            wardrobe_marks: Default::default(),
-            wardrobe_reload: false,
-            shop: Default::default(),
-            shop_status: None,
-            shop_kept: None,
             // The first draw takes the launcher theme from Settings.
             restyle: true,
             background_error: None,
@@ -339,7 +333,6 @@ impl Launcher {
         this.fetch_startup_releases();
         this.mods_auto_update();
         this.fetch_links();
-        this.watch_shop(cx);
         if home::getting_ready_preview() {
             this.preparing = true;
             this.play_when_prepared = this
@@ -362,14 +355,6 @@ impl Launcher {
         if std::env::var("HORIZON_LAUNCHER_PAGE").as_deref() == Ok("edit-instance") {
             this.sheet_tab = glass_sheet::SheetTab::from_env().unwrap_or_default();
             this.open_instance_dialog(this.selected_instance().cloned());
-        }
-        if cfg!(debug_assertions)
-            && matches!(
-                std::env::var("HORIZON_LAUNCHER_PAGE").as_deref(),
-                Ok("wardrobe" | "shop")
-            )
-        {
-            this.wardrobe_preview();
         }
         // What the game and the launcher kept, if the player allows it and there is a server.
         this.mod_preview_from_env();
@@ -462,7 +447,6 @@ impl Launcher {
         }
         self.storage_counting = None;
         self.storage_visit += 1;
-        self.wardrobe_reload |= matches!(page, Page::Wardrobe | Page::Shop);
         // The glass look's Settings is a dialog over the page: opening or closing it keeps the
         // page under it as it was (its scroll, no fade).
         let dialog = self.theme.glass

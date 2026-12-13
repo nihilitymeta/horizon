@@ -527,9 +527,10 @@ impl GitHub {
                 self.api_request(
                     "GET",
                     &format!(
-                        "{}/repos/{}/compare/main...{base}",
+                        "{}/repos/{}/compare/{}...{base}",
                         self.at.api,
                         horizon_addresses::HORIZON_GITHUB_REPO,
+                        horizon_addresses::HORIZON_GITHUB_BRANCH,
                     ),
                 )
                 .query("per_page", "1"),

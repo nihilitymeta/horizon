@@ -315,7 +315,6 @@ impl Game<'_> {
             Screen::BlockEditor => self.block_editor = None,
             Screen::DebugOptions => self.debug_options = None,
             Screen::Mod => self.native_mod_screen = None,
-            Screen::EmoteWheel => self.close_emote_wheel(None),
             Screen::HudEditor => {
                 self.pvp.editor = None;
                 self.settings.save(&Self::options_path());

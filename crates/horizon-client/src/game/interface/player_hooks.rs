@@ -20,9 +20,6 @@ use std::sync::Arc;
 /// Registers the hooks of the Horizon parts still in this crate (cosmetics: spec #14091 step 5
 /// moves them out), and the key mappings those parts bind. Before the hooks are sealed.
 pub(crate) fn register() {
-    if let Err(e) = super::cosmetics::register() {
-        log::error!("Cosmetics: their hooks came too late: {e}");
-    }
     // Fullbright key mapping (#18700): always registered, as the emote key is.
     static FULLBRIGHT: &horizon_hooks::actions::Mappings =
         &[("key.fullbright", "key.keyboard.unknown", "misc")];
@@ -548,13 +545,11 @@ impl Game<'_> {
         if !engine::any() {
             return;
         }
-        self.cosmetics_say();
         let connection = self.remote.as_ref().map_or(0, |r| r.session.serial());
         let frame = Frame::new(connection, self.integrated.is_some());
         engine::frame(&frame, &mut HookStore(self));
         forget_meshes();
         let _ = SEE_THROUGH.try_with(|v| v.borrow_mut().clear());
-        self.cosmetics_frame();
     }
 
     /// Once a client tick in a world: the player's own emote, then the hooks.
@@ -563,11 +558,9 @@ impl Game<'_> {
             self.serving.is_none(),
             "a server thread calls no client hook"
         );
-        self.tick_emotes();
         if !engine::any() {
             return;
         }
-        self.cosmetics_say();
         let Some(remote) = self.remote.as_ref() else {
             return;
         };

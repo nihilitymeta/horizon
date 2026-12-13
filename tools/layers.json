@@ -60,7 +60,6 @@
     "horizon-shaders": "platform",
     "horizon-theme": "platform",
     "horizon-addresses": "horizon",
-    "horizon-cosmetics": "horizon",
     "horizon-discord": "horizon",
     "horizon-name-tag": "horizon",
     "horizon-friends": "horizon",
@@ -170,7 +169,6 @@
     "horizon-client-render -> horizon-polytone",
     "horizon-client-render -> horizon-shader-api",
     "horizon-client-render -> horizon-shaders",
-    "horizon-client -> horizon-cosmetics",
     "horizon-client -> horizon-telemetry"
   ]
 }
