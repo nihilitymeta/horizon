@@ -1,21 +1,21 @@
 # Script terminal comparison · EVE-99
 
-11 December 2026 · [Figma frame 2:2](https://www.figma.com/design/2dYgZLW5MdqgnBzGiK8W04/script-terminal?node-id=2-2) · engine 2da4a66a65 with the EVE-83 and EVE-90 changes · wetware-circuits-test 9b65e4f815 · Podman, Xvfb, Vulkan llvmpipe, 1× UI scale. The Figma plugin did not expose a revision ID or a REST export. The reference PNG has SHA-256 `82a71062ab1da065ae8899bcc6e93700dd8fa1aed7a5b6a195c3c3ce76c9240e`.
+11 December 2026 · [Figma frame 2:2](https://www.figma.com/design/2dYgZLW5MdqgnBzGiK8W04/script-terminal?node-id=2-2) · engine base `2da4a66a65` plus local heads `ee8e0987` (EVE-83 / #158) and `05731f4a` (EVE-90 / #159) · wetware-circuits-test `9b65e4f815` · Podman, Xvfb, Vulkan llvmpipe, 1× UI scale. The Figma plugin did not expose a revision ID or a REST export. The reference PNG has SHA-256 `82a71062ab1da065ae8899bcc6e93700dd8fa1aed7a5b6a195c3c3ce76c9240e`. This folder is a snapshot: the scratch fixture mod, wetware assets and `rects.json` are not in the repo, so the comparison cannot be rerun from this tree alone.
 
 ## Original conversion
 
 ![Figma](reference.png)
 ![Engine](original.png)
 
-Follow the [conversion guide](../figma-to-screen.md) with the wetware IBM Plex Mono fonts and no layer overrides. See the [converter warnings](warnings). Run the fixture as an enabled folder mod in a disposable game with the players power granted. Use `horizon-ctl screen-open horizon_parasite_mod:raw` at 880 × 466 and compare screen-inspect with rects.json in preorder. The screen definition is unchanged from the converter. The expanded and collapsed chevron sprite names map to the wetware down and right PNGs.
+Follow the [conversion guide](../figma-to-screen.md) with the wetware IBM Plex Mono fonts and no layer overrides. See the [converter warnings](warnings) (plain text, no extension). Run the fixture as an enabled folder mod in a disposable game with the players power granted. Use `horizon-ctl screen-open horizon_parasite_mod:raw` at 880 × 466 and compare `screen-inspect` with the converter's `--rects-out` file in preorder (that file was not committed here; only [differences.json](differences.json) remains). The screen definition is unchanged from the converter. The expanded and collapsed chevron sprite names map to the wetware down and right PNGs.
 
 **113 of 120** comparable rectangles match within 2 dp on every component. Another 49 nodes are split text runs without individual reference rectangles. See [the recorded differences](differences.json) for the seven exceptions.
 
 | Area | Expected and observed | Explanation |
 |---|---|---|
 | Folder text and spacing | scripts is 36 × 9 instead of 40 × 15. lib is 11 × 9 instead of 14 × 15. Their add buttons and icons shift left by 4 and 3 dp. | Assets. The two warnings identify missing Inter Semi Bold. The mod ships IBM Plex Mono. Map or supply the folder font. |
-| Code line 6 | 332 instead of 328 dp wide | Converter splits highlighted text into separately measured runs. The discrepancy is consistent with rounding. No overlap observed. |
-| Borders and icons | Sidebar and editor dividers align. The bottom green edge is absent in the game. Fine icon strokes look heavier. | The last row ends at y=467 in the design coordinates, outside the 466 dp frame. Check the frame height and border inset. The game uses raster sprites in place of Figma vectors. |
+| Code line 6 | 332 instead of 328 dp wide | Measured converter drift: highlighted text is split into separately measured runs (each width rounded up), so a 4 dp gap is past the 2 dp match tolerance. No overlap observed. |
+| Borders and icons | Sidebar and editor dividers align. The bottom green edge is absent in the game. Fine icon strokes look heavier. | The last row ends at y=467 in the design coordinates, outside the 466 dp frame (likely a frame-height / border-inset mismatch). The game uses raster sprites in place of Figma vectors. |
 | Smaller viewport | At 720 × 400 the root stays 880 × 466 at (−80, −33), cropping tabs, sidebar and footer. | Fixed dimensions in the converted root. A responsive version needs flexible sizing. This test used a separate launch. |
 
 ![Smaller viewport](small.png)

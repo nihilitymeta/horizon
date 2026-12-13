@@ -59,8 +59,9 @@ horizon-ctl screen-inspect                  # every node's rect as the game lays
 horizon-ctl screen-reload my_mod            # after editing the file: swap it in without a restart
 ```
 
-Compare `screen-inspect`'s rects with `rects.json`. On the Script terminal, 111 of 120 rects landed within 2 dp
-of Figma's; the rest were a font Figma had and the mod didn't, and code lines split into coloured runs.
+Compare `screen-inspect`'s rects with `rects.json`. On the Script terminal snapshot in
+[`script-terminal/`](script-terminal/README.md), 113 of 120 rects landed within 2 dp of Figma's; the rest were
+a font Figma had and the mod didn't, and code lines split into coloured runs.
 
 ## 5. Make it live
 
