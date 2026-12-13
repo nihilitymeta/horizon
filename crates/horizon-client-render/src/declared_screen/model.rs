@@ -18,9 +18,39 @@ pub struct Expanded {
     pub entries: Vec<Option<u32>>,
 }
 
-/// Replaces the keys of `model` that `patch` names with its values.
-pub fn patch(model: &mut Compound, patch: Compound) {
-    model.extend(patch);
+/// Replace top-level keys atomically. The retained model must fit in one Model message,
+/// including the one-byte kind. Keep the old model available until editor binds validate.
+pub fn patched(model: &Compound, patch: Compound) -> Option<Compound> {
+    let mut next = model.clone();
+    next.extend(patch);
+    let tag = Tag::Compound(next);
+    let bytes =
+        horizon_core::nbt::write_network(&tag, horizon_core::nbt::Limits::network()).ok()?;
+    match tag {
+        Tag::Compound(next) if bytes.len() < horizon_protocol::ui_screen::MAX_MODEL_BYTES => {
+            Some(next)
+        }
+        _ => None,
+    }
+}
+
+/// Only editor text binds may join a list of UTF-8 chunks. Other binds stay scalar.
+pub fn editor_text(model: &Compound, bind: &str) -> Option<String> {
+    match lookup(model, bind) {
+        Some(Tag::String(s)) => Some(s.to_string_lossy()),
+        Some(Tag::List(parts)) => {
+            let mut text = String::new();
+            for part in parts {
+                let Tag::String(s) = part else { return None };
+                text.push_str(&s.to_string_lossy());
+                if text.len() > horizon_protocol::ui_action::MAX_SAVE_BYTES {
+                    return None;
+                }
+            }
+            Some(text)
+        }
+        _ => Some(String::new()),
+    }
 }
 
 /// The tag a `model.<key>...` bind names: each key a compound's key, or a list's index (digits,
@@ -238,9 +268,45 @@ mod tests {
     }
 
     #[test]
+    fn retained_budget_counts_distinct_keys_but_replacements_release_space() {
+        let large = || Tag::ByteArray(vec![0; 550_000]);
+        let model = patched(&Compound::new(), [("a".into(), large())].into()).unwrap();
+        let second = [("b".into(), large()), ("title".into(), Tag::Int(1))].into();
+        assert!(patched(&model, second).is_none());
+        assert_eq!(model, [("a".into(), large())].into());
+        assert!(patched(&model, [("a".into(), large())].into()).is_some());
+    }
+
+    #[test]
+    fn editor_reopens_a_save_at_the_byte_limit_without_changing_other_binds() {
+        use horizon_protocol::{ui_action, ui_screen};
+        let chunk = "abc\t界\n".repeat(4095);
+        let mut chunks = vec![Tag::String(chunk.as_str().into()); 8];
+        let tail = "x".repeat(ui_action::MAX_SAVE_BYTES - 8 * chunk.len());
+        chunks.push(Tag::String(tail.as_str().into()));
+        let expected = chunk.repeat(8) + &tail;
+        let patch = [("text".into(), Tag::List(chunks.clone()))].into();
+        let bytes = ui_screen::encode(&ui_screen::Message::Model { patch }).unwrap();
+        let ui_screen::Message::Model { patch } = ui_screen::decode(&bytes).unwrap() else {
+            panic!()
+        };
+        let model = patched(&Compound::new(), patch).unwrap();
+        assert_eq!(value(&model, "model.text"), None);
+        let text = editor_text(&model, "model.text").unwrap();
+        let buffer = crate::code_editor::Buffer::new(&text, 4);
+        assert_eq!(buffer.text(), expected);
+        assert!(
+            ui_action::save_parts("test:screen", "editor", "notes.lua", &buffer.text()).is_ok()
+        );
+        chunks.push(Tag::String("!".into()));
+        let oversized = [("text".into(), Tag::List(chunks))].into();
+        assert!(editor_text(&oversized, "model.text").is_none());
+    }
+
+    #[test]
     fn a_patch_replaces_only_the_keys_it_names() {
-        let mut m = model(2);
-        patch(&mut m, [("title".into(), Tag::String("new".into()))].into());
+        let m = model(2);
+        let m = patched(&m, [("title".into(), Tag::String("new".into()))].into()).unwrap();
         assert_eq!(value(&m, "model.title"), Some(Bound::Text("new".into())));
         assert_eq!(value(&m, "model.files.1.depth"), Some(Bound::Number(1.0)));
     }

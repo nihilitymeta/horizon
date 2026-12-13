@@ -248,32 +248,37 @@ impl Game<'_> {
             Some(declared_screen::Bound::Text(text)) => text,
             _ => String::new(),
         };
-        let editor_binds: Vec<(String, String, String, String, Option<String>)> =
-            editors::model_binds(&open.screen)
-                .into_iter()
-                .map(|(id, bind, document)| {
-                    let before_text = text(&open.model, &bind);
-                    let before_document = document
-                        .as_deref()
-                        .map(|bind| text(&open.model, bind))
-                        .unwrap_or_default();
-                    (id, bind, before_text, before_document, document)
-                })
-                .collect();
-        model::patch(&mut open.model, patch);
-        let (screen, entries) = shown(&open.declared, &open.model);
-        open.screen = screen;
-        open.entries = entries;
-        for (id, bind, before_text, before_document, document) in editor_binds {
-            let now_text = text(&open.model, &bind);
-            let now_document = document
-                .as_deref()
-                .map(|bind| text(&open.model, bind))
-                .unwrap_or_default();
-            if editors::model_changed(&before_text, &before_document, &now_text, &now_document)
-                && let Some(editor) = open.editors.get_mut(&id)
-            {
-                editor.buffer.load(&now_text);
+        let Some(next) = model::patched(&open.model, patch) else {
+            log::debug!("Horizon: refused oversized declared screen model");
+            return;
+        };
+        let mut reloads = Vec::new();
+        for (id, bind, document) in editors::model_binds(&open.screen) {
+            let Some(now_text) = model::editor_text(&next, &bind) else {
+                log::debug!("Horizon: refused invalid editor chunks");
+                return;
+            };
+            let before_text = model::editor_text(&open.model, &bind).unwrap_or_default();
+            let document_of = |model| {
+                document
+                    .as_deref()
+                    .map(|key| text(model, key))
+                    .unwrap_or_default()
+            };
+            if editors::model_changed(
+                &before_text,
+                &document_of(&open.model),
+                &now_text,
+                &document_of(&next),
+            ) {
+                reloads.push((id, now_text));
+            }
+        }
+        open.model = next;
+        (open.screen, open.entries) = shown(&open.declared, &open.model);
+        for (id, text) in reloads {
+            if let Some(editor) = open.editors.get_mut(&id) {
+                editor.buffer.load(&text);
             }
         }
     }
