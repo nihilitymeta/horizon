@@ -42,7 +42,7 @@ pub fn trusted_keys() -> Vec<PublicKey> {
     trusted_keys_for("horizon-rust/horizon")
 }
 
-/// Repository-scoped release trust: `release-keys.txt` for horizon-rust/horizon. Any other repository has no
+/// Repository-scoped release trust: `release-keys.txt` for upstream/horizon. Any other repository has no
 /// trusted keys, so its downloads fail closed.
 pub fn trusted_keys_for(repository: &str) -> Vec<PublicKey> {
     parse_keys(repository_keys(repository, KEYS)).unwrap_or_default()
@@ -435,7 +435,7 @@ pub fn legacy_digest(tag: &str, asset: &str) -> Option<&'static str> {
     legacy_digest_for("horizon-rust/horizon", tag, asset)
 }
 
-/// Historical pins belong to horizon-rust/horizon only: no other repository has unsigned game-release history.
+/// Historical pins belong to upstream/horizon only: no other repository has unsigned game-release history.
 pub fn legacy_digest_for(repository: &str, tag: &str, asset: &str) -> Option<&'static str> {
     if repository != "horizon-rust/horizon" {
         return None;

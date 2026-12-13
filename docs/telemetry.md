@@ -93,7 +93,7 @@ The server keeps sessions in memory only, never on disk, and never with the send
 { "playing": 1243, "lan": 87, "versions": { "v2026.10.22": 1102, "other": 141 }, "platforms": { "linux": 301, "macos": 238, "windows": 704 } }
 ```
 
-Once a minute the server writes down only those totals (playing, LAN, per platform; no session, version or address) for the history at [playhorizon.dev/stats](https://playhorizon.dev/stats): every minute for 7 days, then per hour (average and peak) for 90 days, then per day (average and peak) for good. `GET /v1/live/history?range=24h|7d|30d|all` serves it (`&series=official`: the official server's count instead, below):
+Once a minute the server writes down only those totals (playing, LAN, per platform; no session, version or address) for the history at playhorizon.dev/stats: every minute for 7 days, then per hour (average and peak) for 90 days, then per day (average and peak) for good. `GET /v1/live/history?range=24h|7d|30d|all` serves it (`&series=official`: the official server's count instead, below):
 
 ```json
 { "source": "players", "range": "24h", "step": 300, "from": 1793404800, "to": 1793491260,
@@ -118,7 +118,7 @@ writes a sentence, sees the whole issue as it will be posted, and clicking Send 
 
 The game fills in the technical part itself, scrubbed as the rest of this page says (`scrub::Scrubber`): no
 account, UUID, install ID, server address, world name or coordinates. `POST /v1/report` on the telemetry server
-takes it and opens a public issue in horizon-rust/horizon:
+takes it and opens a public issue in upstream/horizon:
 
 | Field | Needed | What |
 |---|---|---|
@@ -157,7 +157,7 @@ notifications.
 - `GET /v1/live/history?range=24h|7d|30d|all&series=players|official`: the live count, or the official server's, over time (above).
 - `POST /v1/report`: a bug report from the game, opened as a GitHub issue ([above](#bug-reports-from-the-game)).
 
-Public output never holds a raw hardware value, only these classes (`src/classes.rs`, the same in the website's `scripts/benchmarks.mjs`, horizon-rust/horizon-site), and a class is published only with at least 3 different installs:
+Public output never holds a raw hardware value, only these classes (`src/classes.rs`, the same in the website's `scripts/benchmarks.mjs`, upstream/horizon-site), and a class is published only with at least 3 different installs:
 
 | Breakdown | Classes |
 |---|---|

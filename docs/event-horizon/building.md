@@ -5,10 +5,16 @@ developer tools compiled in. Build that, not the platform's or upstream Horizon'
 
 ## The toolchain
 
-The Rust release is pinned in `rust-toolchain.toml` (1.100.1 at the time of writing), the same one the `event horizon
-release` workflow installs. rustup fetches it on the first `cargo` call, in `launcher/` too. To move it, change the file
-and the workflow together. `tools/ci/rust-version` is a different pin: the release the launcher downloads for players'
-native-mod builds, with a SHA-256 per component in `launcher/src/rust_toolchain.rs`.
+The Rust release is pinned in `rust-toolchain.toml` (1.100.1 at the time of writing). rustup fetches it on the first
+`cargo` call, in `launcher/` too. The same release is pinned in three more places, and they move together:
+
+1. `.github/workflows/event-horizon-release.yml` (`toolchain:`).
+2. `tools/ci/rust-version`, which the launcher's native-mod toolchain and `cargo-horizon-mod` read.
+3. `launcher/src/rust_toolchain.rs`: `DIST` (the date folder on static.rust-lang.org that holds the release) and a
+   SHA-256 and byte size for each of `rustc`, `cargo`, `rust-std` and (Windows) `rust-mingw` on the five host targets.
+   Take them from `https://static.rust-lang.org/dist/channel-rust-<version>.toml`, whose `date` is the folder.
+
+`tests/test_rust_pin.py` fails when the first three disagree.
 
 ## The programs
 

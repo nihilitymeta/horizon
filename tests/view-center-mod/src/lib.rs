@@ -1,4 +1,4 @@
-//! An in-game check of `PlayerRef::set_view_center` (horizon-rust/horizon#19219), as a camera mod
+//! An in-game check of `PlayerRef::set_view_center` (upstream/horizon#19219), as a camera mod
 //! uses it. Chat `view <chunk x> <chunk z>`: the server streams the chunks around that chunk to
 //! you, and your camera looks down on it from above, while you stay where you are. `view off`
 //! puts both back on you. Works in single player, for a LAN host and for a LAN guest

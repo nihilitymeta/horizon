@@ -3,8 +3,7 @@
 A player's own AI agent (Claude Code, Codex, Cursor, any MCP client) or a script can do
 everything a player does with the mouse and keyboard, in the launcher and in the game. This page
 covers developers: the surfaces, the full inventory, and the rules every new command follows.
-Players read [Control Horizon with your AI agent](https://playhorizon.dev/docs/agents)
-(playhorizon.dev/docs/agents).
+Players-facing instructions for driving the game with an agent are not kept here.
 
 The command lists are generated, so they can't drift:
 
@@ -223,7 +222,7 @@ turn the switch off.
   game with no display, no window and no GPU: it runs where no display server is (an SSH session,
   a server) and runs its own loop instead of winit's (`game/runtime/headless.rs`), one frame a tick. It
   plays through these commands only; commands that need the screen's pixels (`screenshot`, clicks
-  at GUI points) answer with an error ([#4951](https://github.com/horizon-rust/horizon/issues/4951)).
+  at GUI points) answer with an error (upstream/horizon#4951).
 
 ## Design rules for a new command
 
@@ -408,7 +407,7 @@ A recording is one folder, a bundle is that folder plus the logs in one zip:
 ### Panorama: a 360-degree capture that shows only the world
 
 `horizon-ctl panorama PATH [--size N] [--format cube|equirect]` (and the client host's `panorama`
-for mods, [#18680](https://github.com/horizon-rust/horizon/issues/18680)) looks all the way round
+for mods, upstream/horizon#18680) looks all the way round
 from the player's eye without anyone seeing it happen. The renderer draws the six 90-degree cube
 faces (vanilla's panoramic camera is 90 degrees, `Camera.calculateFov`) as **world views**
 (`gfx/world_views.rs`), one face on each of six frames, so no frame takes six times as long. A
@@ -469,7 +468,7 @@ once the destination has settled.
 `HORIZON_STILL=1` (a dev switch, off by default) makes a frozen scene draw the same frame in every
 run, pixel for pixel, on the same build, GPU and driver: a change's before and after are then
 compared by a pixel diff, not by eye, where two runs otherwise differ by a shade or two over much
-of the frame ([#8750](https://github.com/horizon-rust/horizon/issues/8750)).
+of the frame (upstream/horizon#8750).
 
 - The world starts frozen (`/tick freeze`) before its first tick, on the server and the client:
   how many ticks run while the world loads differs between runs, and the torch flicker and the

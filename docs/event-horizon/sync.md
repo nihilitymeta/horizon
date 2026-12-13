@@ -1,6 +1,6 @@
 # Taking a new upstream version into Event Horizon
 
-Event Horizon is a fork of the upstream project (`horizon-rust/horizon`). It keeps its own crates
+Event Horizon is a fork of the upstream project (`upstream/horizon`). It keeps its own crates
 (the `event-horizon*` crates, listed in `tools/layers.json`) and makes a small number of edits to
 files that upstream owns. A sync brings upstream's newer commits into a branch of this fork, keeps
 those edits, regenerates what is generated from the mod API, and runs the checks.
@@ -82,8 +82,14 @@ For each conflict that is left:
 - **Language and JSON files that both sides changed**: this tree has no union scripts. Merge them by
   hand, then run the checks in section 6.
 
-After the conflicts, `python3 tools/fork_sync.py links --fix` unlinks relative links that now point at pruned pages;
-it prints each one, and it is the same fix this fork applied once to 38 upstream docs.
+After the conflicts, run both of these and commit what they change:
+
+- `python3 tools/fork_sync.py links --fix` unlinks relative links that now point at pruned pages.
+- `python3 tools/fork_sync.py refs --fix` rewrites what upstream's new text says about itself: a link to its repository,
+  site or chat becomes plain text, and an issue reference to its repository becomes `upstream/horizon#123`. Only the README names
+  upstream. What it cannot rewrite it prints: the address of a service the code still calls, a test fixture. Rewrite it
+  by hand, or list the file in `tools/fork_owned.txt` as `keep <path> # why` (the existing `keep` lines are the
+  inventory of upstream hosts the code still names, to be replaced as the launcher is rebranded).
 
 Record each conflict's disposition in `docs/event-horizon/sync-reports/<name>.md`, one line per file, as
 `docs/event-horizon/sync-reports/c09.md` does: what upstream changed, what the fork kept, and what was left out and why.
@@ -217,9 +223,11 @@ the matching line first.
   again at hand-off. Upstream installs only what its signed releases list names, and Event Horizon's releases are on
   no Horizon list; ours are pinned at the SHA-256 GitHub gives for the asset instead. Added in the 2026-12-10 sync.
 - `launcher/src/update_handoff.rs`: `install` checks an Event Horizon stage with `offered_event_horizon_stage` (one `if`).
+- `launcher/src/rust_toolchain.rs` (`DIST` and the component checksums), `tools/ci/rust-version` and
+  `tests/test_native_dylib_probe.py` (reads the pin instead of `1.99.1`): the Rust pin of `docs/event-horizon/building.md`.
+  If upstream moves `tools/ci/rust-version`, keep ours until the table is refreshed with it.
 - Docs and tooling the fork edited without owning (re-applied by a sync if upstream touches the same lines): the
-  relative links `tools/fork_sync.py links --fix` unlinked in about 38 upstream docs; `docs/translations.md` and
-  `.claude/skills/vanilla-parity/SKILL.md` (Discord wording); `tools/ci/test_scope.py`, `tools/ci/rust_changes.py`,
+  relative links `tools/fork_sync.py links --fix` unlinked in about 38 upstream docs; `.claude/skills/vanilla-parity/SKILL.md` (Discord wording); `tools/ci/test_scope.py`, `tools/ci/rust_changes.py`,
   `tests/test_ci_rust_changes.py`, `tests/test_frame_identity.py` and `tools/test_frame_identity_parity.py` (the
   removed ATM table); `crates/horizon-port-pack/src/{classify,inventory,lib}.rs` (`Known::none` instead of the ATM10
   table); `.gitattributes` (the fork-owned block, and the `paper-ledger` merge line removed).

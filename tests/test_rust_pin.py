@@ -10,6 +10,11 @@ class RustPinTests(unittest.TestCase):
     def test_the_pin_is_one_exact_release(self):
         self.assertRegex((ROOT / "tools/ci/rust-version").read_text(), r"^\d+\.\d+\.\d+\n?$")
 
+    def test_the_pin_is_the_toolchain_file_and_the_release_workflow(self):
+        pin = (ROOT / "tools/ci/rust-version").read_text().strip()
+        self.assertIn(f'channel = "{pin}"', (ROOT / "rust-toolchain.toml").read_text())
+        self.assertIn(f"toolchain: {pin}", (ROOT / ".github/workflows/event-horizon-release.yml").read_text())
+
     def test_the_launcher_and_wasm_toolchains_read_the_pin(self):
         for path, include in (("launcher/src/rust_toolchain.rs", '"../../tools/ci/rust-version"'),
                               ("crates/cargo-horizon-mod/src/wasm.rs", '"../../../tools/ci/rust-version"')):

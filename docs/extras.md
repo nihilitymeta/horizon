@@ -97,7 +97,7 @@ in Controls, and adding one would put a non-vanilla mapping into `options.txt`.
 ### Moved to native mods
 
 The **FPS counter**, **Keystrokes**, **Zoom** and the **Minimap** are official native mods now (in
-horizon-rust/horizon-mods under `native/<name>/`, installing.md), with the same look and
+upstream/horizon-mods under `native/<name>/`, installing.md), with the same look and
 options. Players install them from the launcher's Mods page, and the launcher builds them into the game
 (modding/src/how-to/native-mods.md). The game keeps
 the hook points they use (`crates/horizon-client/src/game/native_hooks/`), and `horizon-extras.txt` keeps the old

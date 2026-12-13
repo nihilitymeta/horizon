@@ -3,7 +3,7 @@
 The service behind the registry's submission form (`playhorizon.dev/mods/submit`). A creator signs in with GitHub and
 **lists a project by its GitHub repository and a page** (`repo` plus name, summary, licence...): the service checks that the
 repository is public and opens a pull request adding `mods/<id>.toml` to
-[horizon-rust/horizon-mods](https://github.com/horizon-rust/horizon-mods), where a reviewer reads the repository once.
+upstream/horizon-mods, where a reviewer reads the repository once.
 **It takes no versions for such a project**: they are the repository's GitHub releases, read and checked by that
 repository's CI with no pull request ("publish a GitHub release in <repo>", a 409). Projects listed before that
 (no `repo`) can still be sent as a file: the service runs the file's own checks
@@ -80,7 +80,7 @@ REGISTRY_PUBLIC_URL=http://localhost:4173 REGISTRY_SESSION_KEY=... GITHUB_CLIENT
 | `GITHUB_BOT_TOKEN` | Fine-grained, the registry repository only: the permissions below. Not needed while the App is set |
 | `REGISTRY_APP_ID`, `REGISTRY_APP_INSTALLATION_ID`, `REGISTRY_APP_KEY_FILE` | The service's GitHub App (below): its App ID or client ID, its installation's number, and the path of its private key (`.pem`). All three or none: only some of them stops the service at start |
 | `REGISTRY_UPDATE_KEY` | Optional, random, 32 characters or more: signs owner updates' trailers (below). Unset: every update waits for a reviewer. The same value is the secret `REGISTRY_UPDATE_KEY` of horizon-mods |
-| `REGISTRY_REPO` | Default `horizon-rust/horizon-mods` |
+| `REGISTRY_REPO` | Default `upstream/horizon-mods` |
 | `REGISTRY_DB` | The ratings' SQLite file: default `/data/registry.sqlite3`, the volume |
 | `PORT` | Default 8080 |
 | `HOST` | Default `0.0.0.0` |
@@ -108,7 +108,7 @@ put the key file where the service user can read it (mode 0400), add the three v
 restart: `GITHUB_BOT_TOKEN` may stay. To switch back, remove the three variables and restart. A pull request opened
 before the switch keeps its author.
 
-Native build dispatches also need to read commit comparisons in `horizon-rust/horizon` as the
+Native build dispatches also need to read commit comparisons in `upstream/horizon` as the
 bot, token or App. The game repository is public, and GitHub lets both a fine-grained token and an
 App installation token read a public repository outside the ones they were given, so neither needs
 access to it, nor the App an installation there. If the comparison cannot be read, the registry

@@ -1,5 +1,5 @@
 //! A relative player teleport moves both ends of the frame interpolation
-//! (horizon-rust/horizon#20905): `setValuesFromPositionPacket` puts the old
+//! (upstream/horizon#20905): `setValuesFromPositionPacket` puts the old
 //! position through `PositionMoveRotation.calculateAbsolute` too, so a relative
 //! axis keeps the movement the tick made and an absolute one snaps.
 use super::tests::connect_menu_test;

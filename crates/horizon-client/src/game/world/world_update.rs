@@ -564,7 +564,7 @@ impl Game<'_> {
 }
 
 /// The chunk the window meshes and draws around: the player's own, unless the server centred
-/// their chunk cache well away from them (a mod's view centre, horizon-rust/horizon#19219), where
+/// their chunk cache well away from them (a mod's view centre, upstream/horizon#19219), where
 /// the chunks it sends are. Within two chunks it is the player's: the cache centre lags a move
 /// across a chunk border by a tick, and vanilla's view area follows the camera there anyway.
 pub(in crate::game) fn view_center(own: (i32, i32), cache: (i32, i32)) -> (i32, i32) {

@@ -5326,7 +5326,7 @@ fn leaving_a_realm_returns_to_realms_and_a_server_to_its_list() {
     });
 }
 
-/// horizon-rust/horizon#21331: a server's mannequin crouches by its pose (a
+/// upstream/horizon#21331: a server's mannequin crouches by its pose (a
 /// later shared-flags packet keeps it crouched) and the client's entity tick
 /// swims it forward in the swimming pose.
 #[test]

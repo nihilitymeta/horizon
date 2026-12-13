@@ -1,4 +1,4 @@
-//! A mannequin is drawn in its `pose` (horizon-rust/horizon#21331): crouching
+//! A mannequin is drawn in its `pose` (upstream/horizon#21331): crouching
 //! bent (Entity.isCrouching is the pose), swimming and fall_flying lying
 //! forward (LivingEntity.isVisuallySwimming), sleeping on its back the way its
 //! body faces when no bed gives the direction (LivingEntityRenderer.setupRotations).

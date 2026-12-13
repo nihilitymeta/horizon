@@ -2,7 +2,7 @@
 
 What another launcher (Prism Launcher, MultiMC, ATLauncher, Modrinth App, HMCL or your own) needs to start Horizon:
 the options `horizon-client` takes, how it hands over an account, and how it ends. `horizon-launcher` is the
-reference implementation. Proposed in horizon-rust/horizon#3545.
+reference implementation. Proposed in upstream/horizon#3545.
 
 ## Overview
 

@@ -1,5 +1,5 @@
 //! `CustomHeadLayer` draws the head slot only on the renderers that add one, under their own
-//! `Transforms` (horizon-rust/horizon#20914): a creeper, pig or enderman wearing a pumpkin shows
+//! `Transforms` (upstream/horizon#20914): a creeper, pig or enderman wearing a pumpkin shows
 //! nothing on its head, a sulfur cube wears the skull it swallowed, and a villager's worn item
 //! sits higher than the wandering trader's.
 use super::Game;

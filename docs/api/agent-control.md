@@ -1,8 +1,7 @@
 # Agent control API
 
 How a program drives a running game: an AI agent through MCP, a script through `horizon-ctl`, a test through the
-control socket. Design and inventory: [agent-control.md](../agent-control.md); for players:
-[playhorizon.dev/docs/agents](https://playhorizon.dev/docs/agents).
+control socket. Design and inventory: [agent-control.md](../agent-control.md).
 
 ## Overview
 

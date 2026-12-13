@@ -1,5 +1,5 @@
 name: perf-wasm
-# The site consumes this reader bundle from horizon-rust/horizon-site.
+# The site consumes this reader bundle from upstream/horizon-site.
 on:
   push:
     branches: [main]

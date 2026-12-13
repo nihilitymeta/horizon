@@ -694,7 +694,7 @@ fn another_guests_live_merchant_session_is_visible_during_a_turn() {
     });
 }
 
-/// The passenger walk (horizon-rust/horizon#8383) keeps arismoko/horizon#228's host visibility.
+/// The passenger walk (upstream/horizon#8383) keeps arismoko/horizon#228's host visibility.
 #[test]
 #[ignore = "daily"]
 fn another_guest_follows_a_vehicle_teleported_during_a_turn() {

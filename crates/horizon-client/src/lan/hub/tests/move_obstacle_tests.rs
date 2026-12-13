@@ -1,4 +1,4 @@
-//! horizon-rust/horizon#20683: a guest's move collides with what vanilla's server replays it
+//! upstream/horizon#20683: a guest's move collides with what vanilla's server replays it
 //! against in `handlePlayerPositionChange`, beyond the blocks: the entities that
 //! `canBeCollidedWith` a player and the world border's walls.
 use super::*;

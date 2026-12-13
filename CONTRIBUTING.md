@@ -1,6 +1,6 @@
 # Contributing to Event Horizon
 
-Event Horizon is a fork of [Horizon](https://github.com/horizon-rust/horizon): Minecraft: Java Edition 26.3 rewritten in
+Event Horizon is a fork of Horizon: Minecraft: Java Edition 26.3 rewritten in
 Rust, plus a Luau modding host and developer tools. Two rules shape the work. Anything that is vanilla **plays like
 vanilla** ([vanilla first, then better](#vanilla-first-then-better)), and anything new is **built from a blocked need**,
 not for completeness ([docs/event-horizon/DIRECTION.md](docs/event-horizon/DIRECTION.md)).
@@ -100,8 +100,9 @@ what players and other code will see, and the tests or harnesses that prove it. 
 
 ### Translations
 
-Most translations were written by machine and stay marked unreviewed until someone who speaks the language checks them.
-Never mark machine-written text as reviewed ([docs/translations.md](docs/translations.md)).
+Event Horizon's own work is in English. Add and change text in `en_us.json` (game) and in the English sentence of `tr("…")`
+(launcher) only. Don't add a translation, machine-written or not, and don't edit another language's file; a string a language
+lacks shows in English. The existing translation files are upstream's and stay as they are.
 
 ## Licence
 

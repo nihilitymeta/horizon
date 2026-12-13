@@ -21,7 +21,7 @@ Most translations were written by machine. A translated entry is *unreviewed* un
 who speaks the language has read it: `tools/lang_review/{game,launcher}/<code>.json` records
 the text a person wrote or checked, key for key, and any other entry, or one whose text changed
 since, counts as unreviewed. Players see no difference; the record is for reviewers
-(docs/translations.md).
+(the rules below).
 
     python3 tools/lang_coverage.py                 # every file, both folders, most complete first
     python3 tools/lang_coverage.py --lang es_es es # only those file stems
@@ -183,7 +183,7 @@ def stray_controls(english: str, text: str) -> list[str]:
         c not in english if c == "\t" or c in BIDI_CONTROLS else unicodedata.category(c) == "Cc")})
 
 
-# What a translated string may carry beyond its English text (docs/translations.md, "Rules"). The
+# What a translated string may carry beyond its English text (its "Rules"). The
 # text comes from an open Crowdin project, so the limits assume a hostile writer. `lang.rs`'s
 # bundled-file test applies the same rules; `tests/fixtures/translation_text_rules.json` pins both.
 LENGTH_FACTOR = 4  # at most this many times the English length, in characters...

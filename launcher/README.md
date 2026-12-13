@@ -13,7 +13,7 @@ The opening, then Play ([clip](docs/opening.webm)):
 
 ## What it does
 
-- **Versions**: lists the published builds of horizon-rust/horizon (the current Nightly, the last
+- **Versions**: lists the published builds of upstream/horizon (the current Nightly, the last
   week's, then the releases from before), installs the build for this platform into its own
   folder, and removes it again. **Import a game build…** takes a `horizon-client` you have (one
   built on your fork's Actions, or the zip holding it) and installs it as `imported-<date>-<sha>`:
@@ -182,8 +182,8 @@ The opening, then Play ([clip](docs/opening.webm)):
   `settings background PATH|default`.
 - **Language**: 87 languages (English plus 86 translation tables in `launcher/lang/<code>.json`).
   The window follows the system's language unless the player picks one in Settings → Launcher
-  (each named in itself); a string a table lacks shows in English. Translations are Horizon's own
-  ([docs/translations.md](../docs/translations.md)); a test fails when
+  (each named in itself); a string a table lacks shows in English. Event Horizon writes English only
+  and leaves the tables as they are; a test fails when
   the code asks `tr("…")` for a string a table lacks, or a table keeps one the code dropped.
   `horizon-launcher settings language system|<code>` (for example `en`, `fr`, `de`, `zh`, `pt-br`).
 - **Console**: Home's Console shows the game's output of this run as it comes: a search (every

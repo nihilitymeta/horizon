@@ -5,12 +5,15 @@ tools/fork_owned.txt is the one list:
 
     ours  <file>      a file the fork rewrote. A sync never takes upstream's version of it (`merge=ours`).
     prune <pattern>   a path the fork removed. A sync never brings it back. `*` stays in one folder, `**` crosses them.
+    keep  <pattern>   a path allowed to name upstream's hosts: the README, and code or docs of a service that really
+                      runs there (the launcher's update feed, the telemetry server). Each needs a `#` reason.
 
     python3 tools/fork_sync.py setup      write the `merge=ours` block of .gitattributes, set the merge driver
     python3 tools/fork_sync.py check      the block matches the list, and no pruned path is in the tree
     python3 tools/fork_sync.py resolve    after `git merge --no-commit`: drop pruned paths, keep our owned files
     python3 tools/fork_sync.py drift      upstream paths the fork lacks and the list does not name
     python3 tools/fork_sync.py links      relative Markdown links that point at nothing (`--fix` unlinks them)
+    python3 tools/fork_sync.py refs       references to upstream's repositories, site and chat outside the README (`--fix` rewrites most)
 
 Add a path to the list in the same change that rewrites or removes it.
 """
@@ -44,10 +47,24 @@ def read_list(path=LIST):
             continue
         kind, _, value = line.partition(" ")
         value = value.strip()
+        if kind == "keep":
+            continue
         if kind not in ("ours", "prune") or not value:
-            sys.exit(f"{path.name}:{number}: expected `ours <file>` or `prune <pattern>`, got {raw!r}")
+            sys.exit(f"{path.name}:{number}: expected `ours <file>`, `prune <pattern>` or `keep <pattern> # why`, got {raw!r}")
         (ours if kind == "ours" else prune).append(value)
     return ours, prune
+
+
+def read_keep(path=LIST):
+    keep = []
+    for number, raw in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+        line = raw.strip()
+        if line.startswith("keep "):
+            pattern, hash_, why = line[5:].partition("#")
+            if not hash_ or not why.strip() or not pattern.strip():
+                sys.exit(f"{path.name}:{number}: `keep <pattern> # why` needs a reason after the #")
+            keep.append(pattern.strip())
+    return keep
 
 
 def matcher(pattern):
@@ -208,6 +225,63 @@ def cmd_links(args):
     return 0 if dead == 0 or args.fix else 1
 
 
+UP = r"(?:horizon-rust|horizonrust|playhorizon|discord\.gg/playhorizon)"
+UPSTREAM = re.compile(UP)
+# Rewrites that keep a line true without a link. In order; each applies to a whole line of prose.
+REWRITES = [
+    (re.compile(r"\[(#\d+)\]\(https?://github\.com/horizon-rust/([\w.-]+)/(?:issues|pull)/\d+\)"), r"upstream/\2\1"),
+    (re.compile(r"\[([^\]]+)\]\(https?://[^)\s]*" + UP + r"[^)\s]*\)"), r"\1"),
+    (re.compile(r"<https?://[^>\s]*" + UP + r"[^>\s]*>"), "upstream"),
+    (re.compile(r"(?:https?://)?github\.com/horizon-rust/([\w.-]+)/(?:issues|pull)/(\d+)"), r"upstream/\1#\2"),
+    (re.compile(r"https?://github\.com/horizon-rust/([\w.-]+)(?:/[^\s)>`'\"]*)?"), r"upstream/\1"),
+    (re.compile(r"\bhorizon-rust/(horizon[\w.-]*)"), r"upstream/\1"),
+]
+PROSE = (".md", ".txt")
+
+
+def prose_line(path, line):
+    """A line a rewrite may touch: any line of a text document, a comment line of code."""
+    if path.endswith(PROSE):
+        return True
+    stripped = line.lstrip()
+    return path.endswith((".rs", ".toml", ".py", ".sh", ".yml", ".yaml", ".nix")) and stripped.startswith(("//", "#"))
+
+
+def scan_refs(fix):
+    keep = [matcher(p) for p in read_keep()]
+    found = []
+    for path in tracked():
+        if any(k.match(path) for k in keep) or not (ROOT / path).is_file():
+            continue
+        try:
+            lines = (ROOT / path).read_text(encoding="utf-8").split("\n")
+        except UnicodeDecodeError:
+            continue
+        changed = False
+        for i, line in enumerate(lines):
+            if not UPSTREAM.search(line):
+                continue
+            if fix and prose_line(path, line):
+                new = line
+                for pattern, replacement in REWRITES:
+                    new = pattern.sub(replacement, new)
+                if new != line:
+                    lines[i], changed, line = new, True, new
+            if UPSTREAM.search(line):
+                found.append(f"{path}:{i + 1}: {line.strip()[:120]}")
+        if changed:
+            (ROOT / path).write_text("\n".join(lines), encoding="utf-8")
+    return found
+
+
+def cmd_refs(args):
+    found = scan_refs(args.fix)
+    for line in found:
+        print(line)
+    print(f"{len(found)} reference(s) to upstream outside the README and the `keep` lines of tools/fork_owned.txt")
+    return 1 if found else 0
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -217,6 +291,9 @@ def main(argv=None):
     check.set_defaults(run=cmd_check)
     commands.add_parser("resolve").set_defaults(run=cmd_resolve)
     commands.add_parser("drift").set_defaults(run=cmd_drift)
+    refs = commands.add_parser("refs")
+    refs.add_argument("--fix", action="store_true")
+    refs.set_defaults(run=cmd_refs)
     links = commands.add_parser("links")
     links.add_argument("--fix", action="store_true")
     links.set_defaults(run=cmd_links)
