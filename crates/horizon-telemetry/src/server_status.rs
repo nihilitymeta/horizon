@@ -2,25 +2,11 @@
 //! a server in its Multiplayer list (vanilla's `ServerStatusPinger`): a handshake asking for the
 //! status state, a status request, and the server's JSON answer. Nothing about the asker is sent.
 //!
-//! The launcher shows the official server's count beside "N playing now", and the telemetry
-//! server writes it down every minute for playhorizon.dev/stats (`history`, the `official`
-//! series). [`OFFICIAL_ADDRESS`] is the official server's built-in address for both; the launcher
-//! takes the current one from `launcher/links.json`.
+//! The launcher shows a server's count beside "N playing now" for the address `launcher/links.json`
+//! names (none by default).
 use std::io::{Read, Write};
 use std::net::{TcpStream, ToSocketAddrs};
 use std::time::Duration;
-
-/// Horizon's official survival server (SMP), from `horizon_addresses`. The launcher's server list
-/// offers the same entry (`launcher/src/server_list.rs`) until links.json names another; the
-/// telemetry server's `HORIZON_TELEMETRY_OFFICIAL_SERVER` overrides it there.
-pub const OFFICIAL_ADDRESS: &str = horizon_addresses::OFFICIAL_SERVER;
-
-/// The official server's earlier addresses ([`horizon_addresses::OFFICIAL_SERVER_PREVIOUS`]).
-pub const OFFICIAL_PREVIOUS: &[&str] = horizon_addresses::OFFICIAL_SERVER_PREVIOUS;
-
-/// [`OFFICIAL_ADDRESS`] with the port its SRV record gives, for askers that don't look SRV up
-/// (the telemetry server).
-pub const OFFICIAL_STATUS_ADDRESS: &str = horizon_addresses::OFFICIAL_SERVER_STATUS;
 
 /// The port a server address without one means.
 pub const DEFAULT_PORT: u16 = 25565;

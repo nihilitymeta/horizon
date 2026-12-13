@@ -155,16 +155,6 @@ keep crates/horizon-release-sign/src/lib.rs # an address the code still calls or
 keep crates/horizon-release-sign/src/main.rs # an address the code still calls or documents (update feed, mod registry, telemetry, official server, installers); replaced with the launcher rebrand
 keep crates/horizon-release-sign/src/tests.rs # an address the code still calls or documents (update feed, mod registry, telemetry, official server, installers); replaced with the launcher rebrand
 keep crates/horizon-server/src/service.rs # an address the code still calls or documents (update feed, mod registry, telemetry, official server, installers); replaced with the launcher rebrand
-keep crates/horizon-telemetry-server/README.md # an address the code still calls or documents (update feed, mod registry, telemetry, official server, installers); replaced with the launcher rebrand
-keep crates/horizon-telemetry-server/src/github.rs # an address the code still calls or documents (update feed, mod registry, telemetry, official server, installers); replaced with the launcher rebrand
-keep crates/horizon-telemetry-server/src/history.rs # an address the code still calls or documents (update feed, mod registry, telemetry, official server, installers); replaced with the launcher rebrand
-keep crates/horizon-telemetry-server/src/hub.rs # an address the code still calls or documents (update feed, mod registry, telemetry, official server, installers); replaced with the launcher rebrand
-keep crates/horizon-telemetry-server/src/intake.rs # an address the code still calls or documents (update feed, mod registry, telemetry, official server, installers); replaced with the launcher rebrand
-keep crates/horizon-telemetry-server/src/lib.rs # an address the code still calls or documents (update feed, mod registry, telemetry, official server, installers); replaced with the launcher rebrand
-keep crates/horizon-telemetry-server/tests/github.rs # an address the code still calls or documents (update feed, mod registry, telemetry, official server, installers); replaced with the launcher rebrand
-keep crates/horizon-telemetry-server/tests/hub.rs # an address the code still calls or documents (update feed, mod registry, telemetry, official server, installers); replaced with the launcher rebrand
-keep crates/horizon-telemetry-server/tests/live.rs # an address the code still calls or documents (update feed, mod registry, telemetry, official server, installers); replaced with the launcher rebrand
-keep crates/horizon-telemetry-server/tests/summary.rs # an address the code still calls or documents (update feed, mod registry, telemetry, official server, installers); replaced with the launcher rebrand
 keep crates/horizon-telemetry/src/live.rs # an address the code still calls or documents (update feed, mod registry, telemetry, official server, installers); replaced with the launcher rebrand
 keep crates/horizon-telemetry/src/server_status.rs # an address the code still calls or documents (update feed, mod registry, telemetry, official server, installers); replaced with the launcher rebrand
 keep docs/hosting.md # an address the code still calls or documents (update feed, mod registry, telemetry, official server, installers); replaced with the launcher rebrand
@@ -203,11 +193,6 @@ keep nix/horizon-engine.nix # an address the code still calls or documents (upda
 keep nix/horizon-prepare.nix # an address the code still calls or documents (update feed, mod registry, telemetry, official server, installers); replaced with the launcher rebrand
 keep nix/horizon-server.nix # an address the code still calls or documents (update feed, mod registry, telemetry, official server, installers); replaced with the launcher rebrand
 keep packaging/PLAY.txt # an address the code still calls or documents (update feed, mod registry, telemetry, official server, installers); replaced with the launcher rebrand
-keep packaging/server/amp/horizon.kvp # an address the code still calls or documents (update feed, mod registry, telemetry, official server, installers); replaced with the launcher rebrand
-keep packaging/server/amp/horizonupdates.json # an address the code still calls or documents (update feed, mod registry, telemetry, official server, installers); replaced with the launcher rebrand
-keep packaging/server/install.ps1 # an address the code still calls or documents (update feed, mod registry, telemetry, official server, installers); replaced with the launcher rebrand
-keep packaging/server/install.sh # an address the code still calls or documents (update feed, mod registry, telemetry, official server, installers); replaced with the launcher rebrand
-keep packaging/server/pterodactyl-egg.json # an address the code still calls or documents (update feed, mod registry, telemetry, official server, installers); replaced with the launcher rebrand
 keep tests/test_check_addresses.py # an address the code still calls or documents (update feed, mod registry, telemetry, official server, installers); replaced with the launcher rebrand
 keep tests/test_check_addresses_escapes.py # an address the code still calls or documents (update feed, mod registry, telemetry, official server, installers); replaced with the launcher rebrand
 keep tools/addresses.json # an address the code still calls or documents (update feed, mod registry, telemetry, official server, installers); replaced with the launcher rebrand
@@ -269,3 +254,18 @@ keep tools/lang_review/** # frozen translation review records
 keep .github/CODEOWNERS # read by tools/ci/nightly_set.py and its tests as the list of guarded paths; the team names are upstream's
 keep tests/test_fork_sync.py # feeds the rewrites sample upstream strings
 keep docs/status.md # tools/parity_gaps.py reads and rewrites its links to upstream's issues
+
+prune crates/horizon-telemetry-server/**
+prune crates/horizon-official-servers/**
+prune .github/workflows/telemetry-server.yml
+prune packaging/server/install.sh
+prune packaging/server/install.ps1
+prune packaging/server/pterodactyl-egg.json
+prune packaging/server/amp/**
+prune packaging/server/releases-list-keys.txt
+prune tests/install_ps1_signature.ps1
+prune tests/install_sh_signature.sh
+prune tests/test_install_ps1_signature.py
+prune tests/test_install_sh_signature.py
+prune tests/test_server_panels.py
+prune tests/test_release_key_copies.py

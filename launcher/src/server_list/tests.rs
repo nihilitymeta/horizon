@@ -174,14 +174,13 @@ fn a_server_without_a_name_gets_the_games_default() {
     );
 }
 
-/// The official server as the launcher knows it before links.json is read.
+/// The official server the tests offer: Event Horizon ships none, so these stand in for an address a links.json may name.
+const OFFICIAL_ADDRESS: &str = "official.example.test";
+const OFFICIAL_PREVIOUS: &[&str] = &["old.example.test"];
+
 fn add_official_default(home: &Path) -> Result<(), String> {
-    let links = Links::default();
-    add_official(
-        home,
-        &links.official_server,
-        &links.official_server_previous,
-    )
+    let previous: Vec<String> = OFFICIAL_PREVIOUS.iter().map(|a| (*a).to_owned()).collect();
+    add_official(home, OFFICIAL_ADDRESS, &previous)
 }
 
 fn ips(home: &Path) -> Vec<String> {
@@ -233,10 +232,10 @@ fn the_official_server_is_put_on_top_once() {
     // Already there under the player's own name and spelling: not duplicated.
     let home = scratch("official-present");
     let mut list = List::load(&home);
-    list.add("SMP", "Play.PlayHorizon.dev:25565").unwrap();
+    list.add("SMP", "Official.Example.TEST:25565").unwrap();
     list.save(&home).unwrap();
     add_official_default(&home).unwrap();
-    assert_eq!(ips(&home), ["Play.PlayHorizon.dev:25565"]);
+    assert_eq!(ips(&home), ["Official.Example.TEST:25565"]);
     // A list that can't be read is left alone, and offered again once it can be.
     let home = scratch("official-broken");
     fs::write(home.join(FILE), b"not nbt").unwrap();
@@ -245,7 +244,7 @@ fn the_official_server_is_put_on_top_once() {
     assert!(!home.join(OFFICIAL_MARKER).exists());
     // No official server in links.json: nothing offered, nothing written.
     let home = scratch("official-none");
-    add_official(&home, " ", &["horizon.bunchy7s.dev".into()]).unwrap();
+    add_official(&home, " ", &["old.example.test".into()]).unwrap();
     assert!(!home.join(FILE).exists());
     assert!(!home.join(OFFICIAL_MARKER).exists());
 }
@@ -271,9 +270,9 @@ fn a_moved_official_server_moves_the_players_entry_once() {
         &home,
         &[
             ("Friends", "friends.example"),
-            ("Our SMP", "Horizon.Bunchy7s.DEV:25565"),
+            ("Our SMP", "Old.Example.TEST:25565"),
         ],
-        "horizon.bunchy7s.dev",
+        "old.example.test",
     );
     let mut list = List::load(&home);
     list.entries[1].insert(key("icon"), s("AAAA"));
@@ -297,20 +296,20 @@ fn a_moved_official_server_moves_the_players_entry_once() {
     assert_eq!(fs::read(home.join(FILE)).unwrap(), file);
     // An old address the player adds back after the move is theirs.
     let mut list = List::load(&home);
-    list.add("Old", "horizon.bunchy7s.dev").unwrap();
+    list.add("Old", "old.example.test").unwrap();
     list.save(&home).unwrap();
     add_official_default(&home).unwrap();
-    assert_eq!(ips(&home)[2], "horizon.bunchy7s.dev");
+    assert_eq!(ips(&home)[2], "old.example.test");
 
     // The new address already in the list: the old entry goes instead of making a second one.
     let home = scratch("moved-present");
     offered_at(
         &home,
         &[
-            ("Old", "horizon.bunchy7s.dev"),
-            ("New", "play.playhorizon.dev"),
+            ("Old", "old.example.test"),
+            ("New", "official.example.test"),
         ],
-        "horizon.bunchy7s.dev",
+        "old.example.test",
     );
     add_official_default(&home).unwrap();
     assert_eq!(shown(&home), [("New".into(), new.into())]);
@@ -318,37 +317,30 @@ fn a_moved_official_server_moves_the_players_entry_once() {
     let home = scratch("moved-twice");
     offered_at(
         &home,
-        &[
-            ("A", "horizon.bunchy7s.dev"),
-            ("B", "horizon.bunchy7s.dev:25565"),
-        ],
-        "horizon.bunchy7s.dev",
+        &[("A", "old.example.test"), ("B", "old.example.test:25565")],
+        "old.example.test",
     );
     add_official_default(&home).unwrap();
     assert_eq!(shown(&home), [("A".into(), new.into())]);
 
     // Removed by the player before the move: not offered again.
     let home = scratch("moved-removed");
-    offered_at(
-        &home,
-        &[("Friends", "friends.example")],
-        "horizon.bunchy7s.dev",
-    );
+    offered_at(&home, &[("Friends", "friends.example")], "old.example.test");
     add_official_default(&home).unwrap();
     assert_eq!(ips(&home), ["friends.example"]);
     // Another port is another server: left alone.
     let home = scratch("moved-port");
     offered_at(
         &home,
-        &[("Test", "horizon.bunchy7s.dev:25570")],
-        "horizon.bunchy7s.dev",
+        &[("Test", "old.example.test:25570")],
+        "old.example.test",
     );
     add_official_default(&home).unwrap();
-    assert_eq!(ips(&home), ["horizon.bunchy7s.dev:25570"]);
+    assert_eq!(ips(&home), ["old.example.test:25570"]);
     // A list that was never offered it but has the old address: moved, nothing added.
     let home = scratch("moved-unoffered");
     let mut list = List::load(&home);
-    list.add("SMP", "horizon.bunchy7s.dev").unwrap();
+    list.add("SMP", "old.example.test").unwrap();
     list.save(&home).unwrap();
     add_official_default(&home).unwrap();
     assert_eq!(shown(&home), [("SMP".into(), new.into())]);
@@ -356,31 +348,31 @@ fn a_moved_official_server_moves_the_players_entry_once() {
 
 #[test]
 fn the_official_address_comes_from_links_json() {
-    // The defaults: the new host, and the old one to move from.
+    // The defaults: none, so no official server is offered.
     let defaults = Links::default();
-    assert_eq!(defaults.official_server, "play.playhorizon.dev");
-    assert_eq!(defaults.official_server_previous, ["horizon.bunchy7s.dev"]);
+    assert_eq!(defaults.official_server, "");
+    assert!(defaults.official_server_previous.is_empty());
     // The file on main says the same.
     let file = Links::parse(include_str!("../../links.json"));
     assert_eq!(file, defaults);
     // A later move is a links.json edit: the list follows it, from either earlier address.
     let links = Links::parse(
         r#"{"official_server": " next.example ",
-            "official_server_previous": ["play.playhorizon.dev", "horizon.bunchy7s.dev", ""]}"#,
+            "official_server_previous": ["official.example.test", "old.example.test", ""]}"#,
     );
     assert_eq!(links.official_server, "next.example");
     assert_eq!(
         links.official_server_previous,
-        ["play.playhorizon.dev", "horizon.bunchy7s.dev"]
+        ["official.example.test", "old.example.test"]
     );
     let home = scratch("links-move");
     offered_at(
         &home,
         &[
-            ("SMP", "play.playhorizon.dev"),
-            ("Old", "horizon.bunchy7s.dev"),
+            ("SMP", "official.example.test"),
+            ("Old", "old.example.test"),
         ],
-        "play.playhorizon.dev",
+        "official.example.test",
     );
     add_official(
         &home,

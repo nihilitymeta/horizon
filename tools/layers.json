@@ -16,8 +16,7 @@
   "workspaces": [
     "Cargo.toml",
     "launcher/Cargo.toml",
-    "crates/horizon-mod-registry/Cargo.toml",
-    "crates/horizon-telemetry-server/Cargo.toml"
+    "crates/horizon-mod-registry/Cargo.toml"
   ],
   "crates": {
     "horizon-assets": "engine",
@@ -70,7 +69,6 @@
     "horizon-launcher-scenery": "horizon",
     "horizon-mod-registry": "horizon",
     "horizon-official": "horizon",
-    "horizon-official-servers": "horizon",
     "horizon-perf-share": "horizon",
     "horizon-relay": "horizon",
     "horizon-release-sign": "horizon",
@@ -106,7 +104,6 @@
     "horizon-game": "platform",
     "horizon-mod-host": "platform",
     "horizon-telemetry": "horizon",
-    "horizon-telemetry-server": "horizon",
     "horizon-mod-vocab": "engine",
     "horizon-engine-slots": "engine"
   },
