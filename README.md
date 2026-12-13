@@ -1,95 +1,74 @@
 <p align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/media/readme/title-dark.png">
-    <img src="docs/media/readme/title-light.png" alt="Event Horizon" width="320">
-  </picture>
+  <img src="docs/media/readme/banner.jpg" alt="Artist's concept of a galaxy with a brilliant quasar at its centre: a pink and blue disc of gas and dust around a blinding core, with a narrow jet of light shooting out of it" width="100%">
+</p>
+
+<h1 align="center">Event Horizon</h1>
+
+<p align="center">
+  <b>Minecraft: Java Edition 26.3 in Rust, with a Lua modding host built in.</b><br>
+  Play on existing worlds and servers. Script new behaviour in sandboxed Luau.
 </p>
 
 <p align="center">
-  <b>Minecraft 26.3, rewritten from scratch in Rust.</b><br>
-  Play on existing worlds and servers.
+  <sub>Banner: artist's concept of a distant galaxy with an active quasar at its centre. Artwork: NASA, ESA, Joseph Olmsted (STScI),
+  via <a href="https://unsplash.com/photos/black-hole-with-swirling-accretion-disk-TZIorZKAXYo">NASA Hubble Space Telescope on Unsplash</a>
+  (<a href="https://unsplash.com/license">Unsplash License</a>). NASA does not endorse this project.</sub>
 </p>
 
-<p align="center">
-  <b>Event Horizon</b> is a fork of the upstream Horizon project. It adds Lua mods (sandboxed Luau scripts in <code>.hmod</code> packages) and a built-in developer-tools mod that starts with <code>HORIZON_DEV_TOOLS=1</code> or <code>--dev-tools</code>. See <a href="docs/event-horizon/lua-modding.md">Lua mods</a>, <a href="docs/event-horizon/dev-tools.md">developer tools</a> and <a href="docs/event-horizon/releases.md">releases</a>.
-</p>
+<h2 align="center">What it is</h2>
 
-<p align="center">
-  <a href="https://playhorizon.dev/download"><img src="docs/media/readme/download-button.png" alt="Download the Horizon launcher for Windows, macOS and Linux" width="400"></a><br>
-  <sub>You need your own copy of Minecraft: Java Edition.</sub>
-</p>
+Event Horizon is a fork of [Horizon](https://github.com/horizon-rust/horizon), a from-scratch rewrite of Minecraft:
+Java Edition 26.3 in Rust (wgpu) where vanilla is the specification. Event Horizon keeps all of that and adds:
 
-<p align="center">
-  <a href="https://playhorizon.dev/docs/install"><b>Install guide</b></a> ·
-  <a href="https://playhorizon.dev/docs/"><b>Docs</b></a> ·
-  <a href="https://playhorizon.dev/mods"><b>Mods</b></a> ·
-  <a href="https://discord.gg/playhorizon"><b>Discord</b></a>
-</p>
+- **Lua mods.** Mods are sandboxed Luau scripts shipped as `.hmod` packages. A script reaches the game only through the
+  `horizon` table and the handles the game gives it: it cannot touch files, start processes or read the environment.
+  See [Lua mods](docs/event-horizon/lua-modding.md).
+- **One Mods list.** A Lua mod is a Horizon mod package, not a second kind of install: same Mods screen, same enable
+  toggles ([packaging](docs/event-horizon/packaging.md)).
+- **Developer tools.** A built-in mod with in-game windows and chat commands to inspect entities, their goals, senses and
+  paths, chart a number over time, and run Lua in a console. Start the game with `HORIZON_DEV_TOOLS=1` or `--dev-tools`
+  ([developer tools](docs/event-horizon/dev-tools.md)).
 
-<p align="center">
-  <img src="docs/media/readme/hero-lookout.webp" alt="A player's view from a wooden lookout over a village: a friend in diamond armour sneaks at the edge while a creeper flashes white behind her, another friend rides a horse between the houses below, and forest, snowy peaks and the sea run to the horizon" width="100%">
-</p>
+The rule for what goes into the Lua host is that a real mod is blocked without it. Rust provides verbs, Lua composes
+them ([direction](docs/event-horizon/DIRECTION.md), [Rust or Lua](docs/event-horizon/rust-or-lua.md)). The mod that
+proves the host is [horizon-parasite-mod](https://github.com/nihilitymeta/horizon-parasite-mod).
 
-<p align="center">
-  <img src="docs/media/readme/signs.webp" alt="Three wooden signs: 3.5x faster start than modded Java, 38 percent more FPS than Java with Sodium, and a mod API to port your mods to Rust" width="100%">
-</p>
+<h2 align="center">Get it</h2>
 
-<p align="center">
-  <sub>*Against Java Edition with Sodium, Lithium, FerriteCore and ImmediatelyFast on a Ryzen 7 9800X3D with an RTX 5080. More computers on the <a href="https://playhorizon.dev/benchmarks">benchmarks page</a>.</sub>
-</p>
+Builds are published as [GitHub releases](https://github.com/nihilitymeta/horizon/releases) of this repository for
+Windows x64 and Linux x86_64. A release is made only when an `eh-v*` tag is pushed or the release workflow is started by
+hand; nothing is scheduled ([releases](docs/event-horizon/releases.md)).
 
-<h2 align="center">What you get</h2>
+**You need your own copy of Minecraft: Java Edition.** Event Horizon ships no Minecraft files. It prepares its resources
+from the game you bought, so install version 26.3 and start it once.
 
-- **Vanilla Minecraft:** survival, creative and hardcore in every dimension, with the same terrain, mobs, villagers and redstone. Your saves open as they are.
-- **Multiplayer:** play on vanilla and Event Horizon servers or over LAN, or share your world with friends by invite code. You can [host a server](https://playhorizon.dev/docs/hosting) too.
-- **Mods:** Event Horizon's own mod system, with mods like zoom and a minimap, and shader packs. Browse the [catalogue](https://playhorizon.dev/mods) or [make a mod](https://playhorizon.dev/docs/make-a-mod).
-- **Beyond vanilla:** terrain up to 1,024 chunks away, HDR, controller support, graphics presets and dynamic lights.
-- **Dedicated server:** Server software for high performance, low memory usage, and near instant startup. See [the server benchmark](docs/performance/server-benchmarks.md).
+<h2 align="center">Build it</h2>
 
-<h2 align="center">What you need</h2>
+```sh
+cargo eh          # the Event Horizon game and horizon-ctl, `fast` profile
+cargo eh-check    # check them without linking
+```
 
-- **Your own copy of Minecraft: Java Edition.** Event Horizon ships no Minecraft files. It builds them from the game you bought, so install version 26.3 and start it once.
-- **Windows, macOS or Linux:** Windows on x64 or ARM64, macOS 12 or later, Linux on x86-64.
+Build `event-horizon`, not the platform's `horizon-game`: only the former has the Lua host and the developer tools.
+[Building Event Horizon](docs/event-horizon/building.md) covers the other programs, profiles and the run command, and
+[Build from source](docs/native-client.md#run-from-a-checkout) covers preparing resources from your own Minecraft.
 
-<h2 align="center">Made by the Horizon Team</h2>
+<h2 align="center">Documentation</h2>
 
-<table align="center">
-  <tr>
-    <td align="center" width="140"><a href="https://github.com/kacpherek"><img src="https://github.com/kacpherek.png?size=160" width="80" alt="Kacper"><br><b>Kacper</b></a></td>
-    <td align="center" width="140"><a href="https://github.com/Online5277"><img src="https://github.com/Online5277.png?size=160" width="80" alt="Cosmic"><br><b>Cosmic</b></a></td>
-    <td align="center" width="140"><a href="https://github.com/levzzz5154"><img src="https://github.com/levzzz5154.png?size=160" width="80" alt="levzzz"><br><b>levzzz</b></a></td>
-    <td align="center" width="140"><a href="https://github.com/rdbtCVS"><img src="https://github.com/rdbtCVS.png?size=160" width="80" alt="rdbt"><br><b>rdbt</b></a></td>
-    <td align="center" width="140"><a href="https://github.com/dezer-x"><img src="https://github.com/dezer-x.png?size=160" width="80" alt="Anthony S"><br><b>Anthony S</b></a></td>
-    <td align="center" width="140"><a href="https://github.com/NikitaMGrimm"><img src="https://github.com/NikitaMGrimm.png?size=160" width="80" alt="Nikita"><br><b>Nikita</b></a></td>
-    <td align="center" width="140"><a href="https://github.com/ludovic111"><img src="https://github.com/ludovic111.png?size=160" width="80" alt="Ludovic Marie"><br><b>Ludovic Marie</b></a><br><sub>Founder</sub></td>
-  </tr>
-</table>
+| | |
+|---|---|
+| [docs/event-horizon/](docs/event-horizon/DIRECTION.md) | This fork: direction, Lua mods, developer tools, building, releases, syncing with upstream |
+| [AGENTS.md](AGENTS.md) | Rules for coding agents (also `CLAUDE.md`) |
+| [CONTRIBUTING.md](CONTRIBUTING.md) | How to work on the code, check it and land it |
+| [docs/README.md](docs/README.md) | Index of the engine, platform and server docs |
 
-<p align="center">
-  <sub>and everyone who has contributed</sub><br><br>
-  <a href="https://gitlab.com/horizon-rust/horizon/-/graphs/main">Everyone who has contributed to Horizon</a>
-</p>
+<h2 align="center">Upstream</h2>
 
-<p align="center">
-  <a href="https://blacksmith.sh"><img src="docs/media/readme/blacksmith.png" alt="CI powered by Blacksmith" width="280"></a>
-  &nbsp;&nbsp;&nbsp;&nbsp;
-  <a href="https://coderabbit.link/horizon">
-    <picture>
-      <source media="(prefers-color-scheme: dark)" srcset="docs/media/readme/coderabbit-dark.png">
-      <source media="(prefers-color-scheme: light)" srcset="docs/media/readme/coderabbit-light.png">
-      <img src="docs/media/readme/coderabbit-light.png" alt="Code reviews by CodeRabbit" width="220">
-    </picture>
-  </a>
-</p>
+Horizon was founded by [Ludovic Marie](https://lu4ovic.com) and is built by the Horizon Team and
+[its contributors](https://github.com/horizon-rust/horizon/graphs/contributors); most of this repository is their work.
+Event Horizon follows upstream by merging it ([how a sync is done](docs/event-horizon/sync.md)) and keeps its own
+changes small, additive and listed. Upstream's launcher site, servers and community are theirs, not this fork's.
 
-<p align="center">
-  <a href="docs/native-client.md#run-from-a-checkout"><b>Build guide</b></a> ·
-  <a href="docs/README.md"><b>Developer docs</b></a> ·
-  <a href="CONTRIBUTING.md"><b>Contributing</b></a> ·
-  <a href="GOVERNANCE.md"><b>Governance</b></a> ·
-  <a href="https://opencollective.com/horizonrust"><b>Sponsor</b></a>
-</p>
-
-<sub>Horizon is released under the [GNU LGPL, version 3 or later](LICENSE), for the project's original work. Code merged before the move from MIT stays available under the [MIT licence](LICENSES/MIT.txt). Dependencies keep their own licences, see the [notices](THIRD_PARTY_NOTICES.md). Founded by [Ludovic Marie](https://lu4ovic.com) and built by the Horizon Team and [its contributors](https://gitlab.com/horizon-rust/horizon/-/graphs/main). You can support it on [Open Collective](https://opencollective.com/horizonrust) (fiscally hosted by [Open Source Collective](https://opencollective.com/opensource)), where every income and expense is public.</sub>
+<sub>Event Horizon is released under the [GNU LGPL, version 3 or later](LICENSE), like upstream, for the project's original work. Code merged before upstream's move from MIT stays available under the [MIT licence](LICENSES/MIT.txt). Dependencies keep their own licences, see the [notices](THIRD_PARTY_NOTICES.md).</sub>
 
 <sub>NOT AN OFFICIAL MINECRAFT PRODUCT. NOT APPROVED BY OR ASSOCIATED WITH MOJANG OR MICROSOFT. Minecraft is a trademark of Mojang Synergies AB; its code and assets belong to Mojang and Microsoft under the [Minecraft EULA](https://www.minecraft.net/en-us/eula).</sub>
