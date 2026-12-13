@@ -445,33 +445,42 @@ pub(super) fn with_content_entity_rows(
     let Some(rows) = entity_types.as_object() else {
         return Ok(catalog);
     };
-    for (id, row) in rows {
-        let Some(template) = row.get("template").and_then(|t| t.as_str()) else {
-            continue;
-        };
-        if catalog.entity_row(id).is_some() || catalog.entity_row(template).is_none() {
-            continue;
+    // A type whose template is another content type waits for that type's row, wherever the
+    // object lists it, so the pass repeats until a round adds none. Each round that goes on
+    // adds a row for an id that had none, so it ends; a cycle of templates never gets a row.
+    loop {
+        let mut added = false;
+        for (id, row) in rows {
+            let Some(template) = row.get("template").and_then(|t| t.as_str()) else {
+                continue;
+            };
+            if catalog.entity_row(id).is_some() || catalog.entity_row(template).is_none() {
+                continue;
+            }
+            let template_set = rows.get(template).and_then(|t| t.get("attributes"));
+            let overrides: Vec<(String, f64)> = row
+                .get("attributes")
+                .and_then(|a| a.as_object())
+                .into_iter()
+                .flatten()
+                .filter_map(|(name, value)| {
+                    let value = value.as_f64()?;
+                    let same = template_set
+                        .and_then(|t| t.get(name))
+                        .and_then(|t| t.as_f64())
+                        == Some(value);
+                    (!same).then(|| (name.clone(), value))
+                })
+                .collect();
+            catalog = catalog
+                .with_entity_row(id, template, &overrides)
+                .map_err(|error| format!("mod entity type {id}: {error}"))?;
+            added = true;
         }
-        let template_set = rows.get(template).and_then(|t| t.get("attributes"));
-        let overrides: Vec<(String, f64)> = row
-            .get("attributes")
-            .and_then(|a| a.as_object())
-            .into_iter()
-            .flatten()
-            .filter_map(|(name, value)| {
-                let value = value.as_f64()?;
-                let same = template_set
-                    .and_then(|t| t.get(name))
-                    .and_then(|t| t.as_f64())
-                    == Some(value);
-                (!same).then(|| (name.clone(), value))
-            })
-            .collect();
-        catalog = catalog
-            .with_entity_row(id, template, &overrides)
-            .map_err(|error| format!("mod entity type {id}: {error}"))?;
+        if !added {
+            return Ok(catalog);
+        }
     }
-    Ok(catalog)
 }
 
 /// The catalog with the attribute types mods declared (arismoko/horizon#812,
