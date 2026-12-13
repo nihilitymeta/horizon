@@ -65,6 +65,11 @@ Profiles:
 Do not run `cargo build --workspace`, `cargo build --release --workspace`, or a bare `cargo build`
 as a generic "build". They compile crates, probes and examples the task does not need.
 
+On a machine with little memory, limit the jobs: `cargo eh -j4`, and `-j2` for the `horizon-client`
+tests, whose build can be killed (SIGKILL) at the default job count. CI builds with current stable;
+`pr_ready.py` warns when the local Rust is older, and `rustup update` fixes that. Installing a
+newer `stable` toolchain for one tool (say its `rustfmt`) also makes it the default.
+
 ## Run it without copying binaries
 
 `event-horizon`'s build script writes the Lua host's and developer tools' packages into
@@ -94,6 +99,10 @@ folder's `horizon-client` is accepted when it has the release's `THIRD_PARTY_NOT
 - `cargo clean` is not the answer: it removes the cache that makes the next build cheap. Delete
   old release/artifact folders and, when space is short, the debug profile's `incremental/`
   folders (a speed cache only).
+- Clippy, `cargo check` and the `dev`-profile tests of `horizon-client` add up: one session left
+  `target/debug` at about 51 GB, 33 GB of it `incremental/`. A full disk shows up as `rustc`
+  panicking with "No space left on device" and leaving a `rustc-ice-*.txt` in the checkout root.
+  Delete that file; never commit it.
 - Do not commit build output, prepared resources, or copies of Mojang's files.
 
 ## Releases
