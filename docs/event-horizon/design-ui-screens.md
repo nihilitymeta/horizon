@@ -390,10 +390,10 @@ into translation keys and its icons into a list to export. The whole path, from 
   inside it; a text named `@Ln {@editor.line}, Col {@editor.col}` is a label with those `args`. A `list:<id>:<key>` layer
   repeats its first visible child for each entry in `model.<key>`. `--style <id>:<key>=<value>` adds what Figma has no field for (an editor's `selection`).
 - **Checking it:** `--rects-out` writes each screen node's rect in the frame; `screen-inspect` gives the rects the
-  game lays out. The Script terminal frame (file `2dYgZLW5MdqgnBzGiK8W04`, frame `2:2`) converts to 169 nodes with no
-  warnings, and 111 of its 120 rects land within 2 dp of Figma's. The rest: "scripts" and "lib" are Inter in Figma
-  and Plex Mono here, and a code line split into coloured runs drifts up to 5 dp, each run's width being
-  rounded up to a whole dp.
+  game lays out. The Script terminal frame (file `2dYgZLW5MdqgnBzGiK8W04`, frame `2:2`) converts to 169 nodes with
+  two font warnings (missing Inter Semi Bold), and 113 of its 120 rects land within 2 dp of Figma's; see
+  [`script-terminal/`](script-terminal/README.md). The rest: "scripts" and "lib" are Inter in Figma and Plex Mono
+  here, and a code line split into coloured runs drifts past 2 dp, each run's width being rounded up to a whole dp.
 
 ## Screen model, lists, clickable and selected (built, 2026-12-10, EVE-69)
 
