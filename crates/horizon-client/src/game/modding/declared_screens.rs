@@ -809,6 +809,8 @@ mod declared_menu_tests {
             slot,
             clickable: false,
             selected: None,
+            visible: None,
+            indent: None,
             style: Default::default(),
             children,
         }

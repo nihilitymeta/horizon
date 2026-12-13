@@ -57,6 +57,38 @@ def convert(root, **opts):
 
 
 class FigmaScreenTest(unittest.TestCase):
+    def test_tree_and_tabs_keep_only_the_template(self):
+        for key, mode in [("files", "VERTICAL"), ("tabs", "HORIZONTAL")]:
+            sample = text("a", 0, 0, 30, 14, "first", WHITE)
+            extra = text("b", 0, 14, 30, 14, "extra", WHITE)
+            conv, screen = convert(frame("f", "list:entry:" + key, 0, 0, 60, 30,
+                                         [sample, extra], layoutMode=mode))
+            node = screen["root"]
+            self.assertEqual((node["type"], node["id"], node["bind"]), ("list", "entry", "model." + key))
+            self.assertEqual(node["style"].get("direction", "column"), "row" if key == "tabs" else "column")
+            self.assertEqual(len(node["children"]), 1)
+            self.assertEqual(len(conv.rects), 2)
+            self.assertNotIn("extra", conv.lang.values())
+
+    def test_list_uses_first_visible_child_and_warns_on_a_bad_name(self):
+        hidden = text("a", 0, 0, 30, 14, "hidden", WHITE, visible=False)
+        shown = text("b", 0, 14, 30, 14, "shown", WHITE)
+        extra = text("c", 0, 28, 30, 14, "extra", WHITE)
+        conv, screen = convert(frame("f", "list:entry:files", 0, 0, 60, 42,
+                                     [hidden, shown, extra], layoutMode="VERTICAL"))
+        node = screen["root"]
+        self.assertEqual((node["type"], node["id"], node["bind"]), ("list", "entry", "model.files"))
+        self.assertEqual(len(node["children"]), 1)
+        self.assertIn("shown", conv.lang.values())
+        self.assertNotIn("hidden", conv.lang.values())
+        self.assertNotIn("extra", conv.lang.values())
+
+        bad_root = frame("g", "list:Bad Name", 0, 0, 60, 30,
+                         [text("t", 0, 0, 30, 14, "row", WHITE)], layoutMode="VERTICAL")
+        bad_conv, bad_screen = convert(bad_root)
+        self.assertTrue(any("expected list:<id>:<model key>" in w for w in bad_conv.warnings))
+        self.assertEqual(bad_screen["root"]["type"], "column")
+
     def test_auto_layout_frame_becomes_flex_nodes_with_its_looks(self):
         # A rounded, stroked, clipping column 200 wide: a stretched header row in its top corners,
         # holding an icon and a two-colour text, then a fixed-size panel.
