@@ -32,10 +32,12 @@ cd "$work"
 flatpak-builder --force-clean --user --disable-rofiles-fuse ${FLATPAK_BUILDER_ARGS:-} \
   --repo=repo --state-dir=state build "$id.yml"
 
-# Every library the programs link must be in the runtime: a missing one would only show when a player starts the app.
+# Every library the programs link, and every glibc symbol version they need, must be in the runtime: a missing one would
+# only show when a player starts the app. (The programs are built on ubuntu-24.04, glibc 2.39; the runtime's is newer.)
 missing=0
 for program in horizon-launcher horizon-client horizon-ctl; do
-  report=$(flatpak build build ldd "/app/lib/event-horizon/$program")
+  # ldd's own errors (a GLIBC_2.xx the runtime's glibc lacks) go to stderr, and it may exit non-zero for them.
+  report=$(flatpak build build ldd "/app/lib/event-horizon/$program" 2>&1) || true
   if grep -q 'not found' <<<"$report"; then
     echo "build.sh: $program needs libraries the runtime lacks:" >&2
     grep 'not found' <<<"$report" >&2

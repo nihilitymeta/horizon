@@ -65,6 +65,11 @@ flatpak install --user out/event-horizon-linux-x86_64.flatpak
 flatpak run io.github.nihilitymeta.EventHorizon
 ```
 
+The bundle is made for Debian 13 (trixie) and newer: Debian 13's `flatpak` is 1.16, and the manifest uses only options
+Flatpak 1.14 (the workflow's runner) and 1.16 both have. On Debian, `sudo apt install flatpak`, then sign in again so
+the menu entry shows. The programs were built on `ubuntu-24.04`, glibc 2.39, and the runtime's glibc (2.42) is newer, so
+they load; `build.sh` fails the build if a library or glibc symbol version is missing from the runtime.
+
 `build.sh` needs `flatpak` and `flatpak-builder` and the runtime and SDK (add `FLATPAK_BUILDER_ARGS=--install-deps-from=flathub`
 to have it install them). Installing the bundle fetches the runtime from Flathub.
 
