@@ -505,7 +505,7 @@ fn with_crack_host(
     std::fs::remove_dir_all(scratch).unwrap();
 }
 
-/// horizon-rust/horizon#20790: 26.3's delayed destroy (`ServerPlayerGameMode.tick`) measures its
+/// upstream/horizon#20790: 26.3's delayed destroy (`ServerPlayerGameMode.tick`) measures its
 /// progress from the dig's start tick itself, `getDestroyProgress × (delayedTickStart + 1)`, not
 /// from the ticks since. Stone by hand is 1/150 a tick, so a dig started on the player's game
 /// tick 99 stands at stage 6 for good, while one started on tick 1000 breaks the next tick, its

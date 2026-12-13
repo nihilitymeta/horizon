@@ -1,5 +1,5 @@
 //! `RuntimeLevels::reset_vanilla`: the Overworld, the Nether and the End regenerated with a new seed while the
-//! server runs (docs/modding/src/how-to/world/runtime-levels.md, horizon-rust/horizon#18369).
+//! server runs (docs/modding/src/how-to/world/runtime-levels.md, upstream/horizon#18369).
 //!
 //! A request is checked when the mod makes it and queued with the runtime levels' requests; it is applied after the
 //! server tick's level loop (`apply_runtime_levels`), never inside a level's tick. The mod has moved every player

@@ -4718,7 +4718,7 @@ impl Hub {
                         // PlayerModelPart.HAT (bit 6): the tab list shows the hat layer.
                         let was_hat = g.info.model_customisation & 0x40 != 0;
                         // max(2).min(view), not clamp: a live management value
-                        // below 2 would cross the bounds and panic (horizon-rust/horizon#8118).
+                        // below 2 would cross the bounds and panic (upstream/horizon#8118).
                         g.view_distance = i32::from(info.view_distance)
                             .max(2)
                             .min(self.config.view_distance);

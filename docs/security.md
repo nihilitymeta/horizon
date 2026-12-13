@@ -72,7 +72,7 @@ and some are waiting for Ludovic:
   that signs runs nothing from the repository but a short script calling OpenSSL, so no pull request can read the
   key by changing the code that gets built. Nobody, maintainers included, ever needs to see it.
 - **Native build queue.** Before dispatching a new build, the public registry requires GitLab to confirm that
-  the exact requested game commit is `horizon-rust/horizon`'s `main` tip or one of its ancestors. Older releases
+  the exact requested game commit is `upstream/horizon`'s `main` tip or one of its ancestors. Older releases
   on `main` can still build. This admission check is separate from the signature check on downloaded artifacts.
 - **A test SDK key, developer builds only.** `cargo horizon-mod` checks an SDK the releases list offers against the
   list's pins, and any other against the current roles' release keys (its `SHA256SUMS.sig`). A cached SDK is
@@ -101,9 +101,8 @@ and some are waiting for Ludovic:
   with this change, or at the latest 60 days after it shipped. Then drop `SHA256SUMS.sig` from nightly-build.yml's
   publish step and the `--tag nightly` check before it, and remove `NIGHTLY` from horizon-release-sign. Releases (not
   Nightlies) keep their single `SHA256SUMS.sig`, which is already signed for their tag.
-- **The release machinery needs the council.** The workflows, the release and signing tools, the update-checking code
-  and the installers are listed in `.github/CODEOWNERS`. Once main's protection requires code owners' reviews, a
-  change to any of them waits for a review from the `horizon-rust/council` team (council poll P35). Everything else still merges as soon as its checks pass.
+- **The release machinery is upstream's.** The workflows, the release and signing tools, the update-checking code and the
+  installers were gated by upstream's code owners and council; this fork has no CODEOWNERS file, so review them by hand.
 - **Workflows run actions by commit, not by tag.** Every outside action is pinned to a full commit SHA, so a moved
   or hijacked tag can't change what runs on the runners that sign releases; Dependabot proposes the updates once a
   month in one pull request (`tests/test_ci_pinned_actions.py`).

@@ -1,4 +1,4 @@
-//! horizon-rust/horizon#17877: the main-hand choice as synched entity data.
+//! upstream/horizon#17877: the main-hand choice as synched entity data.
 //!
 //! Vanilla's `Avatar.DATA_PLAYER_MAIN_HAND` is entity data index 15, a
 //! `HumanoidArm` (serializer 42) whose default is RIGHT = 1 and whose LEFT is

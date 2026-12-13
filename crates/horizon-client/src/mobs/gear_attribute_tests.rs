@@ -3,7 +3,7 @@
 //! reach what reads the attributes: Respiration's `oxygen_bonus` in
 //! `LivingEntity.decreaseAirSupply`, Depth Strider's
 //! `water_movement_efficiency` in `LivingEntity.travelInWater`
-//! (horizon-rust/horizon#20780).
+//! (upstream/horizon#20780).
 use super::*;
 use horizon_items::equipment::{FEET, HEAD};
 use horizon_world::registry::BlockRegistry;

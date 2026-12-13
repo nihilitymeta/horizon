@@ -1,4 +1,4 @@
-//! A mod's view centre for one player (horizon-rust/horizon#19219): the chunk their chunk tracking
+//! A mod's view centre for one player (upstream/horizon#19219): the chunk their chunk tracking
 //! and loading follow in place of their own, in their own level, without moving them. Vanilla's
 //! `ServerPlayer.setCamera` moves the player to the camera so that `ChunkMap.move` follows it; a
 //! camera mod (a drone, a cinematic camera) wants the chunks without the move.

@@ -67,7 +67,8 @@ Build `event-horizon`, not the platform's `horizon-game`: only the former has th
 Horizon was founded by [Ludovic Marie](https://lu4ovic.com) and is built by the Horizon Team and
 [its contributors](https://github.com/horizon-rust/horizon/graphs/contributors); most of this repository is their work.
 Event Horizon follows upstream by merging it ([how a sync is done](docs/event-horizon/sync.md)) and keeps its own
-changes small, additive and listed. Upstream's launcher site, servers and community are theirs, not this fork's.
+changes small, additive and listed. Upstream's launcher site, servers and community are theirs, not this fork's: Event Horizon is not affiliated with them
+and this README is the only place that names upstream.
 
 <sub>Event Horizon is released under the [GNU LGPL, version 3 or later](LICENSE), like upstream, for the project's original work. Code merged before upstream's move from MIT stays available under the [MIT licence](LICENSES/MIT.txt). Dependencies keep their own licences, see the [notices](THIRD_PARTY_NOTICES.md).</sub>
 

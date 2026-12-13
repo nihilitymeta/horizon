@@ -1,6 +1,6 @@
 # Native mods
 
-Native mod docs live in the modding book: native mods, trait mods, Parts and attachments and the [hook notes](https://github.com/horizon-rust/horizon/tree/main/crates/horizon-mod-vocab/src/hooks).
+Native mod docs live in the modding book: native mods, trait mods, Parts and attachments and the hook notes.
 
 ## Living death version 2
 

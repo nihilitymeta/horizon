@@ -13,8 +13,8 @@ copy of Minecraft 26.3, as everywhere else ([hosting.md](hosting.md), step 2).
 | `horizon-launcher` | The launcher in an FHS environment (it builds native mods with Cargo) | Linux |
 
 ```sh
-nix run github:horizon-rust/horizon#horizon-server -- --version
-nix profile install github:horizon-rust/horizon#horizon-server
+nix run github:upstream/horizon#horizon-server -- --version
+nix profile install github:upstream/horizon#horizon-server
 ```
 
 `overlays.default` adds them to `pkgs`; on Linux, `nix develop` gives the build environment of the workspace.
@@ -33,7 +33,7 @@ horizon-prepare --prepare --server-jar ~/Downloads/server.jar --output ~/horizon
 
 ```nix
 {
-  inputs.horizon.url = "github:horizon-rust/horizon";
+  inputs.horizon.url = "github:upstream/horizon";
 
   outputs = { nixpkgs, horizon, ... }: {
     nixosConfigurations.box = nixpkgs.lib.nixosSystem {

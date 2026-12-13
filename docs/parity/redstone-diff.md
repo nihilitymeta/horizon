@@ -17,7 +17,7 @@ python tools/redstone_diff.py --only soup-s1-7 --near 6 1 2 3        # narrow a 
 `--build FILE` runs one build instead of the built-in machines and prints the first tick and the blocks (world
 position and offset in the build) where vanilla and Horizon differ. FILE is a structure (`.nbt` as a structure
 block saves it, or a Sponge `.schem`, read by `tools/lra_schem.py`) or a manifest in the shape the real-builds
-suite of [#4187](https://github.com/horizon-rust/horizon/issues/4187) proposes:
+suite of upstream/horizon#4187 proposes:
 
 ```json
 {
@@ -87,7 +87,7 @@ prepared resources. No server and no EULA: vanilla is the client, driven by the 
 ## What it found
 
 `/setblock` notified neighbours before the shape updates, vanilla notifies after
-([#12235](https://github.com/horizon-rust/horizon/pull/12235)). Two of 48 random soups differed; after the
+(upstream/horizon#12235). Two of 48 random soups differed; after the
 fix 144 soups (seeds 1-3, 40 ticks) are identical.
 
 ## Limits

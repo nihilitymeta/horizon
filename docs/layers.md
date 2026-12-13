@@ -169,7 +169,7 @@ Horizon's own extras and its product, and every built-in address of an outside s
 - **Rules:**
   - It uses the platform's public API only, never the engine.
   - Until it moves, every Horizon feature in the game sits behind the `horizon-extras` feature
-    ([forking.md](forking.md)), so [horizon-plain](https://github.com/horizon-rust/horizon-plain) builds without it.
+    ([forking.md](forking.md)), so horizon-plain builds without it.
 
 ## Tools
 
@@ -263,7 +263,7 @@ it. Mods loaded as WebAssembly run as separate modules, not linked into the exec
 |---|---|
 | The launcher's release builds, every platform and format: Linux `.tar.gz` and AppImage, macOS `.zip` and signed `.dmg`, Windows `.zip` and `horizon-launcher-setup*.exe` | `.github/workflows/launcher.yml` |
 | GitHub releases (`launcher@X.Y.Z`) | `launcher.yml`'s release job, `tools/release_train.py` |
-| playhorizon.dev's download page | horizon-rust/horizon-site, reading `launcher/links.json` and the releases |
+| playhorizon.dev's download page | upstream/horizon-site, reading `launcher/links.json` and the releases |
 | The launcher's self-update | `launcher/src/backend.rs` (`stage_update`), `launcher/src/update_handoff.rs`, `launcher/src/nightly.rs` |
 | The game builds the launcher installs, so the in-game part reaches every player | `.github/workflows/nightly-build.yml`, `release.yml`, `game-build.yml` |
 | The links the launcher and the site read (Discord, sponsors, website, official server) | `launcher/links.json` |
@@ -560,8 +560,8 @@ horizon_platform::lang::register(LANG)?;
   `lang.rs` test fails).
 - Regional variants read their language's file as the engine's do (`fr_ca` reads `fr_fr`, `de_ch` reads `de_de`
   without `ß`).
-- `tools/lang_coverage.py` reports each crate's folder beside the engine's. A person's review of a crate's entry
-  is kept in `tools/lang_review/<name>/<code>.json` ([translations.md](translations.md)).
+- `tools/lang_coverage.py` reports each crate's folder beside the engine's. Event Horizon adds English
+  only; a review a person once recorded sits in `tools/lang_review/<name>/<code>.json`.
 - With nothing registered, a language loads exactly as before.
 
 ## Extras that may leave the game
@@ -600,7 +600,7 @@ Each failure names the section of this page that applies. An `allowed` or `optio
 left is only reported: take it out when you like. `--list` prints every crate's layer and the upward dependencies
 left.
 
-`python3 tools/check_addresses.py` (horizon-rust/horizon#12990) checks the built-in addresses
+`python3 tools/check_addresses.py` (upstream/horizon#12990) checks the built-in addresses
 ([below](#built-in-addresses)); it runs in CI's verify job and in `tools/pr_ready.py` too.
 
 ### The mod API stays put
@@ -695,7 +695,7 @@ Horizon's own and third-party addresses (Horizon layer):
 | `telemetry.playhorizon.dev` | opt-in telemetry, the "I'm playing" ping, benchmark uploads | `horizon-addresses` (#12993) |
 | `stun.cloudflare.com`, `stun.l.google.com` | Play with Friends NAT discovery | `horizon-addresses` (#12993) |
 | `afri-network.co.za` | the withdrawn partner server, so the game can remove the entry it added | `horizon-addresses` |
-| `horizon-rust.github.io/horizon-mods`, `github.com/horizon-rust/horizon-mods` | the mod registry index and files: a build of this repository alone asks the player for a registry | `horizon-mods/src/index*.rs`, `cargo-horizon-mod` |
+| `horizon-rust.github.io/horizon-mods`, `github.com/upstream/horizon-mods` | the mod registry index and files: a build of this repository alone asks the player for a registry | `horizon-mods/src/index*.rs`, `cargo-horizon-mod` |
 | `api.modrinth.com`, `cdn.modrinth.com` | the in-game resource pack browser, modpack porting | `pack_browser.rs`, `horizon-port-pack` |
 | `github.com`, `raw.githubusercontent.com`, `gitlab.com`, `maven.neoforged.net` | modpack porting's sources | `horizon-port-pack` |
 | `playhorizon.dev` | the download link shown with no resources | `no_resources.rs` |

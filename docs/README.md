@@ -30,10 +30,8 @@ cosmetics, Friends, PvP and SMP pages are gone. Upstream still has them.
 - [Forking](forking.md): the `horizon-extras` feature, building without upstream's extras, and the Microsoft sign-in rules a fork must follow.
 - [Microsoft account sign-in](microsoft-account.md): the Azure registration is upstream's only; a fork needs its own.
 - [Security](security.md) and [scoped source reviews](security-reviews.md) (`tools/check_security_review.py` reads the records).
-- Java modpack porting (`crates/horizon-port-pack`, the launcher's modpack pages) is unsupported on this fork and has no
-  docs here; see [AGENTS.md](../AGENTS.md).
 - [Build times](build-times.md), [Nix and NixOS](nix.md), [Windows ARM64](windows-arm64.md).
-- [Known issues](known-issues.md), [Translations](translations.md), [Telemetry](telemetry.md).
+- [Known issues](known-issues.md), [Telemetry](telemetry.md).
 
 ## Driving the game
 

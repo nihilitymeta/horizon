@@ -1,5 +1,5 @@
 name: cargo-horizon-mod
-# `cargo binstall --git https://github.com/horizon-rust/horizon cargo-horizon-mod` (#2120): binstall reads
+# `cargo binstall --git upstream/horizon cargo-horizon-mod` (#2120): binstall reads
 # [package.metadata.binstall] from crates/cargo-horizon-mod/Cargo.toml and downloads the archive this workflow
 # attaches to the tag `cargo-horizon-mod-v<version>`, whose version must be the manifest's. The targets come from
 # tools/horizon_mod_binstall.py, the same file the manifest's template is checked against, so a platform added there

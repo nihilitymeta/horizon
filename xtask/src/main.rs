@@ -31,7 +31,7 @@
 //! before this one and DIFF the `horizon-stage surface-diff --json` of its surface against this
 //! one's, which fill the index's surface comparison.
 //! `perf-wasm`: builds `crates/horizon-perf` for `wasm32-unknown-unknown` with the `wasm` feature
-//! and writes `target/perf-wasm/{horizon_perf.wasm,horizon_perf.js}`, which horizon-rust/horizon-site imports into
+//! and writes `target/perf-wasm/{horizon_perf.wasm,horizon_perf.js}`, which upstream/horizon-site imports into
 //! its static assets (docs/perf-platform.md §7.1).
 
 mod mod_api;

@@ -16,7 +16,7 @@ spec.loader.exec_module(probe)
 
 class PreflightTests(unittest.TestCase):
     def test_exact_compiler_and_artifact_required(self):
-        compiler = "rustc example\nrelease: 1.99.1\nhost: test\n"
+        compiler = f"rustc example\nrelease: {probe.pinned_release()}\nhost: test\n"
         with tempfile.TemporaryDirectory() as directory:
             sdk = Path(directory)
             (sdk / "artifact").write_bytes(b"original")

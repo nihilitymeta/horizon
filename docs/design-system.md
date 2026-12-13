@@ -141,7 +141,7 @@ Geist (400, 500, 600) and Geist Mono (400), bundled under the SIL Open Font Lice
   landscape banner with the hero, the version picker and Play; Mods holds the mod, resource pack
   and modpack tabs; Versions and Patch notes are lists of panels; Settings is
   grouped panels of rows. Dark by default, Light or System in Settings (Appearance).
-- **Website** (horizon-rust/horizon-site): the Blocks look below. The same page structure as before (what it
+- **Website** (upstream/horizon-site): the Blocks look below. The same page structure as before (what it
   is, screenshots, parity, launcher, patch notes, community), headings in Pixelify Sans, lists as
   stacks of panels, the stone texture behind the page and Horizon's pixel landscape (a dawn or a
   sunset) behind the hero. Light and dark follow the system, with a toggle. A giant wordmark in
@@ -310,8 +310,8 @@ Light); `tokens.css` carries them as `--night-*`. The game's menus don't use it.
 
 ## Glass
 
-The launcher's next look, designed by Anthony S. (dezer-x) as a web mockup: playhorizon.dev/launcher,
-source in horizon-site `app/launcher/` and `components/launcher/`. The launcher ports it one to one,
+The launcher's next look, designed by Anthony S. (dezer-x) as a web mockup (in upstream's website,
+`app/launcher/` and `components/launcher/`). The launcher ports it one to one,
 screen by screen, replacing Night where they differ; the mockup is the reference for every size,
 colour, state and motion. Its tokens are `horizon_theme::glass`; `tokens.css` carries the colours
 as `--glass-*`.

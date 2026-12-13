@@ -186,7 +186,7 @@ horizon-launcher mods remove faithful-32x
 ## Sources
 
 **Horizon's registry.** Content mods (`.hmod`), native mods (`.hmod`), modpacks (`.hpack`), resource packs and shader packs (`.hshader`) made for Horizon, reviewed as pull requests in
-[horizon-rust/horizon-mods](https://github.com/horizon-rust/horizon-mods) (modding/src/reference/registry-index.md). The
+upstream/horizon-mods (modding/src/reference/registry-index.md). The
 launcher reads its `index.json` as Horizon's signed registry list (`dist/registry.json`) pins it by SHA-256 and
 size: the list is refreshed from the network at most every ten minutes and read from the verified local copy at
 every browse, install and start. The index is fetched as `objects/<sha256>` from the list's bases and kept in

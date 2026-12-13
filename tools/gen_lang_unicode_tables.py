@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Write tools/lang_unicode_tables.json, the character tables the translation text rules read
-(docs/translations.md, "Rules"), from three files of the Unicode Character Database:
+(its "Rules"), from three files of the Unicode Character Database:
 
     python3 -I tools/gen_lang_unicode_tables.py \
         UnicodeData.txt Scripts.txt GraphemeBreakProperty.txt

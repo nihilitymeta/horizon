@@ -1,7 +1,7 @@
 //! A server mod's chunk areas for one player (arismoko/horizon#3716, step 9b'): `PlayerRef::set_chunk_areas`
 //! on the hub's viewed areas (`lan::viewed_levels`), which own the caps, the tickets and what is
 //! sent. Each mod's areas are kept apart by the id of the mod whose call this is. Also a mod's
-//! view centre for a player (`PlayerRef::set_view_center`, horizon-rust/horizon#19219), on
+//! view centre for a player (`PlayerRef::set_view_center`, upstream/horizon#19219), on
 //! `Hub::set_view_center`.
 use super::Game;
 use horizon_client::lan::viewed_levels::areas as engine;

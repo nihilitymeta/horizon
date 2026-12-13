@@ -3427,7 +3427,7 @@ mod tests {
         }
     }
 
-    /// A mod's `render_worn_equipment` (horizon-rust/horizon#11072): inside its scope a mob's
+    /// A mod's `render_worn_equipment` (upstream/horizon#11072): inside its scope a mob's
     /// worn armour is left out, drawn without its glint or tinted, slot by slot, while the body
     /// and the other slots draw as before; outside it everything draws again.
     #[test]

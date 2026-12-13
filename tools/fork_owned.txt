@@ -107,3 +107,165 @@ prune tools/modding_concept_pages.py
 prune tools/neoforge_counterparts.py
 prune tools/neoforge_extension_counts.py
 prune tools/roadmap.py
+prune crowdin.yml
+prune .github/crowdin-approved.yml
+prune .github/workflows/crowdin.yml
+prune tools/crowdin_import.py
+prune tests/test_crowdin_import.py
+prune docs/translations.md
+prune tools/lang_review/crowdin/**
+keep README.md # says what upstream is
+
+# Files allowed to name upstream's hosts, with why. Anything else that names upstream fails `fork_sync.py refs`.
+# upstream's workflows, all disabled (CI is off)
+keep .github/workflows/cargo-horizon-mod.yml # upstream's workflows, all disabled (CI is off)
+keep .github/workflows/claim-command.yml # upstream's workflows, all disabled (CI is off)
+keep .github/workflows/pack-bench.yml # upstream's workflows, all disabled (CI is off)
+keep .github/workflows/parity-hosted.yml # upstream's workflows, all disabled (CI is off)
+keep .github/workflows/parity-main.yml # upstream's workflows, all disabled (CI is off)
+keep .github/workflows/parity.yml # upstream's workflows, all disabled (CI is off)
+# licence notices name where a component's source is
+keep THIRD_PARTY_NOTICES.md # licence notices name where a component's source is
+# an address the code still calls or documents (update feed, mod registry, telemetry, official server, installers); replaced with the launcher rebrand
+keep benchmarks/server-vs-pumpkin-2026-10-31.json # an address the code still calls or documents (update feed, mod registry, telemetry, official server, installers); replaced with the launcher rebrand
+keep crates/cargo-horizon-mod/Cargo.toml # an address the code still calls or documents (update feed, mod registry, telemetry, official server, installers); replaced with the launcher rebrand
+keep crates/cargo-horizon-mod/src/registry.rs # an address the code still calls or documents (update feed, mod registry, telemetry, official server, installers); replaced with the launcher rebrand
+keep crates/horizon-addresses/src/lib.rs # an address the code still calls or documents (update feed, mod registry, telemetry, official server, installers); replaced with the launcher rebrand
+keep crates/horizon-client-render/src/pack_browser.rs # an address the code still calls or documents (update feed, mod registry, telemetry, official server, installers); replaced with the launcher rebrand
+keep crates/horizon-client/src/game/interface/profile_lines.rs # an address the code still calls or documents (update feed, mod registry, telemetry, official server, installers); replaced with the launcher rebrand
+keep crates/horizon-client/src/game/runtime/startup_cpu_tests.rs # an address the code still calls or documents (update feed, mod registry, telemetry, official server, installers); replaced with the launcher rebrand
+keep crates/horizon-client/src/lan/mod.rs # an address the code still calls or documents (update feed, mod registry, telemetry, official server, installers); replaced with the launcher rebrand
+keep crates/horizon-client/src/mod_registry.rs # an address the code still calls or documents (update feed, mod registry, telemetry, official server, installers); replaced with the launcher rebrand
+keep crates/horizon-client/src/mod_registry/tests.rs # an address the code still calls or documents (update feed, mod registry, telemetry, official server, installers); replaced with the launcher rebrand
+keep crates/horizon-client/src/no_resources.rs # an address the code still calls or documents (update feed, mod registry, telemetry, official server, installers); replaced with the launcher rebrand
+keep crates/horizon-mod-package/src/holder/game_entry.rs # an address the code still calls or documents (update feed, mod registry, telemetry, official server, installers); replaced with the launcher rebrand
+keep crates/horizon-mod-package/src/index.rs # an address the code still calls or documents (update feed, mod registry, telemetry, official server, installers); replaced with the launcher rebrand
+keep crates/horizon-mod-package/src/index/native.rs # an address the code still calls or documents (update feed, mod registry, telemetry, official server, installers); replaced with the launcher rebrand
+keep crates/horizon-mod-package/src/index/registry/tests.rs # an address the code still calls or documents (update feed, mod registry, telemetry, official server, installers); replaced with the launcher rebrand
+keep crates/horizon-mod-package/src/index/tests.rs # an address the code still calls or documents (update feed, mod registry, telemetry, official server, installers); replaced with the launcher rebrand
+keep crates/horizon-mod-package/tests/index/index-v1.json # an address the code still calls or documents (update feed, mod registry, telemetry, official server, installers); replaced with the launcher rebrand
+keep crates/horizon-mod-registry/README.md # an address the code still calls or documents (update feed, mod registry, telemetry, official server, installers); replaced with the launcher rebrand
+keep crates/horizon-mod-registry/src/lib.rs # an address the code still calls or documents (update feed, mod registry, telemetry, official server, installers); replaced with the launcher rebrand
+keep crates/horizon-mod-registry/tests/submit.rs # an address the code still calls or documents (update feed, mod registry, telemetry, official server, installers); replaced with the launcher rebrand
+keep crates/horizon-mod-vocab/changes/scene-textured-quads.toml # an address the code still calls or documents (update feed, mod registry, telemetry, official server, installers); replaced with the launcher rebrand
+keep crates/horizon-mod-vocab/src/hooks/notes.rs # an address the code still calls or documents (update feed, mod registry, telemetry, official server, installers); replaced with the launcher rebrand
+keep crates/horizon-port-pack/src/modrinth.rs # an address the code still calls or documents (update feed, mod registry, telemetry, official server, installers); replaced with the launcher rebrand
+keep crates/horizon-port-pack/src/net.rs # an address the code still calls or documents (update feed, mod registry, telemetry, official server, installers); replaced with the launcher rebrand
+keep crates/horizon-release-sign/src/lib.rs # an address the code still calls or documents (update feed, mod registry, telemetry, official server, installers); replaced with the launcher rebrand
+keep crates/horizon-release-sign/src/main.rs # an address the code still calls or documents (update feed, mod registry, telemetry, official server, installers); replaced with the launcher rebrand
+keep crates/horizon-release-sign/src/tests.rs # an address the code still calls or documents (update feed, mod registry, telemetry, official server, installers); replaced with the launcher rebrand
+keep crates/horizon-server/src/service.rs # an address the code still calls or documents (update feed, mod registry, telemetry, official server, installers); replaced with the launcher rebrand
+keep crates/horizon-telemetry-server/README.md # an address the code still calls or documents (update feed, mod registry, telemetry, official server, installers); replaced with the launcher rebrand
+keep crates/horizon-telemetry-server/src/github.rs # an address the code still calls or documents (update feed, mod registry, telemetry, official server, installers); replaced with the launcher rebrand
+keep crates/horizon-telemetry-server/src/history.rs # an address the code still calls or documents (update feed, mod registry, telemetry, official server, installers); replaced with the launcher rebrand
+keep crates/horizon-telemetry-server/src/hub.rs # an address the code still calls or documents (update feed, mod registry, telemetry, official server, installers); replaced with the launcher rebrand
+keep crates/horizon-telemetry-server/src/intake.rs # an address the code still calls or documents (update feed, mod registry, telemetry, official server, installers); replaced with the launcher rebrand
+keep crates/horizon-telemetry-server/src/lib.rs # an address the code still calls or documents (update feed, mod registry, telemetry, official server, installers); replaced with the launcher rebrand
+keep crates/horizon-telemetry-server/tests/github.rs # an address the code still calls or documents (update feed, mod registry, telemetry, official server, installers); replaced with the launcher rebrand
+keep crates/horizon-telemetry-server/tests/hub.rs # an address the code still calls or documents (update feed, mod registry, telemetry, official server, installers); replaced with the launcher rebrand
+keep crates/horizon-telemetry-server/tests/live.rs # an address the code still calls or documents (update feed, mod registry, telemetry, official server, installers); replaced with the launcher rebrand
+keep crates/horizon-telemetry-server/tests/summary.rs # an address the code still calls or documents (update feed, mod registry, telemetry, official server, installers); replaced with the launcher rebrand
+keep crates/horizon-telemetry/src/live.rs # an address the code still calls or documents (update feed, mod registry, telemetry, official server, installers); replaced with the launcher rebrand
+keep crates/horizon-telemetry/src/server_status.rs # an address the code still calls or documents (update feed, mod registry, telemetry, official server, installers); replaced with the launcher rebrand
+keep docs/hosting.md # an address the code still calls or documents (update feed, mod registry, telemetry, official server, installers); replaced with the launcher rebrand
+keep docs/layers.md # an address the code still calls or documents (update feed, mod registry, telemetry, official server, installers); replaced with the launcher rebrand
+keep docs/microsoft-account.md # an address the code still calls or documents (update feed, mod registry, telemetry, official server, installers); replaced with the launcher rebrand
+keep docs/mod-browser.md # an address the code still calls or documents (update feed, mod registry, telemetry, official server, installers); replaced with the launcher rebrand
+keep docs/parity-workflow.md # an address the code still calls or documents (update feed, mod registry, telemetry, official server, installers); replaced with the launcher rebrand
+keep docs/server.md # an address the code still calls or documents (update feed, mod registry, telemetry, official server, installers); replaced with the launcher rebrand
+keep docs/telemetry.md # an address the code still calls or documents (update feed, mod registry, telemetry, official server, installers); replaced with the launcher rebrand
+keep flake.nix # an address the code still calls or documents (update feed, mod registry, telemetry, official server, installers); replaced with the launcher rebrand
+keep launcher/README.md # an address the code still calls or documents (update feed, mod registry, telemetry, official server, installers); replaced with the launcher rebrand
+keep launcher/links.json # an address the code still calls or documents (update feed, mod registry, telemetry, official server, installers); replaced with the launcher rebrand
+keep launcher/src/account.rs # an address the code still calls or documents (update feed, mod registry, telemetry, official server, installers); replaced with the launcher rebrand
+keep launcher/src/backend.rs # an address the code still calls or documents (update feed, mod registry, telemetry, official server, installers); replaced with the launcher rebrand
+keep launcher/src/browser/details.rs # an address the code still calls or documents (update feed, mod registry, telemetry, official server, installers); replaced with the launcher rebrand
+keep launcher/src/browser/horizon.rs # an address the code still calls or documents (update feed, mod registry, telemetry, official server, installers); replaced with the launcher rebrand
+keep launcher/src/browser/horizon/tests.rs # an address the code still calls or documents (update feed, mod registry, telemetry, official server, installers); replaced with the launcher rebrand
+keep launcher/src/browser/images.rs # an address the code still calls or documents (update feed, mod registry, telemetry, official server, installers); replaced with the launcher rebrand
+keep launcher/src/collection.rs # an address the code still calls or documents (update feed, mod registry, telemetry, official server, installers); replaced with the launcher rebrand
+keep launcher/src/dist/tests.rs # an address the code still calls or documents (update feed, mod registry, telemetry, official server, installers); replaced with the launcher rebrand
+keep launcher/src/instance_icons.rs # an address the code still calls or documents (update feed, mod registry, telemetry, official server, installers); replaced with the launcher rebrand
+keep launcher/src/mods_project.rs # an address the code still calls or documents (update feed, mod registry, telemetry, official server, installers); replaced with the launcher rebrand
+keep launcher/src/native_mods/api.rs # an address the code still calls or documents (update feed, mod registry, telemetry, official server, installers); replaced with the launcher rebrand
+keep launcher/src/native_mods/registry_generate.rs # an address the code still calls or documents (update feed, mod registry, telemetry, official server, installers); replaced with the launcher rebrand
+keep launcher/src/refusals.rs # an address the code still calls or documents (update feed, mod registry, telemetry, official server, installers); replaced with the launcher rebrand
+keep launcher/src/rust_toolchain.rs # an address the code still calls or documents (update feed, mod registry, telemetry, official server, installers); replaced with the launcher rebrand
+keep launcher/src/server_list/tests.rs # an address the code still calls or documents (update feed, mod registry, telemetry, official server, installers); replaced with the launcher rebrand
+keep launcher/src/shop.rs # an address the code still calls or documents (update feed, mod registry, telemetry, official server, installers); replaced with the launcher rebrand
+keep launcher/src/shop/tests.rs # an address the code still calls or documents (update feed, mod registry, telemetry, official server, installers); replaced with the launcher rebrand
+keep launcher/src/telemetry.rs # an address the code still calls or documents (update feed, mod registry, telemetry, official server, installers); replaced with the launcher rebrand
+keep launcher/src/wardrobe.rs # an address the code still calls or documents (update feed, mod registry, telemetry, official server, installers); replaced with the launcher rebrand
+keep launcher/src/wardrobe_page.rs # an address the code still calls or documents (update feed, mod registry, telemetry, official server, installers); replaced with the launcher rebrand
+keep launcher/src/wardrobe_page/shop.rs # an address the code still calls or documents (update feed, mod registry, telemetry, official server, installers); replaced with the launcher rebrand
+keep nix/horizon-client.nix # an address the code still calls or documents (update feed, mod registry, telemetry, official server, installers); replaced with the launcher rebrand
+keep nix/horizon-engine.nix # an address the code still calls or documents (update feed, mod registry, telemetry, official server, installers); replaced with the launcher rebrand
+keep nix/horizon-prepare.nix # an address the code still calls or documents (update feed, mod registry, telemetry, official server, installers); replaced with the launcher rebrand
+keep nix/horizon-server.nix # an address the code still calls or documents (update feed, mod registry, telemetry, official server, installers); replaced with the launcher rebrand
+keep packaging/PLAY.txt # an address the code still calls or documents (update feed, mod registry, telemetry, official server, installers); replaced with the launcher rebrand
+keep packaging/server/amp/horizon.kvp # an address the code still calls or documents (update feed, mod registry, telemetry, official server, installers); replaced with the launcher rebrand
+keep packaging/server/amp/horizonupdates.json # an address the code still calls or documents (update feed, mod registry, telemetry, official server, installers); replaced with the launcher rebrand
+keep packaging/server/install.ps1 # an address the code still calls or documents (update feed, mod registry, telemetry, official server, installers); replaced with the launcher rebrand
+keep packaging/server/install.sh # an address the code still calls or documents (update feed, mod registry, telemetry, official server, installers); replaced with the launcher rebrand
+keep packaging/server/pterodactyl-egg.json # an address the code still calls or documents (update feed, mod registry, telemetry, official server, installers); replaced with the launcher rebrand
+keep tests/test_check_addresses.py # an address the code still calls or documents (update feed, mod registry, telemetry, official server, installers); replaced with the launcher rebrand
+keep tests/test_check_addresses_escapes.py # an address the code still calls or documents (update feed, mod registry, telemetry, official server, installers); replaced with the launcher rebrand
+keep tools/addresses.json # an address the code still calls or documents (update feed, mod registry, telemetry, official server, installers); replaced with the launcher rebrand
+keep tools/check_addresses.py # an address the code still calls or documents (update feed, mod registry, telemetry, official server, installers); replaced with the launcher rebrand
+keep tools/lra-catalog/LICENSE # an address the code still calls or documents (update feed, mod registry, telemetry, official server, installers); replaced with the launcher rebrand
+# frozen translation files; strings that name upstream's site change with the launcher rebrand
+keep tools/lang_review/game/th_th.json # frozen translation files; strings that name upstream's site change with the launcher rebrand
+# upstream's CI, parity-host and release tooling, and its tests; they name upstream's runners and release hosts
+keep tests/fixtures/launcher-upstream/identity.json # upstream's CI, parity-host and release tooling, and its tests; they name upstream's runners and release hosts
+keep tests/test_cache_saves.py # upstream's CI, parity-host and release tooling, and its tests; they name upstream's runners and release hosts
+keep tests/test_ci_runners.py # upstream's CI, parity-host and release tooling, and its tests; they name upstream's runners and release hosts
+keep tests/test_ci_sealed_cache.py # upstream's CI, parity-host and release tooling, and its tests; they name upstream's runners and release hosts
+keep tests/test_daily_summary.py # upstream's CI, parity-host and release tooling, and its tests; they name upstream's runners and release hosts
+keep tests/test_launcher_verification.py # upstream's CI, parity-host and release tooling, and its tests; they name upstream's runners and release hosts
+keep tests/test_launcher_workflow.py # upstream's CI, parity-host and release tooling, and its tests; they name upstream's runners and release hosts
+keep tests/test_merge_command.py # upstream's CI, parity-host and release tooling, and its tests; they name upstream's runners and release hosts
+keep tests/test_nightly.py # upstream's CI, parity-host and release tooling, and its tests; they name upstream's runners and release hosts
+keep tests/test_nightly_set.py # upstream's CI, parity-host and release tooling, and its tests; they name upstream's runners and release hosts
+keep tests/test_parity_fuzz.py # upstream's CI, parity-host and release tooling, and its tests; they name upstream's runners and release hosts
+keep tests/test_parity_plan.py # upstream's CI, parity-host and release tooling, and its tests; they name upstream's runners and release hosts
+keep tests/test_parity_runner.py # upstream's CI, parity-host and release tooling, and its tests; they name upstream's runners and release hosts
+keep tests/test_release_train.py # upstream's CI, parity-host and release tooling, and its tests; they name upstream's runners and release hosts
+keep tests/test_rename_crate.py # upstream's CI, parity-host and release tooling, and its tests; they name upstream's runners and release hosts
+keep tests/test_triage_command.py # upstream's CI, parity-host and release tooling, and its tests; they name upstream's runners and release hosts
+keep tools/ci/checks-runners.sh # upstream's CI, parity-host and release tooling, and its tests; they name upstream's runners and release hosts
+keep tools/ci/claim_command.py # upstream's CI, parity-host and release tooling, and its tests; they name upstream's runners and release hosts
+keep tools/ci/fetch-vanilla-data.sh # upstream's CI, parity-host and release tooling, and its tests; they name upstream's runners and release hosts
+keep tools/ci/git-slim.sh # upstream's CI, parity-host and release tooling, and its tests; they name upstream's runners and release hosts
+keep tools/ci/legacy_releases.py # upstream's CI, parity-host and release tooling, and its tests; they name upstream's runners and release hosts
+keep tools/ci/linux-runner.sh # upstream's CI, parity-host and release tooling, and its tests; they name upstream's runners and release hosts
+keep tools/ci/needs_info.py # upstream's CI, parity-host and release tooling, and its tests; they name upstream's runners and release hosts
+keep tools/ci/new_release_key.sh # upstream's CI, parity-host and release tooling, and its tests; they name upstream's runners and release hosts
+keep tools/ci/nightly.py # upstream's CI, parity-host and release tooling, and its tests; they name upstream's runners and release hosts
+keep tools/ci/overlap_note.py # upstream's CI, parity-host and release tooling, and its tests; they name upstream's runners and release hosts
+keep tools/ci/pr_labels.py # upstream's CI, parity-host and release tooling, and its tests; they name upstream's runners and release hosts
+keep tools/ci/protect_pipeline.sh # upstream's CI, parity-host and release tooling, and its tests; they name upstream's runners and release hosts
+keep tools/ci/runner_watch.py # upstream's CI, parity-host and release tooling, and its tests; they name upstream's runners and release hosts
+keep tools/ci/sealed-cache.sh # upstream's CI, parity-host and release tooling, and its tests; they name upstream's runners and release hosts
+keep tools/ci/stale_prs.py # upstream's CI, parity-host and release tooling, and its tests; they name upstream's runners and release hosts
+keep tools/merge_base.py # upstream's CI, parity-host and release tooling, and its tests; they name upstream's runners and release hosts
+keep tools/parity.py # upstream's CI, parity-host and release tooling, and its tests; they name upstream's runners and release hosts
+keep tools/parity_gaps.py # upstream's CI, parity-host and release tooling, and its tests; they name upstream's runners and release hosts
+keep tools/parity_hosts.json # upstream's CI, parity-host and release tooling, and its tests; they name upstream's runners and release hosts
+keep tools/parity_main.py # upstream's CI, parity-host and release tooling, and its tests; they name upstream's runners and release hosts
+keep tools/parity_plan.py # upstream's CI, parity-host and release tooling, and its tests; they name upstream's runners and release hosts
+keep tools/port_ledger.py # upstream's CI, parity-host and release tooling, and its tests; they name upstream's runners and release hosts
+keep tools/pr_ready.py # upstream's CI, parity-host and release tooling, and its tests; they name upstream's runners and release hosts
+keep tools/registry_backfill_owner_ids.py # upstream's CI, parity-host and release tooling, and its tests; they name upstream's runners and release hosts
+keep tools/release_train.py # upstream's CI, parity-host and release tooling, and its tests; they name upstream's runners and release hosts
+keep tools/remote.sh # upstream's CI, parity-host and release tooling, and its tests; they name upstream's runners and release hosts
+keep tools/server_bench.py # upstream's CI, parity-host and release tooling, and its tests; they name upstream's runners and release hosts
+keep tools/server_horizon_only_e2e.py # upstream's CI, parity-host and release tooling, and its tests; they name upstream's runners and release hosts
+keep tools/test_launcher_macos_update.py # upstream's CI, parity-host and release tooling, and its tests; they name upstream's runners and release hosts
+# holds the patterns that find upstream
+keep tools/fork_sync.py # holds the patterns that find upstream
+keep launcher/lang/** # frozen translation files; strings that name upstream's site change with the launcher rebrand
+keep crates/*/assets/horizon/lang/** # frozen translation files; strings that name upstream's site change with the launcher rebrand
+keep tools/lang_review/** # frozen translation review records
+keep .github/CODEOWNERS # read by tools/ci/nightly_set.py and its tests as the list of guarded paths; the team names are upstream's
+keep tests/test_fork_sync.py # feeds the rewrites sample upstream strings
+keep docs/status.md # tools/parity_gaps.py reads and rewrites its links to upstream's issues

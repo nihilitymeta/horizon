@@ -1410,7 +1410,7 @@ mod tests {
     /// `LivingEntity.maxUpStep` is the step_height attribute: the write
     /// `/attribute … base set` makes reaches the mob's step, MoveControl's jump
     /// and its pathfinder, and so does the value a save left, before anything
-    /// builds the loaded mob's map (horizon-rust/horizon#20733).
+    /// builds the loaded mob's map (upstream/horizon#20733).
     #[test]
     #[ignore = "daily"]
     fn a_mobs_step_height_attribute_is_its_max_up_step() {

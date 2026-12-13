@@ -33,6 +33,28 @@ class TreeTests(unittest.TestCase):
         code, text = run("check")
         self.assertEqual(code, 0, text)
 
+    def test_only_the_readme_and_the_listed_files_name_upstream(self):
+        code, text = run("refs")
+        self.assertEqual(code, 0, text + "\nrewrite it, or `keep <path> # why` in tools/fork_owned.txt")
+
+    def test_a_keep_line_needs_a_reason(self):
+        import tempfile
+        from pathlib import Path
+        with tempfile.TemporaryDirectory() as folder:
+            bad = Path(folder, "list.txt")
+            bad.write_text("keep docs/x.md\n")
+            with self.assertRaises(SystemExit):
+                fork_sync.read_keep(bad)
+
+    def test_the_rewrites_turn_links_and_issue_numbers_into_text(self):
+        def rewrite(line):
+            for pattern, replacement in fork_sync.REWRITES:
+                line = pattern.sub(replacement, line)
+            return line
+        self.assertEqual(rewrite("see [the page](https://github.com/horizon-rust/horizon/wiki) now"), "see the page now")
+        self.assertEqual(rewrite("fixed in [#12](https://github.com/horizon-rust/horizon/pull/12)"), "fixed in upstream/horizon#12")
+        self.assertEqual(rewrite("(horizon-rust/horizon-mods#7)"), "(upstream/horizon-mods#7)")
+
     def test_no_relative_markdown_link_points_at_nothing(self):
         code, text = run("links")
         self.assertEqual(code, 0, text)

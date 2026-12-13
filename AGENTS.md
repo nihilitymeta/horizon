@@ -17,14 +17,17 @@ product shape, DIRECTION wins. Crates, file map and `Game` layout: [docs/archite
   names a script path. Regenerate bindings only after a needed `mod_api` change ([docs/event-horizon/sync.md](docs/event-horizon/sync.md#4-regenerate-the-lua-bindings)).
 - **Build the fork's game with `cargo eh`** ([docs/event-horizon/building.md](docs/event-horizon/building.md)), never the
   platform's `horizon-game` or upstream's `horizon-official`. Do not run `cargo build --workspace` or a bare `cargo build`.
-- **Do not depend on horizon-modkit** (`@modkit`). It is obsolete. There is no Java modding here: Java modpack porting
-  (`crates/horizon-port-pack` and its launcher pages, `tools/neoforge_oracle.py`, the mod-port harnesses) is unsupported.
-  Leave it as it is; don't fix, extend or build on it. It carries no modpack data any more.
+- **Do not depend on horizon-modkit** (`@modkit`). It is obsolete. There is no Java modding here. Modpack porting
+  (`crates/horizon-port-pack` and its launcher pages) is supported and stays, but it carries no modpack data: the
+  ATM10 table is gone, and nothing may name a specific modpack.
 - **The Rust release is pinned** in `rust-toolchain.toml` (rustup picks it up in `launcher/` too) and matches the release
-  workflow. Don't change it on the side. `tools/ci/rust-version` is the separate pin of the native-mod toolchain the
-  launcher downloads, with checksums.
+  workflow, `tools/ci/rust-version` and the launcher's checksum table. Move them together, never one alone
+  ([docs/event-horizon/building.md](docs/event-horizon/building.md)).
 - **CI is off.** No workflow runs on a push or PR; `tools/pr_ready.py` is the check, so run it. A release is made by hand:
   `gh workflow run "event horizon release" -f tag=eh-v<version>` ([docs/event-horizon/releases.md](docs/event-horizon/releases.md)).
+- **Only the README names upstream.** No link, issue number (`upstream/horizon#123` at most) or host of upstream's
+  repository, site or chat anywhere else. `python3 tools/fork_sync.py refs` finds them; the `keep` lines in
+  `tools/fork_owned.txt` are the few files that still name an address the code calls.
 - **Fork-owned files stay recorded.** When you rewrite an upstream file or remove a path, add an `ours` or `prune` line to
   `tools/fork_owned.txt` and run `python3 tools/fork_sync.py setup` in the same change
   ([docs/event-horizon/sync.md](docs/event-horizon/sync.md#3-merge-upstream)). `fork_sync.py check` is part of the Python tests.
@@ -41,7 +44,9 @@ product shape, DIRECTION wins. Crates, file map and `Game` layout: [docs/archite
   and Horizon only, never engine (`tools/check_layers.py`). Built-in addresses go in `horizon-addresses`.
 - **Everything players run is Rust.** Python and Java only for dev tools and harnesses in `tools/`. Lua is for mods.
 - **No hardcoded user-facing strings:** `tr("...")` / `trf(...)` from `crate::i18n` in `launcher/`, `Text::tr` / `lang::get`
-  in the game. Machine translations stay unreviewed ([docs/translations.md](docs/translations.md)).
+  in the game. **English only:** write and edit
+  `en_us.json` (game) and the English sentence in `tr("…")` (launcher). Don't translate, and don't touch another
+  language's file or `tools/lang_review/`; a string a language lacks shows in English.
 - **Controllers:** draw controls with registering helpers (`ui::button`, `settings_shell::foot_button`), never paint-only
   `graphics_style::button` or `screen_draw::button`; register the whole screen.
 - **HDR passes** follow [docs/hdr-passes.md](docs/hdr-passes.md).

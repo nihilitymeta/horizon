@@ -644,7 +644,7 @@ fn apply_item(
     // effects, the effect's id suffixed with the slot
     // (`EnchantmentAttributeEffect.getModifier`, `idForSlot`). Respiration's
     // `oxygen_bonus` and Depth Strider's `water_movement_efficiency` reach a
-    // mob this way (horizon-rust/horizon#20780).
+    // mob this way (upstream/horizon#20780).
     for row in enchantments.modifier_rows(stack) {
         if modifier_applies(&row.slot, slot_name) {
             let id = format!("{}/{slot_name}", row.id);

@@ -1,5 +1,5 @@
 //! `cargo horizon-mod registry build|review|check|list`: the registry repository's CI
-//! (`horizon-rust/horizon-mods`, docs/modding/src/reference/registry-index.md). Network-free: the
+//! (`upstream/horizon-mods`, docs/modding/src/reference/registry-index.md). Network-free: the
 //! workflow downloads the files and publishes what this writes.
 use horizon_mod_package::index::{
     FILE_HOST,

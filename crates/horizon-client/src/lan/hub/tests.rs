@@ -3652,7 +3652,7 @@ fn departing_guest_releases_multiplayer_wire_cache_when_batches_are_empty() {
     assert_eq!(heights_solo, 0);
     assert!(sections_solo < sections_multiplayer);
 }
-/// A mod's view centre (horizon-rust/horizon#19219): the chunk tracking moves there, the client
+/// A mod's view centre (upstream/horizon#19219): the chunk tracking moves there, the client
 /// is told the new cache centre, the chunks around it load as the player's own do, and the
 /// player stays where they are. `None` puts the tracking back on the player.
 #[test]

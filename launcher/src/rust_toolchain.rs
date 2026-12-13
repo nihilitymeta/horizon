@@ -17,7 +17,7 @@ use std::process::Command;
 /// build with (`tools/ci/rust-version`; horizon-mixins needs 1.95 or newer). Bumping it also
 /// updates [`DIST`] and each platform's component checksums below.
 pub const VERSION: &str = include_str!("../../tools/ci/rust-version").trim_ascii();
-const DIST: &str = "https://static.rust-lang.org/dist/2026-10-15";
+const DIST: &str = "https://static.rust-lang.org/dist/2026-11-27";
 
 /// One platform's components: (name, SHA-256, compressed bytes) of `<name>-<VERSION>-<target>.tar.gz`.
 #[derive(Debug, PartialEq)]
@@ -81,18 +81,18 @@ const HOSTS: &[Host] = &[
         components: &[
             (
                 "rustc",
-                "cc998c1dc8df006106472357aa87838b2da3f7b25446b98a94cfd58796cb0610",
-                85305190,
+                "587b18cf659f0e559485c4cf37eae773bba70b416b6cb9d5a5ce54dcd128fd20",
+                87069816,
             ),
             (
                 "cargo",
-                "b5cc7634f919949c3e5e131123f813416dc47f6b809a5371d12f1f593595ae13",
-                13082476,
+                "38746e6966b59952ef65d26ecf0a43739674c0f66e9864b0c326259c9ddbb4b7",
+                13016365,
             ),
             (
                 "rust-std",
-                "c124006d63885ba1029aca49efd59e93be6b2b171c379318ff94a00ef5eba664",
-                48506029,
+                "ef8d90d82e0b10592f1408c5626be69db3b2f84d08cd2ad972d86393eb63df99",
+                48374772,
             ),
         ],
         c_toolchain: None,
@@ -103,18 +103,18 @@ const HOSTS: &[Host] = &[
         components: &[
             (
                 "rustc",
-                "dad7c1300549bc846e1f02652fa11d131b86cdbb8288d64da5f62b4504d62a8f",
-                104855037,
+                "22deb5e9172f6760d08f13ecb38e845dd37a4aaaccb4818c22b5a2ea795609d0",
+                106546169,
             ),
             (
                 "cargo",
-                "ed05dab7a703d1b4c6fa5cec8e99272cb1c3902a323986c80e0bc57915c85ddd",
-                13439668,
+                "5ac3d039762ac3cddde7a672f5627af8b2208f14a8076c70cc71e0c41dc01f46",
+                13370154,
             ),
             (
                 "rust-std",
-                "5cc4606fdd6c9226be51f59a333942cc8a203e74f7da38d47aaaf44b986bfe3c",
-                48891033,
+                "fc1eb9cee40d8bd0a1752330f23ac6e57c250e9cedc6345b52eba0da3a655eac",
+                48733533,
             ),
         ],
         c_toolchain: None,
@@ -124,18 +124,18 @@ const HOSTS: &[Host] = &[
         components: &[
             (
                 "rustc",
-                "85e7c0e6f21636f714e2a42966011364a6cc56b6548126d32144d6ba90904966",
-                141445153,
+                "11c38d8d8e935a7ad871227d51053eb7f8d0a9e3c998b6f500d7ad35eb4120d9",
+                143618378,
             ),
             (
                 "cargo",
-                "47babc028247e26577f8a1bf390b11f447ad9b7ab93f5c9a0dda078935fc149b",
-                14520879,
+                "965d154ea193f8f446482b627bf636690923ea05acebc95a54ffc9545065ed96",
+                14497727,
             ),
             (
                 "rust-std",
-                "d1290c05994a59c029e562cb75be1bddc6fb11a4c501e1b7b0f61d119c6cbb12",
-                50361623,
+                "ceaa1fd4662ec04a1d3008f3d4bfe9f781773ae6e25eedb3419b348a72a9db40",
+                50193600,
             ),
         ],
         c_toolchain: None,
@@ -145,23 +145,23 @@ const HOSTS: &[Host] = &[
         components: &[
             (
                 "rustc",
-                "43b17e9a9134ea72562bfbb23728a830f671ea9be1db6a72597a8d240e986b35",
-                161274138,
+                "3e84b041b5b76875d43338a2cb995cf3e1fdf6f304b924b4ee7511cec29df7fd",
+                163302098,
             ),
             (
                 "cargo",
-                "57e54617be4420dbb967ca8293f5ace7168104ac12efa9dc7c5c3bda112f8b36",
-                18659998,
+                "1c7b751ed40c744358beccc09cd037663ccc25a351c03ed1ab4c19defd4fecf6",
+                18115045,
             ),
             (
                 "rust-std",
-                "6546651238a3ac092b763511be524ca6eda6103e5d47342416923be1b3ce837c",
-                44957351,
+                "49923c3f324b2aec63e5bfc0da27f7c8481b07ea08814eb06ace468e5ad55915",
+                44776478,
             ),
             (
                 "rust-mingw",
-                "30263d7bb4fd0bf63a153afe36d7fc102f929a7d42781651c6b3a03a414ba428",
-                9594887,
+                "3bceb0ec7f1082542dab7e746446f3c7d9e441f9a252894dd335bb20faac5421",
+                9594897,
             ),
         ],
         c_toolchain: Some(&MINGW),
@@ -171,23 +171,23 @@ const HOSTS: &[Host] = &[
         components: &[
             (
                 "rustc",
-                "261a6bff00129905f97e07db33aaecb994d22ab40efef2b6b1e27b8cc37231a8",
-                140086017,
+                "126c3503f986624baa94890a458f73c8026463e6728aa334f3da7b2d0ac69ae6",
+                142118887,
             ),
             (
                 "cargo",
-                "a678122654b6ca4240997cec6ab6e3c91fa0e79466939c06b079c8a717efc6aa",
-                14008619,
+                "2fb5b1d38c811e783d9164d5429805294ea7998eb52003555050705d30c52c3c",
+                13878672,
             ),
             (
                 "rust-std",
-                "a492480db6ba615c70a10c8c146012d04276122cd57d00aef225764e0791968f",
-                45343615,
+                "e19bd11b762e1e6926eed9c40424713da47a5e61ad22c74956ce9b15ecf82acf",
+                45257715,
             ),
             (
                 "rust-mingw",
-                "69fe700a14751b7b5a191bab92a9620e4deb4095f232873476033d1a6a5d8cd7",
-                870178,
+                "3a6cbcce3b7114d4ac1a8914fc3172fa9efefe2758c35c4742d0bd7058c7a4cc",
+                869829,
             ),
         ],
         c_toolchain: Some(&LLVM_MINGW),
