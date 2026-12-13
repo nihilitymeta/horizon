@@ -1030,37 +1030,9 @@ class SmokeStartTests(unittest.TestCase):
                             prebuilt_game.start(out)
 
 
-class PublicationGateTests(unittest.TestCase):
-    def test_only_the_exact_green_main_sha_passes_all_publication_gates(self):
-        from tools import release_train as train
-        with patch.object(prebuilt_game, "head", return_value=COMMIT), \
-                patch.object(prebuilt_game, "run") as git, \
-                patch.object(train, "passed_on", return_value=True) as passed, \
-                patch.object(train, "open_blockers", return_value=[]), \
-                patch.dict(os.environ, {"RELEASES_PAUSED": ""}):
-            prebuilt_game.authorize(COMMIT)
-            self.assertEqual([call.args for call in passed.call_args_list],
-                             [("checks", COMMIT), ("parity-main", COMMIT)])
-            self.assertEqual(git.call_args.args[0],
-                             ["git", "merge-base", "--is-ancestor", COMMIT, "refs/remotes/origin/main"])
-            for sha in ("main", "c" * 7, "d" * 40):
-                with self.subTest(sha=sha), self.assertRaisesRegex(SystemExit, "full lowercase"):
-                    prebuilt_game.authorize(sha)
-            for denied in ("checks", "parity-main"):
-                with patch.object(train, "passed_on", side_effect=lambda workflow, _: workflow != denied), \
-                        self.assertRaisesRegex(SystemExit, denied):
-                    prebuilt_game.authorize(COMMIT)
-            with patch.dict(os.environ, {"RELEASES_PAUSED": "1"}), \
-                    self.assertRaisesRegex(SystemExit, "PAUSED"):
-                prebuilt_game.authorize(COMMIT)
-            with patch.object(train, "open_blockers", return_value=[42]), \
-                    self.assertRaisesRegex(SystemExit, "42"):
-                prebuilt_game.authorize(COMMIT)
-
-
 class PublicationInventoryTests(unittest.TestCase):
     def test_real_slice_archives_bind_host_side_compiler_and_source_patch_bytes(self):
-        from tools.ci.nightly import SDK_ARCHIVES, SDK_LEGS
+        from tools.sdk_legs import SDK_ARCHIVES, SDK_LEGS
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             source, dist = root / "source", root / "dist"

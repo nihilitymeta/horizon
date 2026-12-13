@@ -51,7 +51,7 @@ FLEET_SHARED = Path.home() / "code" / "horizon-parity" / "shared-local" / "parit
 if "PARITY_SHARED" not in os.environ and not (ROOT / ".local" / "minecraft").exists() and FLEET_SHARED.is_dir():
     # A fleet worktree without vanilla data still knows each harness's dependencies.
     os.environ["PARITY_SHARED"] = str(FLEET_SHARED)
-from tools import lab, parity, process_tree, release_train  # noqa: E402
+from tools import lab, parity, process_tree, release_paths  # noqa: E402
 from tools.ci import rust_changes  # noqa: E402
 
 RBUILD = Path.home() / "fleet" / "rbuild"
@@ -190,7 +190,7 @@ def lock_problem(paths):
 
 
 def suggested_label(paths, exporter_paths=frozenset()):
-    if any(release_train.player_facing(path, kind, exporter_paths) for path in paths for kind in ("game", "launcher")):
+    if any(release_paths.player_facing(path, kind, exporter_paths) for path in paths for kind in ("game", "launcher")):
         return "player-facing: `feature` if players get something new, no label for a fix (`release-now` if urgent)"
     return "`skip-release`"
 
@@ -994,7 +994,7 @@ def main():
         print(f"pr_ready: Rust {warning}", file=sys.stderr)
     mark_old_rust(steps, warning)
 
-    label = suggested_label(changed, release_train.exporters())
+    label = suggested_label(changed, release_paths.exporters())
     print(block(args, args.base, merge_base, sorted(changed), counts, steps, label,
                 time.monotonic() - started, revision, revision_state() != revision, skipped))
     return 1 if any(step.status == "fail" for step in steps) else 0

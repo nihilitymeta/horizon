@@ -27,7 +27,7 @@ EXEMPT = {
     "parity.py": "runs the harnesses and gives each its own HORIZON_HOME",
     "package_native_client.py": "packs the binaries into an archive",
     "build_release.py": "builds and packs the release",
-    "release_train.py": "release bookkeeping",
+    "release_paths.py": "names the paths a release ships",
     "pr_ready.py": "runs cargo checks and parity.py",
     "fast_bins.py": "names the packages and binaries harnesses build, starts no game",
     "test_scope.py": "names the crates a pull request's tests cover, starts no game",
