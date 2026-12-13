@@ -1,1 +1,2 @@
 horizon-client game::resource_load::content_rows_tests::a_content_entity_type_takes_its_templates_row_with_its_overrides lib daily resources
+horizon-client game::resource_load::content_rows_tests::a_content_type_takes_the_row_of_a_content_template_that_sorts_after_it lib daily resources
