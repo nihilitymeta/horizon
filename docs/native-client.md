@@ -480,7 +480,7 @@ the large one; there are no game-mode images yet.
 
 ### Play on another of your machines
 
-Horizon targets desktop Linux, macOS and Windows (see [Windows ARM64](windows-arm64.md)).
+Event Horizon's releases are for Windows x64 and Linux x86_64.
 To play on another machine without Rust, JDK or prepared resources,
 package a release build where they exist:
 

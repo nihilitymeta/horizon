@@ -118,12 +118,6 @@ keep README.md # says what upstream is
 
 # Files allowed to name upstream's hosts, with why. Anything else that names upstream fails `fork_sync.py refs`.
 # upstream's workflows, all disabled (CI is off)
-keep .github/workflows/cargo-horizon-mod.yml # upstream's workflows, all disabled (CI is off)
-keep .github/workflows/claim-command.yml # upstream's workflows, all disabled (CI is off)
-keep .github/workflows/pack-bench.yml # upstream's workflows, all disabled (CI is off)
-keep .github/workflows/parity-hosted.yml # upstream's workflows, all disabled (CI is off)
-keep .github/workflows/parity-main.yml # upstream's workflows, all disabled (CI is off)
-keep .github/workflows/parity.yml # upstream's workflows, all disabled (CI is off)
 # licence notices name where a component's source is
 keep THIRD_PARTY_NOTICES.md # licence notices name where a component's source is
 # an address the code still calls or documents (update feed, mod registry, telemetry, official server, installers); replaced with the launcher rebrand
@@ -164,7 +158,6 @@ keep docs/mod-browser.md # an address the code still calls or documents (update 
 keep docs/parity-workflow.md # an address the code still calls or documents (update feed, mod registry, telemetry, official server, installers); replaced with the launcher rebrand
 keep docs/server.md # an address the code still calls or documents (update feed, mod registry, telemetry, official server, installers); replaced with the launcher rebrand
 keep docs/telemetry.md # an address the code still calls or documents (update feed, mod registry, telemetry, official server, installers); replaced with the launcher rebrand
-keep flake.nix # an address the code still calls or documents (update feed, mod registry, telemetry, official server, installers); replaced with the launcher rebrand
 keep launcher/README.md # an address the code still calls or documents (update feed, mod registry, telemetry, official server, installers); replaced with the launcher rebrand
 keep launcher/links.json # an address the code still calls or documents (update feed, mod registry, telemetry, official server, installers); replaced with the launcher rebrand
 keep launcher/src/account.rs # an address the code still calls or documents (update feed, mod registry, telemetry, official server, installers); replaced with the launcher rebrand
@@ -183,10 +176,6 @@ keep launcher/src/refusals.rs # an address the code still calls or documents (up
 keep launcher/src/rust_toolchain.rs # an address the code still calls or documents (update feed, mod registry, telemetry, official server, installers); replaced with the launcher rebrand
 keep launcher/src/server_list/tests.rs # an address the code still calls or documents (update feed, mod registry, telemetry, official server, installers); replaced with the launcher rebrand
 keep launcher/src/telemetry.rs # an address the code still calls or documents (update feed, mod registry, telemetry, official server, installers); replaced with the launcher rebrand
-keep nix/horizon-client.nix # an address the code still calls or documents (update feed, mod registry, telemetry, official server, installers); replaced with the launcher rebrand
-keep nix/horizon-engine.nix # an address the code still calls or documents (update feed, mod registry, telemetry, official server, installers); replaced with the launcher rebrand
-keep nix/horizon-prepare.nix # an address the code still calls or documents (update feed, mod registry, telemetry, official server, installers); replaced with the launcher rebrand
-keep nix/horizon-server.nix # an address the code still calls or documents (update feed, mod registry, telemetry, official server, installers); replaced with the launcher rebrand
 keep packaging/PLAY.txt # an address the code still calls or documents (update feed, mod registry, telemetry, official server, installers); replaced with the launcher rebrand
 keep tests/test_check_addresses.py # an address the code still calls or documents (update feed, mod registry, telemetry, official server, installers); replaced with the launcher rebrand
 keep tests/test_check_addresses_escapes.py # an address the code still calls or documents (update feed, mod registry, telemetry, official server, installers); replaced with the launcher rebrand
@@ -197,13 +186,9 @@ keep tools/lra-catalog/LICENSE # an address the code still calls or documents (u
 keep tools/lang_review/game/th_th.json # frozen translation files; strings that name upstream's site change with the launcher rebrand
 # upstream's CI, parity-host and release tooling, and its tests; they name upstream's runners and release hosts
 keep tests/fixtures/launcher-upstream/identity.json # upstream's CI, parity-host and release tooling, and its tests; they name upstream's runners and release hosts
-keep tests/test_cache_saves.py # upstream's CI, parity-host and release tooling, and its tests; they name upstream's runners and release hosts
 keep tests/test_ci_runners.py # upstream's CI, parity-host and release tooling, and its tests; they name upstream's runners and release hosts
 keep tests/test_ci_sealed_cache.py # upstream's CI, parity-host and release tooling, and its tests; they name upstream's runners and release hosts
 keep tests/test_daily_summary.py # upstream's CI, parity-host and release tooling, and its tests; they name upstream's runners and release hosts
-keep tests/test_launcher_verification.py # upstream's CI, parity-host and release tooling, and its tests; they name upstream's runners and release hosts
-keep tests/test_launcher_workflow.py # upstream's CI, parity-host and release tooling, and its tests; they name upstream's runners and release hosts
-keep tests/test_merge_command.py # upstream's CI, parity-host and release tooling, and its tests; they name upstream's runners and release hosts
 keep tests/test_nightly.py # upstream's CI, parity-host and release tooling, and its tests; they name upstream's runners and release hosts
 keep tests/test_nightly_set.py # upstream's CI, parity-host and release tooling, and its tests; they name upstream's runners and release hosts
 keep tests/test_parity_fuzz.py # upstream's CI, parity-host and release tooling, and its tests; they name upstream's runners and release hosts
@@ -211,22 +196,14 @@ keep tests/test_parity_plan.py # upstream's CI, parity-host and release tooling,
 keep tests/test_parity_runner.py # upstream's CI, parity-host and release tooling, and its tests; they name upstream's runners and release hosts
 keep tests/test_release_train.py # upstream's CI, parity-host and release tooling, and its tests; they name upstream's runners and release hosts
 keep tests/test_rename_crate.py # upstream's CI, parity-host and release tooling, and its tests; they name upstream's runners and release hosts
-keep tests/test_triage_command.py # upstream's CI, parity-host and release tooling, and its tests; they name upstream's runners and release hosts
 keep tools/ci/checks-runners.sh # upstream's CI, parity-host and release tooling, and its tests; they name upstream's runners and release hosts
-keep tools/ci/claim_command.py # upstream's CI, parity-host and release tooling, and its tests; they name upstream's runners and release hosts
 keep tools/ci/fetch-vanilla-data.sh # upstream's CI, parity-host and release tooling, and its tests; they name upstream's runners and release hosts
 keep tools/ci/git-slim.sh # upstream's CI, parity-host and release tooling, and its tests; they name upstream's runners and release hosts
 keep tools/ci/legacy_releases.py # upstream's CI, parity-host and release tooling, and its tests; they name upstream's runners and release hosts
 keep tools/ci/linux-runner.sh # upstream's CI, parity-host and release tooling, and its tests; they name upstream's runners and release hosts
-keep tools/ci/needs_info.py # upstream's CI, parity-host and release tooling, and its tests; they name upstream's runners and release hosts
 keep tools/ci/new_release_key.sh # upstream's CI, parity-host and release tooling, and its tests; they name upstream's runners and release hosts
 keep tools/ci/nightly.py # upstream's CI, parity-host and release tooling, and its tests; they name upstream's runners and release hosts
-keep tools/ci/overlap_note.py # upstream's CI, parity-host and release tooling, and its tests; they name upstream's runners and release hosts
-keep tools/ci/pr_labels.py # upstream's CI, parity-host and release tooling, and its tests; they name upstream's runners and release hosts
-keep tools/ci/protect_pipeline.sh # upstream's CI, parity-host and release tooling, and its tests; they name upstream's runners and release hosts
-keep tools/ci/runner_watch.py # upstream's CI, parity-host and release tooling, and its tests; they name upstream's runners and release hosts
 keep tools/ci/sealed-cache.sh # upstream's CI, parity-host and release tooling, and its tests; they name upstream's runners and release hosts
-keep tools/ci/stale_prs.py # upstream's CI, parity-host and release tooling, and its tests; they name upstream's runners and release hosts
 keep tools/merge_base.py # upstream's CI, parity-host and release tooling, and its tests; they name upstream's runners and release hosts
 keep tools/parity.py # upstream's CI, parity-host and release tooling, and its tests; they name upstream's runners and release hosts
 keep tools/parity_gaps.py # upstream's CI, parity-host and release tooling, and its tests; they name upstream's runners and release hosts
@@ -273,3 +250,60 @@ prune launcher/src/wardrobe_page.rs
 prune launcher/src/wardrobe_page/**
 prune launcher/src/shop.rs
 prune launcher/src/shop/**
+prune .github/actionlint.yaml
+prune .github/dependabot.yml
+prune .github/merge-reviewers.txt
+prune .github/workflows/cancel-on-close.yml
+prune .github/workflows/ci.yml
+prune .github/workflows/game-build.yml
+prune .github/workflows/launcher.yml
+prune .github/workflows/merge-command.yml
+prune .github/workflows/mod-registry.yml
+prune .github/workflows/mojang-republish.yml
+prune .github/workflows/needs-info.yml
+prune .github/workflows/nightly-build.yml
+prune .github/workflows/nightly-command.yml
+prune .github/workflows/nightly.yml
+prune .github/workflows/overlap-note.yml
+prune .github/workflows/parity-fuzz.yml
+prune .github/workflows/perf-wasm.yml
+prune .github/workflows/pr-labels.yml
+prune .github/workflows/prebuilt-game-build.yml
+prune .github/workflows/prebuilt-game.yml
+prune .github/workflows/release.yml
+prune .github/workflows/run-parity.yml
+prune .github/workflows/runner-watch.yml
+prune .github/workflows/sdk-publish.yml
+prune .github/workflows/stale-prs.yml
+prune .github/workflows/testbox.yml
+prune .github/workflows/triage-command.yml
+prune .github/workflows/wasm-std-hosts.yml
+prune docs/launcher-preparation.md
+prune docs/nix.md
+prune docs/security-reviews.md
+prune docs/windows-arm64.md
+prune flake.lock
+prune launcher/shell.nix
+prune nix/**
+prune packaging/linux/appimage.sh
+prune packaging/macos/**
+prune tests/test_check_security_review.py
+prune tests/test_ci_concurrency.py
+prune tests/test_ci_parity_fuzz.py
+prune tests/test_claim_command.py
+prune tests/test_mojang_republish.py
+prune tests/test_needs_info.py
+prune tests/test_optional_release_assets.py
+prune tests/test_overlap_note.py
+prune tests/test_parity_issues.py
+prune tests/test_pr_labels.py
+prune tests/test_runner_watch.py
+prune tests/test_security_review_replace.py
+prune tests/test_stale_prs.py
+prune tools/check_security_review.py
+prune tools/ci/dev.horizon.version-port.plist
+prune tools/ci/merge_command.py
+prune tools/ci/mojang_republish.py
+prune tools/ci/parity_issues.py
+prune tools/ci/triage_command.py
+prune tools/ci/version-port-daily.sh
