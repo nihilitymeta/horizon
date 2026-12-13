@@ -162,8 +162,10 @@ mod tests {
                 false,
                 0,
             );
-            game.open_emote_wheel();
-            game.close_emote_wheel(None);
+            // A screen opens over the world (it releases every pressed mapping), then closes again.
+            game.screen = crate::game::Screen::Advancements;
+            assert!(!game.consume_click("test", "pending"));
+            game.screen = crate::game::Screen::Playing;
             assert!(!game.consume_click("test", "pending"));
         });
     }

@@ -83,7 +83,6 @@
     "launcher/src/loaders/forge.rs maven.neoforged.net",
     "launcher/src/rust_toolchain.rs github.com",
     "launcher/src/rust_toolchain.rs static.rust-lang.org",
-    "launcher/src/shop.rs playhorizon.dev",
     "launcher/src/tailscale.rs api.tailscale.com",
     "launcher/src/tailscale.rs login.tailscale.com",
     "launcher/src/tailscale.rs tailscale.com",
