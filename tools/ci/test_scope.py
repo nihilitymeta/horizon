@@ -58,7 +58,7 @@ READERS = {
     "event-horizon-lua-check": ["crates/event-horizon-lua/lua-types/horizon.d.luau"],
     "cargo-horizon-mod": [
         "Cargo.lock", "crates/horizon-mod-api", "crates/horizon-mod-package/src/sdk/fixture.tar.xz",
-        "crates/horizon-mod-package/tests/index", "docs/modding/src/how-to/native-mods.md", "tools/ci/rust-version",
+        "crates/horizon-mod-package/tests/index", "tools/ci/rust-version",
     ],
     "horizon-client": HORIZON_CLIENT,
     # Shares horizon-client's sources, so its unit tests run the same reads.
@@ -88,7 +88,7 @@ READERS = {
     "horizon-mod-api-gen": MOD_API_GEN,
     "horizon-mod-api-gen-tests": MOD_API_GEN,
     "horizon-mod-package": [
-        "Cargo.lock", "docs/modding/src/how-to/native-mods/07-local-developer-builds.md",
+        "Cargo.lock",
         "tools/mixins/narrow-reference-rule.patch",
     ],
     "horizon-mod-points": MOD_API_GEN,
