@@ -40,23 +40,9 @@ plan are in [server.md](server.md).
 
 ## 1. Install
 
-Linux (x86-64) and macOS (Apple Silicon or Intel):
-
-```sh
-curl -fsSL https://raw.githubusercontent.com/upstream/horizon/main/packaging/server/install.sh | sh
-```
-
-Windows (x64 or ARM64), in PowerShell:
-
-```powershell
-irm https://raw.githubusercontent.com/upstream/horizon/main/packaging/server/install.ps1 | iex
-```
-
-The script picks the machine's x64 or ARM64 archive, including when PowerShell runs under x64 emulation. It installs
-the newest Horizon Nightly that Horizon's signed releases list offers (`--version` picks another listed build),
-downloaded from dl.playhorizon.dev and checked against the SHA-256 the list pins. It needs OpenSSL 3 to check the
-list's signature (on Windows, Git for Windows includes it; on macOS, `brew install openssl@3`) and installs nothing
-without it. It never asks for sudo or administrator rights. It installs:
+Event Horizon has no install script. Build the server (docs/event-horizon/building.md) or take a server archive from this
+repository's releases once they are published, and unpack it into the layout below. The layout, which `horizon-server`'s
+update and rollback commands expect:
 
 - the release in `~/.local/share/horizon/releases/<version>` (Windows: `%LOCALAPPDATA%\Horizon`), with
   `current` pointing at the one in use;

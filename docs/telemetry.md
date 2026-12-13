@@ -1,5 +1,10 @@
 # Opt-in data collection
 
+> **Event Horizon ships no telemetry server and no built-in endpoint.** Nothing is sent, not even the "I'm playing"
+> ping, unless `HORIZON_TELEMETRY_URL` names an ingest server of your own. The rest of this page describes the client
+> and the protocol as upstream built them; the server crate, its host and its website are not part of this fork.
+
+
 Horizon collects nothing unless the player says yes. The launcher asks once, with four separate switches that are all off until the player turns one on, and the same switches stay in Settings. The game and the launcher obey the same answer. The code is in `crates/horizon-telemetry`.
 
 Two exceptions:
@@ -169,4 +174,4 @@ Public output never holds a raw hardware value, only these classes (`src/classes
 
 The driver, OS version, clocks, screen and power are kept raw for the 180 days of retention, to explain a slow group, and never published.
 
-`crates/horizon-telemetry-server` is the server, at `https://telemetry.playhorizon.dev` on Ludovic's home server (one SQLite file on its disk, in Switzerland). Its [README](../crates/horizon-telemetry-server/README.md) covers storage (about 190 bytes per play session), retention (180 days of raw rows, anonymous daily totals kept), rate limits and hosting.
+`crates/horizon-telemetry-server` is the server, at `https://telemetry.playhorizon.dev` on Ludovic's home server (one SQLite file on its disk, in Switzerland). Its README covers storage (about 190 bytes per play session), retention (180 days of raw rows, anonymous daily totals kept), rate limits and hosting.

@@ -144,10 +144,8 @@ fn folder(name: &str) -> PathBuf {
 #[test]
 fn an_invalid_dist_override_is_refused_never_replaced_by_the_default() {
     let bases_from = |value: Option<&str>| super::bases_from(value.map(OsStr::new));
-    assert_eq!(
-        bases_from(None).unwrap(),
-        ["https://dl.playhorizon.dev/{tag}/{file}"]
-    );
+    // Event Horizon has no built-in base: nothing is downloaded until `HORIZON_DIST` names one.
+    assert!(bases_from(None).unwrap().is_empty());
     assert_eq!(
         bases_from(Some(
             " https://a.example/{tag}/{file}  https://b.example/x/{tag}/{file} "
