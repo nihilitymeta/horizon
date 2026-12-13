@@ -4,11 +4,11 @@
 use super::*;
 
 #[cfg(test)]
-#[path = "incoming_tests/resource_load_scope.rs"]
-mod scope_tests;
-#[cfg(test)]
 #[path = "incoming_tests/resource_load_content_rows.rs"]
 mod content_rows_tests;
+#[cfg(test)]
+#[path = "incoming_tests/resource_load_scope.rs"]
+mod scope_tests;
 
 pub(super) const STAGE_LINES: [&str; 10] = [
     "Loading menu",
@@ -387,10 +387,8 @@ pub(super) fn gameplay_tables(
             // before a native declaration may replace one.
             let entity_types: serde_json::Value =
                 horizon_world::json_file::read(&root.join("entity-types.json"))?;
-            motion.attributes = std::sync::Arc::new(with_content_entity_rows(
-                &motion.attributes,
-                &entity_types,
-            )?);
+            motion.attributes =
+                std::sync::Arc::new(with_content_entity_rows(&motion.attributes, &entity_types)?);
             // arismoko/horizon#845: a mod's declared attribute sets
             // (`EntityAttributeCreationEvent`) become their entity types' rows
             // in the live attribute map's catalog — the one record the mob

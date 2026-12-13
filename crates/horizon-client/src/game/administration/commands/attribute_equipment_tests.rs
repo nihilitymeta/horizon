@@ -108,11 +108,7 @@ fn the_scale_attribute_resizes_the_servers_box_and_eyes() {
         assert!(game.run_command(
             "attribute 00000af1-0000-0000-0000-000000000004 minecraft:scale base set 3"
         ));
-        assert!(
-            approx(dims(game), (1.8, 5.85, 5.22)),
-            "{:?}",
-            dims(game)
-        );
+        assert!(approx(dims(game), (1.8, 5.85, 5.22)), "{:?}", dims(game));
         game.tick_server(false).unwrap();
         assert!(approx(dims(game), (1.8, 5.85, 5.22)));
     });
