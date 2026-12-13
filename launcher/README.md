@@ -68,7 +68,7 @@ The opening, then Play ([clip](docs/opening.webm)):
 - **Modpacks**: import a Java modpack (a Modrinth `.mrpack`, a CurseForge zip, or a Prism,
   MultiMC or CurseForge instance folder; the page lists the ones other launchers keep on this
   computer, each a click away) and see its coverage report: per mod, ported, partial,
-  not yet or not needed, with the reason ([docs/modpacks.md](../docs/modpacks.md)). **Port**
+  not yet or not needed, with the reason (docs/modpacks.md). **Port**
   gets the jars of what this computer can port today (content mods with data and assets only)
   the player's own way: copied from a folder they have, or downloaded from the pack's own links
   or the same file on Modrinth's CDN, hash checked; files only CurseForge has come from your
@@ -248,7 +248,7 @@ page `servers.json` (the list), `servers/<name>/` (the servers created there) an
   A changed choice reinstalls the selected version when automatic updates are on, and the game
   won't launch an installed build that conflicts with a manual choice. `horizon-launcher settings
   game-architecture auto|x64|arm64`.
-- **Updates**: Horizon ships only the Nightly (since 2026-10-28, [docs/release-flow.md](../docs/release-flow.md)). The
+- **Updates**: Horizon ships only the Nightly (since 2026-10-28, docs/release-flow.md). The
   launcher installs the current one (the `nightly` pre-release, checksums signed for the Nightly
   channel) as `nightly-<date>-<commit>` and selects it when the player was on a Nightly, on the
   newest release or on nothing; a version picked by hand or pinned by an instance stays, and so
@@ -274,7 +274,7 @@ page `servers.json` (the list), `servers/<name>/` (the servers created there) an
   of dropping the deadline. Dedicated servers use
   `"wasm.compile_timeout_secs" = "120"` under `server.toml`'s `[properties]`.
   Restart the game/server after editing. Windows currently compiles in process
-  without this child deadline; see the [runtime reference](../docs/modding/src/how-to/wasm-mods.md#compilation-time-setting).
+  without this child deadline; see the runtime reference.
 - **Proxy**: when the internet here needs one (a school's, an office's, a country where a host is
   unreachable), Settings' Proxy takes the `http://host:port` or `socks5://host:port` address your
   proxy app listens on, and
@@ -323,7 +323,7 @@ new downloads (installed versions still start) until `horizon-launcher dist-rese
 
 It also updates itself from GitHub releases tagged `launcher@X.Y.Z` (the game's are `nightly`, and
 `vX.Y.Z` before 2026-10-28; neither is ever taken for the other). Before 0.2 they were `launcher-vX.Y.Z` and `vYYYY.MM.DD`:
-every 0.2 tag counts as newer than all of those ([docs/versioning.md](../docs/versioning.md)). It downloads the new build, checks it
+every 0.2 tag counts as newer than all of those (docs/versioning.md). It downloads the new build, checks it
 against the release's signed `SHA256SUMS`, and says "A new version is available" in the sidebar with
 **Update**: the window closes, the launcher's own file runs again as the installer (`apply-update`,
 `src/update_handoff.rs`), which waits for the window's process to exit, puts the new launcher in place (the
@@ -358,7 +358,7 @@ Linux packagers can set `HORIZON_LAUNCHER_DESKTOP_EXEC` to a wrapper's absolute 
 Menu entries the launcher writes then start that wrapper, which can
 set `HORIZON_LAUNCHER_NO_SELF_UPDATE=1` to keep launcher updates with the package manager.
 
-Launcher releases are automatic ([docs/release-flow.md](../docs/release-flow.md)): when main changes the
+Launcher releases are automatic (docs/release-flow.md): when main changes the
 launcher, `horizon-prepare` or `horizon-theme`, the `launcher` workflow builds Linux, macOS, Windows x64 and
 Windows ARM64 and publishes `launcher@X.Y.Z` (the next patch on the release line in `.github/release-line.txt`;
 a `feature` label lists the change under "New" rather than bumping the minor version) with `horizon-launcher-linux-x86_64.tar.gz`,
@@ -562,7 +562,7 @@ closes. Every field, the caps and the format: [docs/telemetry.md](../docs/teleme
 ## Performance log
 
 Each session writes its own measurements to `benchmarks/launcher-<time>-session.json` in the
-launcher's data folder, in the [benchmark report format](../docs/benchmark-report.md): start to the
+launcher's data folder, in the benchmark report format: start to the
 first frame, the release list fetch, installs and updates (download and unpack), preparing, Play to
 the game's first frame, memory, UI frame times and the binary's size, with the machine's CPU, RAM
 and OS (read on a thread after the first frame: on Windows those queries take seconds). Attach it

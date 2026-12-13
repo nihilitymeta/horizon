@@ -546,7 +546,7 @@ the setting and value, excluding the affected package's code and content. Unix c
 trust/write failures and compiler failures refuse compilation rather than drop the
 deadline; restore a private writable `.horizon-cache/wasm` and working executable.
 Removing the key restores the available-thread default; see the
-[wasm compilation settings](modding/src/how-to/wasm-mods.md#compilation-time-setting)
+wasm compilation settings
 for the exact formula and platform limitations.
 
 ```toml
@@ -932,7 +932,7 @@ reproducible by anyone, and show the same gameplay on both sides.
   published like the client benchmark, with the machine, the versions and the exact commands. TPS is derived
   from `/tick query`'s average (20 while it fits in 50 ms), since the command reports times, not the rate.
 - **Published results.** The comparison against vanilla, Paper, Fabric + Lithium and Pumpkin is
-  [performance/server-benchmarks.md](performance/server-benchmarks.md). `tools/server_bench.py` reruns it.
+  performance/server-benchmarks.md. `tools/server_bench.py` reruns it.
 - **First run (PR 5,** on a busy shared Mac mini, so the numbers are noisy). With 1 bot Horizon ticks in
   3.5 ms against vanilla's 11.2 ms and uses 1.6 GB against 3.6 GB. At 10 and 25 `mixed` bots Horizon falls
   to about 10 TPS where vanilla keeps 20, and at 50 both land at about 15 TPS. The work isn't equal yet:

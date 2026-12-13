@@ -5,7 +5,7 @@ promise, how something is deprecated and removed, and the tests that keep old mo
 
 ## Versions
 
-- **Each API has its own version**, separate from the game's release (`v0.2.14`, [versioning.md](../versioning.md))
+- **Each API has its own version**, separate from the game's release (`v0.2.14`, versioning.md)
   and from Minecraft's. A game release says which API versions it serves.
 - **Semantic versioning**, `MAJOR.MINOR.PATCH`. A **line** is what stays compatible: `0.1`, `0.2`, … before 1.0,
   then `1`, `2`, ….
@@ -49,7 +49,7 @@ Every part of an API has one level, shown in its reference and its surface page.
   approves it.
 - **Horizon-only by design.** An API is stable only for what Horizon itself does; a vanilla concept it exposes (a block
   id, a command, a `server.properties` key) changes when vanilla changes it, with a version port
-  ([version-ports.md](../version-ports.md)), and the changelog says so.
+  (version-ports.md), and the changelog says so.
 
 ## Deprecation and removal
 
@@ -89,9 +89,9 @@ Deprecations and breaking changes are in bold. The release notes of the game rel
 | Part | Level | Version |
 | --- | --- | --- |
 | Content mods (`registries`: data-driven blocks, items, mob effects, thrown entity types and menu types) | preview | manifest `api = "0.2"` |
-| Native mods (flat Rust projects, [../modding/src/how-to/native-mods.md](../modding/src/how-to/native-mods.md)) | experimental | the pinned revisions |
+| Native mods (flat Rust projects, ../modding/src/how-to/native-mods.md) | experimental | the pinned revisions |
 | `cargo horizon-mod` (`new`, `build`, `run`, `check`) | preview | none yet (unversioned) |
-| Shader API (linear light, [hdr-linear-light.md](../design/hdr-linear-light.md)) | preview | 0.2 |
+| Shader API (linear light, hdr-linear-light.md) | preview | 0.2 |
 | `horizon-ctl` commands and MCP tools | preview | none yet (unversioned) |
 | The game's own control-socket commands outside `horizon-ctl`'s table (test hooks) | experimental | |
 | `horizon-server` commands, `server.toml` | stable | `horizon-server --version` |

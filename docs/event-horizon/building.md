@@ -3,6 +3,13 @@
 Event Horizon is the `event-horizon` executable: the platform's game with the Lua host and the
 developer tools compiled in. Build that, not the platform's or upstream Horizon's executables.
 
+## The toolchain
+
+The Rust release is pinned in `rust-toolchain.toml` (1.100.1 at the time of writing), the same one the `event horizon
+release` workflow installs. rustup fetches it on the first `cargo` call, in `launcher/` too. To move it, change the file
+and the workflow together. `tools/ci/rust-version` is a different pin: the release the launcher downloads for players'
+native-mod builds, with a SHA-256 per component in `launcher/src/rust_toolchain.rs`.
+
 ## The programs
 
 | Need | Cargo package | Binary / output |

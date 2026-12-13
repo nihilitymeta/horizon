@@ -1,0 +1,9 @@
+# Event Horizon builds with one exact Rust release, the same one the `event horizon release` workflow
+# installs (.github/workflows/event-horizon-release.yml). Bump both together, on purpose.
+#
+# tools/ci/rust-version is a different pin: the release the launcher downloads for players' native mod
+# builds, with a SHA-256 for every component (launcher/src/rust_toolchain.rs). It moves only with that table.
+[toolchain]
+channel = "1.100.1"
+profile = "minimal"
+components = ["clippy", "rustfmt"]

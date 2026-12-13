@@ -32,7 +32,7 @@ how the world is fed to the GPU.
 - **Debug overlay.** GPU time per stage and pass (timestamp queries), the targets each pass writes (show any of them
   full-screen), the pack's options and its compile errors.
 - **Budgets.** A pack declares the targets and passes it needs; the renderer refuses more than its limits, and the
-  benchmark ([benchmark-report.md](../benchmark-report.md)) records the pack and its cost, so "fast" stays measured.
+  benchmark (benchmark-report.md) records the pack and its cost, so "fast" stays measured.
 - **Off by default.** Without a pack the renderer is vanilla's look, and no pack code runs.
 
 ## The pack format (schema 1)
@@ -172,7 +172,7 @@ names an exact filesystem path; `shaders/` packs still use filenames.
 ## Shader API 0.2
 
 0.2 is the line this build serves, the line for linear light and HDR
-([hdr-linear-light.md](../design/hdr-linear-light.md)): `horizon-shader check` and `pack` take it, the game draws it
+(hdr-linear-light.md): `horizon-shader check` and `pack` take it, the game draws it
 and the registry lists it. A pack for another line is refused (`needs shader API 0.1; this Horizon serves 0.2`).
 The launcher goes by the game it installed, not by its own build: it asks that game for its lines
 (`--launch-api`, `content.shader.api`) and offers and installs a registry pack made for one of them.
@@ -300,7 +300,7 @@ it: [the guide](../shaders.md#testing-a-pack-frame-by-frame).
 API 0.2 is final, at the preview level of [stability.md](stability.md): #17834 was its last breaking change. What
 the reference says stays: additions and fixes toward it go on in 0.2, and a change that breaks a 0.2 pack only comes
 with a new line, 0.3, after a deprecation while the game still serves 0.2. API 0.1 has ended: it is refused since #15886,
-when 0.2 went on by default ([hdr-linear-light.md](../design/hdr-linear-light.md), step 5).
+when 0.2 went on by default (hdr-linear-light.md, step 5).
 
 ## Not there yet
 

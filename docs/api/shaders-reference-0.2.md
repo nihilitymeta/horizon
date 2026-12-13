@@ -7,7 +7,7 @@ rewrites it; the test fails when it drifts). The API's design and pack format: [
 the game draws them. The game alone refuses two keys for now, which a later Horizon draws: `[frame] primaries =
 "bt2020"` and `[motion]`. What this page says stays; a change that breaks a 0.2 pack only comes with a new line
 (0.3), after a deprecation.
-The design: [hdr-linear-light.md](../design/hdr-linear-light.md).
+The design: hdr-linear-light.md.
 
 ## Colour
 

@@ -41,7 +41,7 @@ export carries the text the lang file now has, so a translator's edit that nobod
 by itself, and no one has to run `--mark-reviewed` for Crowdin's work. A withdrawn approval takes it off too: the
 record of what the sync wrote last time lives in `tools/lang_review/crowdin/<code>.json`, so the sync replaces its
 own entries and leaves every entry a person put there by hand alone. The tool's own `--mark-reviewed` stays for
-wording that arrives through [#translations](https://discord.gg/playhorizon) instead.
+wording that arrives some other way instead.
 
 What the project does not check, the import does:
 
@@ -86,14 +86,13 @@ python3 tools/lang_coverage.py --json                      # the same, for a scr
 
 ## Reviewing a language
 
-Review happens in **Crowdin**, and [#translations on Horizon's Discord](https://discord.gg/playhorizon) is where you
-get in and where a single wrong string is still reported.
+Upstream reviews in **Crowdin**; this fork has no Crowdin project or translators' channel, so a wrong string is an
+issue on this repository.
 
-1. **Review a whole language**: ask in #translations for a Crowdin account and the proofreader role for your
-   language. The untranslated strings, and the ones a machine wrote, are the work list; the ones you approve are
-   what the next pull request records as reviewed.
-2. **Report a wrong string**: post the language, where you saw it (screen, setting, launcher page), the current text
-   and the better text. Anyone can do this; you don't need GitHub.
+1. **Review a whole language**: the untranslated strings, and the ones a machine wrote, are the work list; the ones you
+   approve are what the next pull request records as reviewed.
+2. **Report a wrong string**: open an issue with the language, where you saw it (screen, setting, launcher page), the
+   current text and the better text.
 3. **A report can also land as a pull request**: a maintainer or agent changes the lang file with your wording and
    records the checked entries as reviewed. **The same wording has to be entered in Crowdin as well** (as a
    translation, approved by a proofreader): the sync writes the game's text from the project, so a change that only
@@ -112,7 +111,7 @@ get in and where a single wrong string is still reported.
 ## Rules
 
 - **Only a person who speaks the language clears a mark**: a Crowdin proofreader's approval, or a wording quoted in
-  the pull request from a #translations report. Never run `--mark-reviewed` on machine-written text, and never on
+  the pull request from a translation report. Never run `--mark-reviewed` on machine-written text, and never on
   text an AI tool rewrote, even when it reads well.
 - A new launcher string still needs an entry in every launcher lang file (`launcher/src/i18n/tests.rs` checks it),
   and a new game string falls back to English where a language lacks it. A machine translation is fine for both: it

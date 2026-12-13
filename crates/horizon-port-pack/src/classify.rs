@@ -1,10 +1,6 @@
-//! Step 2 and 3: classify each mod (class and API tier, `docs/modpacks.md`)
+//! Step 2 and 3: classify each mod (class and API tier)
 //! and order them by required dependencies.
 use std::collections::{BTreeMap, HashMap};
-
-/// The reviewed table: ATM10's 495 rows (`docs/modpacks/atm10-mods.csv`).
-/// It wins over the heuristics.
-const KNOWN_CSV: &str = include_str!("../../../docs/modpacks/atm10-mods.csv");
 
 pub struct Known {
     by_key: HashMap<String, (String, String)>,
@@ -19,38 +15,13 @@ pub fn normalise(s: &str) -> String {
         .collect()
 }
 
-/// One CSV line, with `"quoted, fields"`.
-fn csv_fields(line: &str) -> Vec<String> {
-    let (mut out, mut field, mut quoted) = (Vec::new(), String::new(), false);
-    let mut chars = line.chars().peekable();
-    while let Some(c) = chars.next() {
-        match c {
-            '"' if quoted && chars.peek() == Some(&'"') => {
-                field.push('"');
-                chars.next();
-            }
-            '"' => quoted = !quoted,
-            ',' if !quoted => out.push(std::mem::take(&mut field)),
-            c => field.push(c),
-        }
-    }
-    out.push(field);
-    out
-}
-
 impl Known {
-    pub fn atm10() -> Self {
-        let mut by_key = HashMap::new();
-        for line in KNOWN_CSV.lines().skip(1) {
-            let f = csv_fields(line);
-            if f.len() < 6 || f[5] == "guess" {
-                continue;
-            }
-            let value = (f[3].clone(), f[4].clone());
-            by_key.insert(normalise(&f[0]), value.clone());
-            by_key.entry(normalise(&f[1])).or_insert(value);
+    /// No reviewed rows: the rules decide every mod. A table of reviewed rows, which would win over
+    /// them, is looked up here by mod id, Modrinth slug or name.
+    pub fn none() -> Self {
+        Known {
+            by_key: HashMap::new(),
         }
-        Known { by_key }
     }
 
     /// By mod id, Modrinth slug or name, in that order.
@@ -181,15 +152,17 @@ mod tests {
     use super::*;
 
     #[test]
-    fn known_table_matches_ids_and_names() {
-        let k = Known::atm10();
-        assert_eq!(k.get(&["create"]).map(|v| v.0.as_str()), Some("content"));
+    fn known_lookup_matches_ids_slugs_and_names_after_normalising() {
+        let mut k = Known::none();
+        assert!(k.get(&["create"]).is_none());
+        k.by_key.insert(
+            normalise("Get It Together, Drops!"),
+            ("performance".into(), "none".into()),
+        );
         assert_eq!(
-            k.get(&["", "Get It Together, Drops!"])
-                .map(|v| v.0.as_str()),
+            k.get(&["", "get-it-together drops"]).map(|v| v.0.as_str()),
             Some("performance")
         );
-        assert_eq!(k.get(&["sodium"]).map(|v| v.1.as_str()), Some("none"));
         assert!(k.get(&["not-a-mod"]).is_none());
     }
 

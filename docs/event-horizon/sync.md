@@ -47,10 +47,30 @@ target, not the branch's pin.
 ## 3. Merge upstream
 
 ```sh
-git merge --no-ff refs/sync/upstream-main
+python3 tools/fork_sync.py setup                       # once per clone: the `merge=ours` driver and .gitattributes block
+git merge --no-ff --no-commit refs/sync/upstream-main
+python3 tools/fork_sync.py resolve                     # keep our owned files, drop what the fork pruned
 ```
 
-The merge's first parent is the fork and its second parent is upstream. For each conflict:
+`--no-commit` matters: upstream adds files in folders the fork pruned, and those merge without a conflict, so
+`resolve` has to run before the commit. Finish with `git commit` (the merge's first parent is the fork and its
+second parent is upstream, which `tools/merge_base.py` needs).
+
+**Fork-owned files** are listed in [tools/fork_owned.txt](../../tools/fork_owned.txt), one line each:
+
+- `ours <file>`: a file the fork rewrote (README, AGENTS.md, CONTRIBUTING.md, `docs/README.md`, `rust-toolchain.toml`).
+  The merge keeps our version and does not look at upstream's. When upstream changes one of them in a way the fork
+  wants, copy that by hand.
+- `prune <pattern>`: a path the fork removed (the roadmap, the modding book, upstream's release and CI-runner docs,
+  design notes, ledgers, and so on). `resolve` removes it again if upstream changed it or added it.
+
+Keep the list current. In the change that rewrites an upstream file, add an `ours` line; in the one that removes a
+path, add a `prune` line; then run `python3 tools/fork_sync.py setup` and commit `.gitattributes` with it.
+`python3 tools/fork_sync.py check` (also run by the Python tests) fails when the `.gitattributes` block or the list is
+stale, and `python3 tools/fork_sync.py drift` lists upstream paths the fork lacks and no `prune` line names, which is
+how a deletion nobody recorded shows up.
+
+For each conflict that is left:
 
 - **Upstream moved code the fork edited** (a large hunk whose side from the fork is the old code):
   take upstream's side, then port the fork's edit into the new place. Compare the fork's edit with
@@ -61,6 +81,9 @@ The merge's first parent is the fork and its second parent is upstream. For each
   still needed, and drop the fork's line only if upstream made the same change.
 - **Language and JSON files that both sides changed**: this tree has no union scripts. Merge them by
   hand, then run the checks in section 6.
+
+After the conflicts, `python3 tools/fork_sync.py links --fix` unlinks relative links that now point at pruned pages;
+it prints each one, and it is the same fix this fork applied once to 38 upstream docs.
 
 Record each conflict's disposition in `docs/event-horizon/sync-reports/<name>.md`, one line per file, as
 `docs/event-horizon/sync-reports/c09.md` does: what upstream changed, what the fork kept, and what was left out and why.
@@ -160,7 +183,8 @@ is a finding about the branch as it was, and the sync report should say so.
 
 ## 7. Finish the merge
 
-1. Run the Lua generation in section 4 with `--check` and confirm exit 0.
+1. Run the Lua generation in section 4 with `--check` and confirm exit 0, and `python3 tools/fork_sync.py check --require-driver`
+   and `python3 tools/fork_sync.py links` and confirm exit 0.
 2. Write the merge commit message with the new pin (`git rev-parse refs/sync/upstream-main`), the
    files in the list from section 2, and the link to `docs/event-horizon/sync-reports/<name>.md`.
 3. Put the `dropped_upstream.py --markdown` table and the surface diff (section 5) in the PR body.
@@ -193,6 +217,12 @@ the matching line first.
   again at hand-off. Upstream installs only what its signed releases list names, and Event Horizon's releases are on
   no Horizon list; ours are pinned at the SHA-256 GitHub gives for the asset instead. Added in the 2026-12-10 sync.
 - `launcher/src/update_handoff.rs`: `install` checks an Event Horizon stage with `offered_event_horizon_stage` (one `if`).
+- Docs and tooling the fork edited without owning (re-applied by a sync if upstream touches the same lines): the
+  relative links `tools/fork_sync.py links --fix` unlinked in about 38 upstream docs; `docs/translations.md` and
+  `.claude/skills/vanilla-parity/SKILL.md` (Discord wording); `tools/ci/test_scope.py`, `tools/ci/rust_changes.py`,
+  `tests/test_ci_rust_changes.py`, `tests/test_frame_identity.py` and `tools/test_frame_identity_parity.py` (the
+  removed ATM table); `crates/horizon-port-pack/src/{classify,inventory,lib}.rs` (`Known::none` instead of the ATM10
+  table); `.gitattributes` (the fork-owned block, and the `paper-ledger` merge line removed).
 
 Everything else on the Lua side (`crates/event-horizon-lua/`, `event-horizon-lua-gen/`,
 `event-horizon-lua-convert/`) is ours and not listed. The loot hooks' `tags` field and the

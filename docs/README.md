@@ -30,6 +30,8 @@ cosmetics, Friends, PvP and SMP pages are gone. Upstream still has them.
 - [Forking](forking.md): the `horizon-extras` feature, building without upstream's extras, and the Microsoft sign-in rules a fork must follow.
 - [Microsoft account sign-in](microsoft-account.md): the Azure registration is upstream's only; a fork needs its own.
 - [Security](security.md) and [scoped source reviews](security-reviews.md) (`tools/check_security_review.py` reads the records).
+- Java modpack porting (`crates/horizon-port-pack`, the launcher's modpack pages) is unsupported on this fork and has no
+  docs here; see [AGENTS.md](../AGENTS.md).
 - [Build times](build-times.md), [Nix and NixOS](nix.md), [Windows ARM64](windows-arm64.md).
 - [Known issues](known-issues.md), [Translations](translations.md), [Telemetry](telemetry.md).
 
@@ -64,4 +66,4 @@ cosmetics, Friends, PvP and SMP pages are gone. Upstream still has them.
 - Area notes: [blocks](parity/blocks.md), [meshing](parity/meshing.md), [redstone](parity/redstone-diff.md), [world compare](parity/world-compare.md), [slot-source reads](parity/registered-slot-source-reads.md), [mob discard selection](validation/mob-discard-selection.md).
 - [World generation](world-generation.md), [world height](world-height.md), [world data](world-data.md).
 
-`docs/modpacks/atm10-mods.csv` and `docs/parity/random-chance-seeded.jsonl` are not documentation: code includes them at compile time. Leave them in place.
+`docs/parity/random-chance-seeded.jsonl` is not documentation: the game and its tests include it at compile time. Leave it in place.

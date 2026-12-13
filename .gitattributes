@@ -19,4 +19,11 @@ tools/mixins/*.patch text eol=lf
 
 # Append-only inventory/ledger tables: independent rows merge without false conflicts (CI still checks syntax and duplicates).
 tools/ci/ignored-tests/*.txt merge=union
-docs/paper-ledger.md merge=union
+
+# BEGIN fork-owned files (written by tools/fork_sync.py setup from tools/fork_owned.txt)
+AGENTS.md merge=ours
+CONTRIBUTING.md merge=ours
+README.md merge=ours
+docs/README.md merge=ours
+rust-toolchain.toml merge=ours
+# END fork-owned files

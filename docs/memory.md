@@ -132,7 +132,7 @@ See [Graphics](graphics.md) for how the spans are used to chase a slow frame.
 
 ## Resident memory in benchmark reports
 
-`horizon-client --benchmark standard` (see [Benchmark report format](benchmark-report.md)) samples the process's resident set four times a second on Linux and macOS, from `/proc/PID/status` (`VmRSS`) or `ps`. Its report holds `memory.rss_peak_mb` (the maximum over the run) and `memory.rss_steady_mb` (the median while the four scenes are flown), and each scene's entry in `frames` has `cpu_p50_ms`, the median CPU time of a frame (the frame less its waits for the GPU, the display and the limiter). `tools/perf_bench.py` writes the same metrics for vanilla and for Horizon, for comparisons between builds.
+`horizon-client --benchmark standard` (see Benchmark report format) samples the process's resident set four times a second on Linux and macOS, from `/proc/PID/status` (`VmRSS`) or `ps`. Its report holds `memory.rss_peak_mb` (the maximum over the run) and `memory.rss_steady_mb` (the median while the four scenes are flown), and each scene's entry in `frames` has `cpu_p50_ms`, the median CPU time of a frame (the frame less its waits for the GPU, the display and the limiter). `tools/perf_bench.py` writes the same metrics for vanilla and for Horizon, for comparisons between builds.
 
 ## The renderer alone: `scene_replay --memory`
 
