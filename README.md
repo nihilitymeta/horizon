@@ -10,8 +10,9 @@
 </p>
 
 <p align="center">
-  <sub>Banner: artist's concept of a galaxy with a quasar at its centre. Artwork: NASA, ESA, Joseph Olmsted (STScI).
-  <a href="https://science.nasa.gov/asset/webb/quasar-outflow-illustration/">Source</a>. NASA does not endorse this project.</sub>
+  <sub>Banner: artist's concept of a distant galaxy with an active quasar at its centre. Artwork: NASA, ESA, Joseph Olmsted (STScI),
+  via <a href="https://unsplash.com/photos/black-hole-with-swirling-accretion-disk-TZIorZKAXYo">NASA Hubble Space Telescope on Unsplash</a>
+  (<a href="https://unsplash.com/license">Unsplash License</a>). NASA does not endorse this project.</sub>
 </p>
 
 <h2 align="center">What it is</h2>
