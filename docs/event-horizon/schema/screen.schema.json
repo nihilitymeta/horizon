@@ -169,11 +169,11 @@
           "type": "boolean"
         },
         "indent": {
-          "description": "On a list template, add this many screen units of left padding per item.depth.",
+          "description": "On a list's template panel, row or column, add this many screen units of left padding per item.depth. Hidden entries still count toward the 256-entry list cap.",
           "type": "integer", "minimum": 0, "maximum": 4096
         },
         "visible": {
-          "description": "Inside a list template, include this subtree only for a nonzero numeric item or model bind.",
+          "description": "Inside a list template, include this subtree only for a nonzero numeric item or model bind. Missing, zero and nonnumeric values omit it before layout.",
           "type": "string",
           "pattern": "^(model([.][a-z0-9_]{1,32}){1,8}|item([.][a-z0-9_]{1,32}){0,8})$"
         },

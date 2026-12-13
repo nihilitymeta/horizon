@@ -64,7 +64,6 @@
       <xs:attribute name="bind" type="bind" use="required"/>
       <xs:attribute name="clickable" type="clickable"/>
       <xs:attribute name="visible" type="bind"/>
-      <xs:attribute name="indent" type="xs:unsignedShort"/>
       <xs:attribute name="selected" type="bind"/>
       <xs:attribute name="style" type="style"/>
     </xs:complexType>
@@ -76,7 +75,6 @@
       <xs:attribute name="bind" type="bind"/>
       <xs:attribute name="clickable" type="clickable"/>
       <xs:attribute name="visible" type="bind"/>
-      <xs:attribute name="indent" type="xs:unsignedShort"/>
       <xs:attribute name="selected" type="bind"/>
       <xs:attribute name="args">
         <xs:annotation><xs:documentation>A label's translation arguments: name:bind pairs split on ';' (at most 8); {name} in the text is the value the bind reads. Only a label with text.</xs:documentation></xs:annotation>
@@ -89,6 +87,7 @@
     <xs:complexType>
       <xs:attribute name="id" type="id" use="required"/>
       <xs:attribute name="text" type="key" use="required"/>
+      <xs:attribute name="visible" type="bind"/>
       <xs:attribute name="style" type="style"/>
     </xs:complexType>
   </xs:element>
@@ -98,7 +97,6 @@
       <xs:attribute name="bind" type="bind" use="required"/>
       <xs:attribute name="clickable" type="clickable"/>
       <xs:attribute name="visible" type="bind"/>
-      <xs:attribute name="indent" type="xs:unsignedShort"/>
       <xs:attribute name="selected" type="bind"/>
       <xs:attribute name="style" type="style"/>
     </xs:complexType>
@@ -108,6 +106,7 @@
       <xs:attribute name="id" type="id" use="required"/>
       <xs:attribute name="text" type="key"/>
       <xs:attribute name="max_length" type="maxLength"/>
+      <xs:attribute name="visible" type="bind"/>
       <xs:attribute name="style" type="style"/>
     </xs:complexType>
   </xs:element>
@@ -115,6 +114,7 @@
     <xs:complexType>
       <xs:attribute name="id" type="id"/>
       <xs:attribute name="slot" type="slot" use="required"/>
+      <xs:attribute name="visible" type="bind"/>
       <xs:attribute name="style" type="style"/>
     </xs:complexType>
   </xs:element>
@@ -124,7 +124,6 @@
       <xs:attribute name="id" type="id"/>
       <xs:attribute name="clickable" type="clickable"/>
       <xs:attribute name="visible" type="bind"/>
-      <xs:attribute name="indent" type="xs:unsignedShort"/>
       <xs:attribute name="selected" type="bind"/>
       <xs:attribute name="style" type="style" use="required"/>
     </xs:complexType>
@@ -138,12 +137,14 @@
       <xs:attribute name="language">
         <xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="lua"/><xs:enumeration value="plain"/></xs:restriction></xs:simpleType>
       </xs:attribute>
+      <xs:attribute name="visible" type="bind"/>
       <xs:attribute name="style" type="style"/>
     </xs:complexType>
   </xs:element>
   <xs:element name="player_inventory">
     <xs:complexType>
       <xs:attribute name="id" type="id"/>
+      <xs:attribute name="visible" type="bind"/>
       <xs:attribute name="style" type="style"/>
     </xs:complexType>
   </xs:element>

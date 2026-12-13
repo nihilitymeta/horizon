@@ -80,7 +80,7 @@ A screen the converter wrote is a picture. Five things make it a screen:
   Both need the `players` power. Each player's model goes to that player only.
 - **Binds.** A label, a bar or a code editor reads the model with `"bind": "model.<key>..."`
   (`model.editor.text`, `model.files.0.name`).
-- **Lists.** Bind the template label to `item.name`. Set `indent` on the template to add left padding per level of `item.depth`. On a child such as a chevron, `"visible": "item.open"` includes it only when the bind is a nonzero number or true. Supply a separate `item.closed` flag for the other chevron.
+- **Lists.** Bind the template label to `item.name`. Set `indent` on the template row (a panel, row or column) to add left padding per level of `item.depth`. On a child such as a chevron, `"visible": "item.open"` includes it only when the bind is a nonzero number or true. Supply a separate `item.closed` flag for the other chevron.
   Inside it, `item.<key>` reads the entry:
 
   ```json

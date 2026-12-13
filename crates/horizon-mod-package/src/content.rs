@@ -3442,6 +3442,11 @@ capabilities = ["registries"]
                 "direct child of a list",
             ),
             (
+                "indent on a label template",
+                r#"{"root": {"type": "list", "bind": "model.files", "children": [{"type": "label", "indent": 12, "bind": "item.name"}]}}"#,
+                "panel, row or column",
+            ),
+            (
                 "visibility outside a template",
                 r#"{"root": {"type": "row", "visible": "item.open"}}"#,
                 "inside a list template",

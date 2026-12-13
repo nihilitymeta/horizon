@@ -582,6 +582,14 @@ fn check_node(
             kind.name()
         ));
     }
+    // Indent adds left padding per item.depth; only containers take padding.
+    if raw.indent.is_some()
+        && !matches!(kind, NodeKind::Panel | NodeKind::Row | NodeKind::Column)
+    {
+        return Err(format!(
+            "{name}: indent belongs on a panel, row or column (the list template)"
+        ));
+    }
     let mut props = Props::new();
     for (prop, text) in &raw.style {
         props.insert(

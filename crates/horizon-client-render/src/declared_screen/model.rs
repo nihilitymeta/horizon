@@ -320,7 +320,54 @@ mod tests {
         let rows = &out.screen.root.children;
         assert!(rows[0].children.is_empty());
         assert_eq!(rows[1].children.len(), 1);
+        assert_eq!(rows[0].style["padding"], StyleValue::Edges([1, 2, 3, 4]));
+        assert_eq!(rows[1].style["padding"], StyleValue::Edges([1, 2, 3, 16]));
         assert_eq!(rows[2].style["padding"], StyleValue::Edges([1, 2, 3, 28]));
         assert_eq!(out.entries, [None, Some(0), Some(1), Some(1), Some(2)]);
+
+        // Hide the middle entry via the template's own visible bind; the next row keeps
+        // its model index (2), not a renumbered 1.
+        let mut gated = node(NodeKind::Row, None, vec![]);
+        gated.visible = Some("item.open".into());
+        gated.indent = Some(12);
+        gated
+            .style
+            .insert("padding".into(), StyleValue::Edges([0; 4]));
+        let gated_screen = Screen {
+            id: "ruby:t".into(),
+            theme: None,
+            menu: None,
+            units: Default::default(),
+            root: node(NodeKind::List, Some("model.files"), vec![gated]),
+        };
+        let gated_out = expand(&gated_screen, &model(3));
+        assert_eq!(gated_out.screen.root.children.len(), 1);
+        assert_eq!(gated_out.entries, [None, Some(1)]);
+
+        // Missing key and a string value both hide the node (doc: missing, zero, nonnumeric).
+        let mut flag = node(NodeKind::Row, None, vec![]);
+        flag.visible = Some("item.flag".into());
+        let flag_screen = Screen {
+            id: "ruby:t".into(),
+            theme: None,
+            menu: None,
+            units: Default::default(),
+            root: node(NodeKind::List, Some("model.files"), vec![flag]),
+        };
+        let missing = expand(&flag_screen, &model(1));
+        assert!(missing.screen.root.children.is_empty());
+        let with_string: Compound = [(
+            "files".into(),
+            Tag::List(vec![Tag::Compound(
+                [
+                    ("name".into(), Tag::String("f0.lua".into())),
+                    ("flag".into(), Tag::String("yes".into())),
+                ]
+                .into(),
+            )]),
+        )]
+        .into();
+        let stringy = expand(&flag_screen, &with_string);
+        assert!(stringy.screen.root.children.is_empty());
     }
 }
