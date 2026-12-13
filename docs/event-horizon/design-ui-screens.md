@@ -443,7 +443,13 @@ of a list in it. The Script terminal's file tree and tabs are made this way.
   panel, row or column adds left padding per level of `item.depth`, capped at 4096 units total.
   Inside the template, `visible` reads an item or model bind. Missing, zero and nonnumeric values
   omit the subtree before layout; hidden entries still count toward the 256-entry list cap.
-  A model string still has a 32767-byte limit (EVE-86).
+- **Model budget:** the whole retained model must fit in a single 1,040,000-byte Model message.
+  A patch that would exceed this budget is ignored in full, including any editor changes.
+- **Large documents:** a `code_editor` text bind accepts a string or an ordered list of strings.
+  Split UTF-8 at character boundaries into strings of at most 32,767 bytes each. For example,
+  `editor = {document = "notes.lua", text = {first, rest}}` loads `first .. rest`, with no
+  separator. Send all chunks together. The client rejects a patch with non-string chunks or
+  more than 256 KiB of joined text. Document IDs and other text binds remain scalar.
 - **Checked in a real game:** a scratch copy of the parasite mod (never pushed) opens the Script terminal with its
   file tree and tabs as lists, from `terminal.luau`'s model. A click on a file row opens it in the editor; the row
   and its tab take the selected looks. A click on a tab switches the editor back; a tab's cross closes it; the "+"
@@ -476,6 +482,10 @@ Ctrl+S in a focused code editor sends the editor's whole text to the server, and
   place of any unfinished one; a part that doesn't follow drops the unfinished text), the whole text is UTF-8 with
   no control characters but line feeds and tabs, and the player starts at most 2 saves a second. Parts after the
   first don't count against the 10 presses a second.
+- **Save visibility:** `ui_screen_save` is a shared server event. Every listening Lua mod can
+  read the entire document and its path, regardless of which mod owns the screen. Filtering
+  on `event.screen` selects which saves to handle; it does not make them private. Keep secrets
+  out of this editor unless you intend to share them with all listening mods.
 - **The hook:** `ui_screen_save` gives Lua `event.player`, `event.screen`, `event.editor`, `event.document` and
   `event.text`. The document and the text are the player's word: check the document against the model you sent
   (the terminal only writes a file that is open in a tab) before writing anything.

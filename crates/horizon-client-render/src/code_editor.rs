@@ -13,7 +13,7 @@ use std::collections::HashSet;
 use std::ops::Range;
 
 /// The most bytes an editor holds; typing and pasting past it keep what fits.
-pub const MAX_BYTES: usize = 256 * 1024;
+pub const MAX_BYTES: usize = horizon_protocol::ui_action::MAX_SAVE_BYTES;
 /// The most undo steps kept.
 const MAX_UNDO: usize = 256;
 /// Lines the wheel scrolls per notch.
