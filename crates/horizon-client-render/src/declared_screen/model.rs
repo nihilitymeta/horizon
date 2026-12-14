@@ -302,7 +302,7 @@ mod tests {
         let buffer = crate::code_editor::Buffer::new(&text, 4);
         assert_eq!(buffer.text(), expected);
         assert!(
-            ui_action::save_parts("test:screen", "editor", "notes.lua", &buffer.text()).is_ok()
+            ui_action::save_parts("test:screen", "editor", 1, "notes.lua", &buffer.text()).is_ok()
         );
         chunks.push(Tag::String("!".into()));
         let oversized = [("text".into(), Tag::List(chunks))].into();
