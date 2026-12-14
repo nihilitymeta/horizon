@@ -577,6 +577,7 @@ mod tests {
             food: Arc::default(),
             tempt: Arc::default(),
             passenger_attachments: Vec::new(),
+            part_scales: Vec::new(),
         };
         let mut child = Mob::new(1, Arc::new(kind), Vec3::ZERO, 0.0);
         init_bred_child(&mut child, 2, [4, 64, 8]);
