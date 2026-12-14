@@ -1,4 +1,13 @@
-# Lua mods
+# Lua modding reference
+
+[Developer guide](README.md) · [Packaging](packaging.md) · [Screens](screens.md) · [Developer tools](dev-tools.md)
+
+| Look up | Sections |
+|---|---|
+| Setup | [Folders](#where-mods-live) · [Manifest](#the-manifest) · [Dependencies](#dependencies-and-load-order) |
+| Scripting | [API types and checker](#the-lua-api) · [Handlers](#writing-handlers) · [Loot](#loot-hooks) |
+| Entities | [Mob definitions](#declaring-a-mob) · [Goals](#mob-goals-entity_part) |
+| Runtime | [Permissions](#write-powers) · [Limits](#limits-on-what-a-script-can-use) · [Saved data](#volumes-files-in-the-world-save) |
 
 Event Horizon runs Lua mods as sandboxed Luau scripts. A Lua mod is a package of
 scripts, data and assets that the game reads and runs at start-up. It cannot touch
@@ -700,7 +709,7 @@ events carry the tag service. A hook with neither (for example `loot_table_load`
 
 ## The Lua API
 
-The full API is declared in `crates/event-horizon-lua/lua-types/horizon.d.luau`. Use
+The full API is declared in [horizon.d.luau](../../crates/event-horizon-lua/lua-types/horizon.d.luau). Use
 that file rather than a list copied here:
 
 - `HorizonApi` gives the `horizon` table's functions;
@@ -721,7 +730,7 @@ stays denied.
 To check a mod, run the checker on its folder or archive:
 
 ```
-cargo run -p event-horizon-lua-check -- check path/to/mod
+cargo run --locked --profile fast -p event-horizon-lua-check -- check path/to/mod
 ```
 
 It loads the mod headless through the Lua host, lints its scripts with selene and
@@ -814,7 +823,7 @@ when the log shows both mods loaded, the table-load, condition and function hook
 and the zombie's drops hold the gated emerald and the doubled diamonds. It needs a display (it
 re-runs itself under `xvfb-run` when there is none) and the prepared resources.
 
-Seven small sample mods to copy and start from are in [`lua-samples/`](lua-samples/README.md).
+Standalone [Lua examples](https://github.com/nihilitymeta/horizon-lua-examples) live in a separate repository.
 
     python3 tools/lua_host_e2e.py [--bin-dir DIR] [--resources DIR] [--out DIR] [--keep]
 

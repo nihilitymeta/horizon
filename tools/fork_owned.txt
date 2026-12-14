@@ -14,6 +14,25 @@ ours rust-toolchain.toml
 
 prune .coderabbit.yaml
 prune .gitlab/**
+# Retired authoring workflow and examples now maintained separately.
+prune docs/event-horizon/lua-samples/**
+prune docs/event-horizon/figma-to-screen.md
+prune docs/event-horizon/script-terminal/**
+prune tools/figma_screen.py
+prune tests/test_figma_screen.py
+prune docs/event-horizon/design-ai-spatial-queries.md
+prune docs/event-horizon/design-custom-behaviour.md
+prune docs/event-horizon/design-hit-zones.md
+prune docs/event-horizon/design-limp-hobble.md
+prune docs/event-horizon/design-script-terminal.md
+# Standalone engine notes and retired operational guides.
+prune docs/native-block-clone-item.md
+prune docs/narrator.md
+prune docs/owners.md
+prune docs/profiling.md
+prune docs/realms-availability.md
+prune docs/server-levels.md
+prune docs/mod-api/developer-acceptance-workflow.md
 prune GOVERNANCE.md
 prune ROADMAP.md
 prune docs/benchmark-report.md
@@ -288,7 +307,8 @@ prune nix/**
 prune packaging/linux/appimage.sh
 prune packaging/macos/**
 prune tests/test_check_security_review.py
-prune tests/test_ci_concurrency.py
+# Shared offline YAML helper imported by the remaining tooling tests.
+ours tests/test_ci_concurrency.py
 prune tests/test_ci_parity_fuzz.py
 prune tests/test_claim_command.py
 prune tests/test_mojang_republish.py

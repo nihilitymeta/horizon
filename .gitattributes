@@ -26,4 +26,5 @@ CONTRIBUTING.md merge=ours
 README.md merge=ours
 docs/README.md merge=ours
 rust-toolchain.toml merge=ours
+tests/test_ci_concurrency.py merge=ours
 # END fork-owned files

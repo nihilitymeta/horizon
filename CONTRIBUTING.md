@@ -1,16 +1,15 @@
 # Contributing to Event Horizon
 
 Event Horizon is a fork of Horizon: Minecraft: Java Edition 26.3 rewritten in
-Rust, plus a Luau modding host and developer tools. Two rules shape the work. Anything that is vanilla **plays like
-vanilla** ([vanilla first, then better](#vanilla-first-then-better)), and anything new is **built from a blocked need**,
-not for completeness ([docs/event-horizon/DIRECTION.md](docs/event-horizon/DIRECTION.md)).
+Rust, plus a Luau modding host and developer tools. [Start with a sample mod](docs/event-horizon/README.md)
+or read [project direction](docs/event-horizon/DIRECTION.md) before changing the engine.
 
 This repository holds the game, the launcher, and the tools, tests and docs that build, check and release them. Work is
 tracked in Linear (team `EVE`). Agents follow [AGENTS.md](AGENTS.md); this page is the same rules for people.
 
 ## Build it
 
-- **Prerequisites:** Rust (stable), Python 3.11+, JDK 25, git 2.38 or newer, and on
+- **Prerequisites:** Rust via rustup (the checkout pins the version), Python 3.11+, JDK 25, git 2.38 or newer, and on
   Linux the ALSA and udev headers (`libasound2-dev libudev-dev`).
 - **Resources:** the game never downloads Minecraft. It prepares its resources from your own copy of 26.3
   ([Build from source](docs/native-client.md#run-from-a-checkout)).
@@ -29,15 +28,14 @@ tracked in Linear (team `EVE`). Agents follow [AGENTS.md](AGENTS.md); this page 
 
 Ask, in order ([DIRECTION.md](docs/event-horizon/DIRECTION.md#how-work-is-chosen)):
 
-1. Does a [horizon-parasite-mod](https://github.com/nihilitymeta/horizon-parasite-mod) branch, or another real mod, fail
-   without this?
+1. Which mod is blocked, what owner-requested playtest should work, or what maintenance problem can you reproduce?
 2. Is the smallest fix a Lua change, an Event Horizon host verb, or a Rust goal or part named from Lua
    ([Rust or Lua](docs/event-horizon/rust-or-lua.md))?
 3. Does it deepen edits in upstream-owned files? Prefer an Event Horizon-local verb or built-in package: every such edit is
    paid for again at each [upstream sync](docs/event-horizon/sync.md).
 
-If the first answer is no, don't build it. There is no Java modding here, and the Lua binder is frozen except for a filed
-blocked-by-missing-verb issue ([AGENTS.md](AGENTS.md)).
+For new emitted hooks and hostcall families, the [binder freeze](docs/event-horizon/DIRECTION.md#how-work-is-chosen)
+still applies. Mod authors use Luau, not Java.
 
 ## Vanilla first, then better
 
@@ -53,8 +51,8 @@ code, and compares their outputs.
   vanilla has nothing to compare (our own features, performance work, refactors), one Rust test of the changed behaviour, or
   numbers before and after, is enough.
 - **Three layers: engine, platform, Horizon.** Vanilla code never depends on the platform or Horizon; the platform never
-  depends on Horizon; Horizon uses only the platform. [docs/layers.md](docs/layers.md) says where a new feature goes and CI
-  checks it (`tools/check_layers.py`).
+  depends on Horizon; Horizon uses only the platform. [docs/layers.md](docs/layers.md) says where a new feature goes.
+  Check locally with `python3 tools/check_layers.py --base origin/main`.
 - **Everything players run is Rust.** Python and Java are for dev tools and harness drivers in `tools/`.
 - **No game files in the repo.** Never commit game files, decompiled source or prepared resources (`.local/`):
   `tools/check_public_tree.py` rejects them (`git config core.hooksPath .githooks` runs it before every commit).
