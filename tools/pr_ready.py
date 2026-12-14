@@ -1,22 +1,14 @@
 #!/usr/bin/env python3
 """The self-check to run before asking for review: one command, one block to paste into the pull request.
 
-    python3 tools/pr_ready.py                       # on this machine, against origin/main
-    python3 tools/pr_ready.py --base upstream/main  # a fork: against the main repository's main
-    python3 tools/pr_ready.py --host macmini        # builds and harnesses on a fleet machine (~/fleet/rbuild)
+    python3 tools/pr_ready.py                       # locally, against origin/main
+    python3 tools/pr_ready.py --base HEAD           # only uncommitted work
     python3 tools/pr_ready.py --harnesses           # also run the affected vanilla harnesses here
     python3 tools/pr_ready.py --quick               # never run the vanilla harnesses
 
-From the files the branch changes since its merge base with --base (committed or not) it decides what to run:
-rustfmt, and clippy with warnings denied exactly as CI's verify job runs it (the whole workspace with the game's code
-mods, plus the server build when horizon-client is affected); the tests of the touched crates, with the features
-CI's workspace-wide run gives them; the launcher (its own workspace) the same way when CI's launcher job would run
-(tools/ci/rust_changes.py --launcher); crates/horizon-theme/tokens.css against horizon-theme; Cargo.lock changing
-only with a Cargo.toml; the Python tests (always, as in CI) and the public-tree check; and the vanilla harnesses the
-changes can affect, picked as CI's parity job picks them (tools/parity.py --changed). As in CI (parity-scope in
-.github/workflows/ci.yml), the harnesses run only when the branch changes a harness, an oracle, a probe or the
-runner; otherwise they are listed and left to parity-main, which runs them on main. --harnesses runs them anyway.
-Harnesses run where the vanilla data is (a prepared .local/ here, or the Mac mini); elsewhere they are listed for CI.
+Checks include the Python tests and public tree. Changes since the merge base select additional Rust,
+launcher and parity checks. Vanilla harnesses require prepared .local/ data and run when a harness,
+oracle, probe or runner changes, or with --harnesses. No CI job picks up skipped checks.
 Tests select library, binary and integration targets explicitly, followed by doc tests, so unrelated example
 executables are not built and linked again.
 
@@ -25,7 +17,6 @@ Progress, and the end of a failed check's output, go to stderr (--verbose: all o
 """
 
 import argparse
-import datetime
 import hashlib
 import json
 import os
@@ -189,14 +180,16 @@ def lock_problem(paths):
     return f"{', '.join(locks)} changed without a Cargo.toml" if locks and not manifests else None
 
 
+DEFAULT_BASE = "origin/main"
+
+
 def suggested_label(paths, exporter_paths=frozenset()):
     if any(release_train.player_facing(path, kind, exporter_paths) for path in paths for kind in ("game", "launcher")):
         return "player-facing: `feature` if players get something new, no label for a fix (`release-now` if urgent)"
     return "`skip-release`"
 
 
-# CI's parity-scope (.github/workflows/ci.yml): a pull request runs its harnesses itself only when it changes a
-# harness, an oracle, a probe or the runner. parity-main runs the others on main, a batch of merges at a time.
+# Changes that run the affected harnesses by default when local data is available.
 PARITY_SCOPE = re.compile(
     r"^(tools/test_[a-z0-9_]+_parity\.py|tools/(parity[a-z_]*|lab)\.py|tools/parity_hosts\.json|mods/horizon/src/test/"
     r"|crates/[^/]+/examples/|crates/horizon-client/src/game/[a-z_]*(fixture|harness)\.rs"
@@ -204,7 +197,7 @@ PARITY_SCOPE = re.compile(
 
 
 def runs_parity(changed):
-    """Whether CI's parity job would run for a pull request that changes these files."""
+    """Whether these paths select local parity checks by default."""
     return any(PARITY_SCOPE.match(path) for path in changed)
 
 
@@ -526,17 +519,6 @@ CI_CLIPPY = "python3 tools/ci/check_warnings.py cargo clippy --keep-going --work
 CI_CLIPPY_SERVER = "python3 tools/ci/check_warnings.py cargo clippy --keep-going -p horizon-client -p horizon-game -p horizon-mod-host --all-targets --locked --no-default-features"
 
 
-# CI installs the current stable each run (rustup toolchain install stable), and Rust ships one every six weeks
-# since 1.85.0 on 2025-02-20: so CI's version follows from the date, without the network.
-RUST_TRAIN = (85, datetime.date(2025, 2, 20))
-
-
-def ci_rust(today):
-    """The minor version of the stable Rust CI runs on this date."""
-    minor, released = RUST_TRAIN
-    return minor + (today - released).days // 42
-
-
 def rust_version():
     """The rustc the checks here run with, as (major, minor, patch), or None."""
     try:
@@ -547,12 +529,13 @@ def rust_version():
     return tuple(int(part) for part in match.groups()) if match else None
 
 
-def old_rust(version, today):
-    """A warning when this Rust is older than CI's: an older clippy flags lints CI's no longer does."""
-    if version is None or version[:1] != (1,) or version[1] >= ci_rust(today):
+def old_rust(version):
+    """Compare with the release pin, including patch releases."""
+    pin = (ROOT / "tools/ci/rust-version").read_text().strip()
+    if version is None or version >= tuple(map(int, pin.split("."))):
         return None
-    return (f"{'.'.join(map(str, version))} is older than CI's stable (1.{ci_rust(today)}): clippy may flag lints "
-            "CI doesn't, update with `rustup update`")
+    return (f"{'.'.join(map(str, version))} is older than the project's Rust {pin}; "
+            "check `rustup show active-toolchain` in this checkout")
 
 
 def mark_old_rust(steps, warning):
@@ -589,7 +572,6 @@ def plan(args, base, changed, crates_of, libraries, dependencies):
     """The checks for these changed files, in the order they run."""
     rust = any(workspace_rust(path) for path in changed)
     launcher = any(launcher_rust(path) for path in changed)
-    # The Python tests also hold ROADMAP.md to roadmap/roadmap.toml (tests/test_roadmap.py).
     crates = touched_crates(changed, crates_of) if rust else []
     # An unrecognised Rust path must not silently skip validation.
     if rust and crates == []:
@@ -618,7 +600,7 @@ def plan(args, base, changed, crates_of, libraries, dependencies):
         # tools/hotspots/check_stand_ins.py: test stand-ins keep up with the hooks and traits they mirror.
         Step("Test stand-ins", "python3 tools/hotspots/check_stand_ins.py", where="here"),
         # Always, as in CI: some read the crates, the roadmap or the workflows.
-        Step("Python tests", "python3 -m unittest discover -s tests", where="here", summary=unittest_passed),
+        Step("Python tests", "python3 -m unittest discover -s tests -t .", where="here", summary=unittest_passed),
         # CI's own scan (tools/ci/format_scan.py): cargo fmt, then the files no `mod` line reaches, by path.
         Step("rustfmt", "python3 tools/ci/format_scan.py", skip=None if rust else no_rust),
         Step("clippy", clippy, skip=None if rust else no_rust),
@@ -663,24 +645,23 @@ def plan(args, base, changed, crates_of, libraries, dependencies):
     local_data = (ROOT / ".local" / "minecraft").exists() and (ROOT / ".local" / "horizon-client").exists()
     in_scope = args.harnesses or runs_parity(changed)
     if not args.quick and not in_scope:
-        # What CI does with this pull request: nothing here, parity-main on main.
         harness.status = "list"
         why = "no harness, oracle, probe or runner change; --harnesses runs them here"
         if affected is None:
-            harness.detail = f"not run ({why}): parity-main checks this on main"
+            harness.detail = f"not run ({why})"
         elif not affected:
             harness.detail = "no harness affected"
         else:
-            harness.detail = f"{len(affected)} affected, left to parity-main on main ({why}): {short_list(affected)}"
+            harness.detail = f"{len(affected)} affected, not run ({why}): {short_list(affected)}"
     elif args.quick or (args.host == "local" and not local_data) or (args.host != "local" and args.host not in HARNESS_SETUP):
         harness.status = "list"
         why = "--quick" if args.quick else "no vanilla data here"
         if affected is None:
-            harness.detail = f"not run ({why}): CI's parity job picks the affected harnesses"
+            harness.detail = f"not run ({why})"
         elif not affected:
             harness.detail = "no harness affected"
         else:
-            harness.detail = f"{len(affected)} affected, to run in CI ({why}): {short_list(affected)}"
+            harness.detail = f"{len(affected)} affected, not run ({why}): {short_list(affected)}"
     elif affected == []:
         harness.status, harness.detail = "pass", "no harness affected"
     elif args.host == "local":
@@ -798,7 +779,8 @@ def run_windows(steps, verbose, environment=None):
         elif step.name == "Test stand-ins":
             command = [sys.executable, "tools/hotspots/check_stand_ins.py"]
         elif step.name == "Python tests":
-            command = [sys.executable, "-m", "unittest", "discover", "-s", "tests"]
+            # Import tests as tests.* so a same-named parity tool cannot shadow a test.
+            command = [sys.executable, "-m", "unittest", "discover", "-s", "tests", "-t", "."]
         elif step.name == "rustfmt":
             command = [sys.executable, "tools/ci/format_scan.py"]
         elif step.name == "clippy":
@@ -925,7 +907,7 @@ def block(args, base, merge_base, changed, counts, steps, label, elapsed, revisi
     head, status, _ = revision
     dirty = bool(status)
     flags = "".join(f" --{flag}" for flag in ("quick", "harnesses") if getattr(args, flag)) + \
-        ("" if args.host == "local" else f" --host {args.host}") + ("" if base == "origin/main" else f" --base {base}")
+        ("" if args.host == "local" else f" --host {args.host}") + ("" if base == DEFAULT_BASE else f" --base {base}")
     added, removed = (sum(count[i] for count in counts.values()) for i in (0, 1))
     moved, inline = skipped
     counted = sum(sum(count) for path, count in counts.items() if reviewed(path)) - moved - inline
@@ -961,7 +943,7 @@ def block(args, base, merge_base, changed, counts, steps, label, elapsed, revisi
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--base", default="origin/main", help="what the pull request merges into (default origin/main)")
+    parser.add_argument("--base", default=DEFAULT_BASE, help="what the pull request merges into (default %(default)s)")
     parser.add_argument("--host", default="local", choices=sorted(HOST_SETUP),
                         help="where builds, tests and harnesses run: local, or a fleet machine through ~/fleet/rbuild")
     parser.add_argument("--quick", action="store_true", help="list the affected harnesses instead of running them")
@@ -989,7 +971,7 @@ def main():
     lock.status, lock.detail = ("fail", problem) if problem else ("pass", "unchanged" if not any(
         p.endswith("Cargo.lock") for p in changed) else "changes with a Cargo.toml")
     run_checks(steps, args.host, args.verbose)
-    warning = old_rust(rust_version(), datetime.date.today()) if args.host == "local" else None
+    warning = old_rust(rust_version()) if args.host == "local" else None
     if warning and any(step.name.endswith("clippy") and step.skip is None for step in steps):
         print(f"pr_ready: Rust {warning}", file=sys.stderr)
     mark_old_rust(steps, warning)
