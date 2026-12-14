@@ -13,19 +13,19 @@ from pathlib import Path
 
 # The repository root, appended so a script run finds `tools` without shadowing anything already importable.
 sys.path.append(str(Path(__file__).resolve().parents[2]))
-from tools import release_train  # noqa: E402
+from tools import release_paths  # noqa: E402
 
 # The root workspace's manifest and toolchain files: the launcher's path crates inherit from them.
 ROOT_RUST = {"Cargo.toml", "Cargo.lock", "rust-toolchain.toml", "rustfmt.toml", "clippy.toml"}
 # The check itself: a change to it runs it. install_rust.sh sets the job up (needs_rust already counts it: tools/ shell).
-LAUNCHER_CHECK = {".github/workflows/ci.yml", "tools/ci/rust_changes.py", "tools/release_train.py",
+LAUNCHER_CHECK = {".github/workflows/ci.yml", "tools/ci/rust_changes.py", "tools/release_paths.py",
                   "tools/ci/install_rust.sh"}
 
 
 # The Python under tools/ and tests/: verify's Python steps and the parity jobs run it, and no Rust build or test reads
 # it (Rust does read tools/ci/*.sh, so those still count). This script and the
 # module it imports decide whether Rust runs at all, so a change to them runs it.
-RUST_DECIDES = {"tools/ci/rust_changes.py", "tools/release_train.py"}
+RUST_DECIDES = {"tools/ci/rust_changes.py", "tools/release_paths.py"}
 
 
 # Files needs_rust's rules would skip that Rust compiles in (include_str!, include_bytes!, include!), each with the
@@ -73,8 +73,8 @@ def needs_server_build(paths):
 
 def needs_launcher(paths):
     return any(path in ROOT_RUST or path in LAUNCHER_CHECK or (
-        path.startswith(tuple(release_train.LAUNCHER_PATHS))
-        and not path.startswith(tuple(release_train.LAUNCHER_IGNORED))
+        path.startswith(tuple(release_paths.LAUNCHER_PATHS))
+        and not path.startswith(tuple(release_paths.LAUNCHER_IGNORED))
         and not path.endswith(".md")
     ) for path in with_embedders(paths))
 

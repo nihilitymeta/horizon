@@ -41,7 +41,7 @@ own lockfile (`--locked`).
 renamed test would otherwise match nothing and pass. Every test runs, then the step fails if any did.
 `--daily-tests PACKAGE TARGET` prints the tests one target's daily rows list, one per line (the Windows daily job
 runs horizon-mod-package's with `-- --ignored --exact`).
-`--report FILE` also writes the run's verdict as JSON for the daily run's summary (tools/ci/daily_summary.py): each
+`--report FILE` also writes the run's verdict as JSON for whatever summarises the daily run: each
 problem's package, test identity, kind, panic location and policy file, the tests that passed, and the runs that
 did not complete with why (stopped()). It is written before each run too, naming that run as in progress, so a job
 stopped at its time limit still leaves one. It holds only names and numbers this script prints anyway, never test

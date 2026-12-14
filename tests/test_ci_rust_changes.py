@@ -27,7 +27,7 @@ class RustChangesTests(unittest.TestCase):
         for path in [
             "crates/horizon-client/src/game.rs", "xtask/src/main.rs", "Cargo.lock",
             ".cargo/config.toml", ".github/workflows/ci.yml", "tools/ci/rust_changes.py",
-            "tools/release_train.py", "tools/ci/sign_release.sh", "tools/native-hook-fragments/a.json",
+            "tools/release_paths.py", "tools/ci/sign_release.sh", "tools/native-hook-fragments/a.json",
             "tools/parity_hosts.json", "mods/horizon/src/x.py",
             "research-lock.json", "crates/horizon-theme/tokens.css", "unknown-file",
         ]:

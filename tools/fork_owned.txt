@@ -207,13 +207,9 @@ keep tools/lang_review/game/th_th.json # frozen translation files; strings that 
 keep tests/fixtures/launcher-upstream/identity.json # upstream's CI, parity-host and release tooling, and its tests; they name upstream's runners and release hosts
 keep tests/test_ci_runners.py # upstream's CI, parity-host and release tooling, and its tests; they name upstream's runners and release hosts
 keep tests/test_ci_sealed_cache.py # upstream's CI, parity-host and release tooling, and its tests; they name upstream's runners and release hosts
-keep tests/test_daily_summary.py # upstream's CI, parity-host and release tooling, and its tests; they name upstream's runners and release hosts
-keep tests/test_nightly.py # upstream's CI, parity-host and release tooling, and its tests; they name upstream's runners and release hosts
-keep tests/test_nightly_set.py # upstream's CI, parity-host and release tooling, and its tests; they name upstream's runners and release hosts
 keep tests/test_parity_fuzz.py # upstream's CI, parity-host and release tooling, and its tests; they name upstream's runners and release hosts
 keep tests/test_parity_plan.py # upstream's CI, parity-host and release tooling, and its tests; they name upstream's runners and release hosts
 keep tests/test_parity_runner.py # upstream's CI, parity-host and release tooling, and its tests; they name upstream's runners and release hosts
-keep tests/test_release_train.py # upstream's CI, parity-host and release tooling, and its tests; they name upstream's runners and release hosts
 keep tests/test_rename_crate.py # upstream's CI, parity-host and release tooling, and its tests; they name upstream's runners and release hosts
 keep tools/ci/checks-runners.sh # upstream's CI, parity-host and release tooling, and its tests; they name upstream's runners and release hosts
 keep tools/ci/fetch-vanilla-data.sh # upstream's CI, parity-host and release tooling, and its tests; they name upstream's runners and release hosts
@@ -221,7 +217,6 @@ keep tools/ci/git-slim.sh # upstream's CI, parity-host and release tooling, and 
 keep tools/ci/legacy_releases.py # upstream's CI, parity-host and release tooling, and its tests; they name upstream's runners and release hosts
 keep tools/ci/linux-runner.sh # upstream's CI, parity-host and release tooling, and its tests; they name upstream's runners and release hosts
 keep tools/ci/new_release_key.sh # upstream's CI, parity-host and release tooling, and its tests; they name upstream's runners and release hosts
-keep tools/ci/nightly.py # upstream's CI, parity-host and release tooling, and its tests; they name upstream's runners and release hosts
 keep tools/ci/sealed-cache.sh # upstream's CI, parity-host and release tooling, and its tests; they name upstream's runners and release hosts
 keep tools/merge_base.py # upstream's CI, parity-host and release tooling, and its tests; they name upstream's runners and release hosts
 keep tools/parity.py # upstream's CI, parity-host and release tooling, and its tests; they name upstream's runners and release hosts
@@ -232,7 +227,6 @@ keep tools/parity_plan.py # upstream's CI, parity-host and release tooling, and 
 keep tools/port_ledger.py # upstream's CI, parity-host and release tooling, and its tests; they name upstream's runners and release hosts
 keep tools/pr_ready.py # upstream's CI, parity-host and release tooling, and its tests; they name upstream's runners and release hosts
 keep tools/registry_backfill_owner_ids.py # upstream's CI, parity-host and release tooling, and its tests; they name upstream's runners and release hosts
-keep tools/release_train.py # upstream's CI, parity-host and release tooling, and its tests; they name upstream's runners and release hosts
 keep tools/remote.sh # upstream's CI, parity-host and release tooling, and its tests; they name upstream's runners and release hosts
 keep tools/server_bench.py # upstream's CI, parity-host and release tooling, and its tests; they name upstream's runners and release hosts
 keep tools/server_horizon_only_e2e.py # upstream's CI, parity-host and release tooling, and its tests; they name upstream's runners and release hosts
@@ -242,7 +236,6 @@ keep tools/fork_sync.py # holds the patterns that find upstream
 keep launcher/lang/** # frozen translation files; strings that name upstream's site change with the launcher rebrand
 keep crates/*/assets/horizon/lang/** # frozen translation files; strings that name upstream's site change with the launcher rebrand
 keep tools/lang_review/** # frozen translation review records
-keep .github/CODEOWNERS # read by tools/ci/nightly_set.py and its tests as the list of guarded paths; the team names are upstream's
 keep tests/test_fork_sync.py # feeds the rewrites sample upstream strings
 keep docs/status.md # tools/parity_gaps.py reads and rewrites its links to upstream's issues
 
@@ -269,9 +262,13 @@ prune launcher/src/wardrobe_page.rs
 prune launcher/src/wardrobe_page/**
 prune launcher/src/shop.rs
 prune launcher/src/shop/**
+prune .github/CODEOWNERS
 prune .github/actionlint.yaml
+prune .github/council.txt
 prune .github/dependabot.yml
 prune .github/merge-reviewers.txt
+prune .github/release-line.txt
+prune .github/trusted-reviewers.txt
 prune .github/workflows/cancel-on-close.yml
 prune .github/workflows/ci.yml
 prune .github/workflows/game-build.yml
@@ -311,19 +308,32 @@ prune tests/test_check_security_review.py
 ours tests/test_ci_concurrency.py
 prune tests/test_ci_parity_fuzz.py
 prune tests/test_claim_command.py
+prune tests/test_daily_summary.py
 prune tests/test_mojang_republish.py
 prune tests/test_needs_info.py
+prune tests/test_nightly.py
+prune tests/test_nightly_dry_state.py
+prune tests/test_nightly_routing.py
+prune tests/test_nightly_set.py
 prune tests/test_optional_release_assets.py
 prune tests/test_overlap_note.py
 prune tests/test_parity_issues.py
 prune tests/test_pr_labels.py
+prune tests/test_release_train.py
+prune tests/test_release_train_quoted_paths.py
+prune tests/test_resolve_reviewer_ids.py
 prune tests/test_runner_watch.py
 prune tests/test_security_review_replace.py
 prune tests/test_stale_prs.py
 prune tools/check_security_review.py
+prune tools/ci/daily_summary.py
 prune tools/ci/dev.horizon.version-port.plist
 prune tools/ci/merge_command.py
 prune tools/ci/mojang_republish.py
+prune tools/ci/nightly.py
+prune tools/ci/nightly_set.py
 prune tools/ci/parity_issues.py
+prune tools/ci/resolve_reviewer_ids.py
 prune tools/ci/triage_command.py
 prune tools/ci/version-port-daily.sh
+prune tools/release_train.py
