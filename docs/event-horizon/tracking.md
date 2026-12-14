@@ -17,6 +17,22 @@ Claim work from Linear, not by picking the largest technical document. Include
 the `EVE-` ID in the branch, commit or pull request title. A public GitHub issue
 without an EVE link may still need triage.
 
+## Claiming items and working in parallel
+
+1. **Check status and blockers before claiming:**
+   - Pick an unassigned or ready `Todo` ticket in **`Event Horizon Roadmap`** (`EVE`, or unblocked `Backlog` items when asked) with no unresolved `blockedBy` relations.
+   - Never claim issues in **`Event Horizon Proposals`** (design-session workspace until promoted to `Event Horizon Roadmap` as `Todo`), or issues marked parked/canceled on the ticket itself.
+   - Check `EVE-59` ([DIRECTION.md](DIRECTION.md)): tickets adding new emitted hooks or hostcall families still require a filed blocker citing a concrete script path (from the real mod or an owner-directed feature test in `horizon-lua-examples`).
+2. **Claim atomically before editing code:**
+   - Set the issue status to **`In Progress`** and assign it (or post a short claim comment naming your worktree/branch and agent handle when sharing an account) so two agents never pick up the same `EVE-` ID.
+   - Create an isolated branch and `git worktree` named with the ticket ID (for example `git worktree add ../horizon-eve-115 -b eve-115-nano-editor`).
+3. **Build against shared contracts, not sibling PRs:**
+   - Decoupled issues (such as the `EVE-114` wetware tracks) define an **Expected Contract** and an independent **Done when** check. Build strictly against the contract and verify with unit tests, `horizon-ctl`, or mocks/fallbacks without waiting for sibling tickets to merge or editing files owned by a sibling issue.
+   - Isolate every game/launcher run (`mktemp -d` for `HORIZON_HOME`, `--game-dir`, `--offscreen`, per [AGENTS.md](../../AGENTS.md)) so concurrent agents never collide on state, ports, or screens.
+   - Keep edits to upstream-owned files minimal and recorded in [sync.md](sync.md#edits-to-upstream-owned-files) to avoid merge conflicts across parallel branches.
+4. **Hand off cleanly:**
+   - Run `python3 tools/pr_ready.py --base origin/main` in your worktree, move the Linear issue to **`In Review`** (or **`Done`** once merged), and attach the PR/branch plus observed check output.
+
 ## Migrated GitHub backlog
 
 These GitHub issues now point to Linear. When Linear says an issue is parked,

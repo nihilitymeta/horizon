@@ -14,6 +14,7 @@ belongs and which branches are active. This page is only the short rules.
 ## Do
 
 - Start with a blocked mod, an owner-requested playtest or a reproducible maintenance problem.
+- Claim one unblocked Linear ticket (`In Progress` + `git worktree` named with `EVE-<id>`) before editing, and build against its contract when working in parallel; see [tracking.md](tracking.md#claiming-items-and-working-in-parallel).
 - Prefer the smallest change: Lua in the mod → Event Horizon host verb → Rust goal/part
   named from Lua. See [rust-or-lua.md](rust-or-lua.md).
 - Keep player-facing Lua docs short and example-driven (tModLoader wiki / Example Mod
@@ -29,13 +30,17 @@ belongs and which branches are active. This page is only the short rules.
 - Add features or docs that **entrench a separate Lua storefront** (`.hlua` / `lua-mods/`
   as the long-term player story). Target is one Mods list and `.hmod`; see
   [packaging.md](packaging.md).
-- Treat [examples](https://github.com/nihilitymeta/horizon-lua-examples) as the real mod.
-  Use the relevant [Parasite feature branch](https://github.com/nihilitymeta/horizon-parasite-mod/branches).
+- Treat [examples](https://github.com/nihilitymeta/horizon-lua-examples) as a replacement for
+  the real mod when working on Parasite behaviour; use the relevant
+  [Parasite feature branch](https://github.com/nihilitymeta/horizon-parasite-mod/branches).
+  (Owner-directed feature tests in `horizon-lua-examples` can still surface valid engine
+  blockers.)
 - Write process docs that say **never rewrite**, **never audit**, or **generate / bind the
   next verb** ahead of a real ask. Those patterns are forbidden; see DIRECTION.
 - Expand emitted hooks or add new hostcall families (**binder freeze**, `EVE-59`) unless a
-  filed "blocked by missing verb" issue from the parasite port (`EVE-9`) cites a script
-  path; skipped hot-path lines in `hooks_coverage.txt` are not a work queue.
+  filed "blocked by missing verb" issue from the parasite port (`EVE-9`) or an
+  owner-directed feature test in `horizon-lua-examples` cites a script path; skipped
+  hot-path lines in `hooks_coverage.txt` are not a work queue.
 - Open PRs to "optimize Lua goals for swarms" (`EVE-58`, `EVE-27`). Keep Lua goals for a
   small number of decision/behavior picks per mob; move crowd/swarm ticks into Rust goals
   registered or named from Lua.

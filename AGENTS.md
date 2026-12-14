@@ -13,8 +13,9 @@ product shape, DIRECTION wins. Crates, file map and `Game` layout: [docs/archite
   Smallest feature fix first: data or Lua in the mod, then an Event Horizon host verb, then a
   Rust goal or part named from Lua ([docs/event-horizon/rust-or-lua.md](docs/event-horizon/rust-or-lua.md)). Never build
   "for later completeness".
-- **Binder freeze (`EVE-59`):** no new emitted hooks or hostcall families unless a filed parasite port (`EVE-9`) "blocked by missing verb" issue
-  names a script path. Regenerate bindings only after a needed `mod_api` change ([docs/event-horizon/sync.md](docs/event-horizon/sync.md#4-regenerate-the-lua-bindings)).
+- **Binder freeze (`EVE-59`):** no new emitted hooks or hostcall families unless a filed "blocked by missing verb" issue
+  from the parasite port (`EVE-9`) or an owner-directed feature test in `horizon-lua-examples` names a script path.
+  Regenerate bindings only after a needed `mod_api` change ([docs/event-horizon/sync.md](docs/event-horizon/sync.md#4-regenerate-the-lua-bindings)).
 - **Build the fork's game with `cargo eh`** ([docs/event-horizon/building.md](docs/event-horizon/building.md)), never the
   platform's `horizon-game` or upstream's `horizon-official`. Do not run `cargo build --workspace`; a bare
   `cargo build` uses the unoptimized `dev` profile and the default-members, not the usual fast build.

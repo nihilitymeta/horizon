@@ -49,9 +49,11 @@ EVE-58). See [Rust or Lua](rust-or-lua.md) for measurements.
    an author should be able to write. Prefer an Event Horizon built-in or local crate.
    Change shared code only where the engine must participate.
 3. **Binder freeze (EVE-59):** a new emitted hook or hostcall family still requires a
-   filed “blocked by missing verb” issue from the parasite port (EVE-9) naming a
-   concrete script path. A playtest alone does not lift this restriction. Regenerate
-   bindings only after a needed `mod_api` change. Coverage gaps are not a work queue.
+   filed “blocked by missing verb” issue citing a concrete script path — either from
+   the parasite port (EVE-9) or from an owner-directed feature test in
+   [horizon-lua-examples](https://github.com/nihilitymeta/horizon-lua-examples). A
+   playtest alone does not lift this restriction. Regenerate bindings only after a needed
+   `mod_api` change. Coverage gaps are not a work queue.
 5. Track the work in Linear. Follow the [tracking guide](tracking.md) for the
    active branch and the public GitHub issue links. A GitHub issue on its own
    does not mean work is current.
