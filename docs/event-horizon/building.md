@@ -28,9 +28,16 @@ The Rust release is pinned in `rust-toolchain.toml` (1.100.1 at the time of writ
 | A dedicated server | `-p horizon-server` | `horizon-server` |
 
 `horizon-game` builds the platform's `horizon-client`, and `horizon-official` builds upstream
-Horizon's executable. Neither contains Event Horizon's built-in Lua host or developer tools. The
-`horizon-client` package is a library and has no binary target: `cargo build -p horizon-client`
-does not build a game.
+Horizon's official executable, with its online extras. Neither contains Event Horizon's built-in
+Lua host or developer tools. The `horizon-client` package is a library and has no binary target:
+`cargo build -p horizon-client` does not build a game.
+
+There is no "vanilla Event Horizon" build target. `event-horizon` always builds Event Horizon's
+game; the other targets remain for engine and parity maintenance. `horizon-official` is not a
+vanilla game: it registers Horizon's own services. The old `cargo dev` alias was removed because
+it built the non-Lua platform target. `horizon-extras` is an upstream feature bundle, and it
+currently also hides the Mods page when disabled, so it is not a supported way to make a vanilla
+Event Horizon build.
 
 The release archive renames `event-horizon` to `horizon-client`, which is why a release folder
 contains a `horizon-client` that is the Event Horizon game. Do not copy or rename local builds to
@@ -76,7 +83,9 @@ Profiles:
 - `release` is what the release workflow builds for players. Use it locally only to reproduce a release problem.
 
 Do not run `cargo build --workspace`, `cargo build --release --workspace`, or a bare `cargo build`
-as a generic "build". They compile crates, probes and examples the task does not need.
+as a generic "build". A workspace build also compiles the upstream-only executable and probes the
+script does not need. A bare build uses `default-members` (the Event Horizon programs) and the
+unoptimized `dev` profile; `cargo eh` gives the `fast` profile and the normal tool set.
 
 On a machine with little memory, limit the jobs: `cargo eh -j4`, and `-j2` for the `horizon-client`
 tests, whose build can be killed (SIGKILL) at the default job count. Run `rustup show active-toolchain`

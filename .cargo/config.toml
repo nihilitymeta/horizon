@@ -1,12 +1,11 @@
-# `cargo xtask …` runs the repository's task crate, so the commands in docs/perf-platform.md and
-# web/perf/README.md work as written. `cargo run -p xtask -- …` stays equivalent.
+# `cargo xtask …` runs the repository's task runner used by release and parity tooling,
+# so scripts and maintainer notes can call it as `cargo xtask`. `cargo run -p xtask -- …`
+# stays equivalent.
 [alias]
 xtask = "run --package xtask --"
-# Portable fast rebuild. The native release build is tools/build-runtime.sh,
-# because a cargo alias cannot set RUSTFLAGS.
-dev = "build --locked --profile fast -p horizon-game -p horizon-prepare"
-# Event Horizon's own game (the Lua host and developer tools) and its control tool. Upstream's
-# `dev` alias builds the platform's `horizon-game`; `eh` builds this fork's `event-horizon`.
+# Event Horizon's game (the Lua host and developer tools) and its control tool.
+# The upstream `horizon-game` / `horizon-official` targets stay for engine and parity
+# maintenance, but they are not Event Horizon's game.
 eh = "build --locked --profile fast -p event-horizon -p horizon-client-lib --bin event-horizon --bin horizon-ctl"
 eh-check = "check --locked --profile fast -p event-horizon -p horizon-client-lib --bin event-horizon --bin horizon-ctl"
 
@@ -14,8 +13,8 @@ eh-check = "check --locked --profile fast -p event-horizon -p horizon-client-lib
 # horizon-client is one large crate, and its front end ran on one core: on an M1 Pro, clippy on it
 # from scratch took 30 s (lib) and 63 s (unit tests) with one thread, 10 s and 23 s with eight.
 # The flag is unstable, so the stable compiler accepts it only with RUSTC_BOOTSTRAP. A RUSTFLAGS
-# variable replaces these flags: the release builds set their own (game-build.yml, launcher.yml,
-# tools/build-runtime.sh) and so build without it.
+# variable replaces these flags: a build script that needs its own target flags must set it
+# (tools/build-runtime.sh).
 [env]
 RUSTC_BOOTSTRAP = "1"
 

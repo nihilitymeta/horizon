@@ -2866,7 +2866,6 @@ dependencies = [
  "horizon-client-render",
  "horizon-command",
  "horizon-core",
- "horizon-cosmetics",
  "horizon-dualsense",
  "horizon-engine-slots",
  "horizon-friends",
@@ -3118,19 +3117,6 @@ dependencies = [
  "serde",
  "serde_json",
  "unicode_names2",
-]
-
-[[package]]
-name = "horizon-cosmetics"
-version = "0.1.0"
-dependencies = [
- "base64 0.22.1",
- "glam",
- "horizon-addresses",
- "png",
- "serde",
- "serde_json",
- "ureq",
 ]
 
 [[package]]

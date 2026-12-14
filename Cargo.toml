@@ -1,5 +1,14 @@
 [workspace]
 exclude = ["launcher", "crates/horizon-mod-registry", "third_party/wgpu-hal", "third_party/naga", "third_party/libmimalloc-sys", "tools/fixtures/paper-trace-mod"]
+# A bare cargo build stays on Event Horizon's programs, not every upstream-owned member.
+# Use an explicit --workspace for repository-wide checks.
+default-members = [
+    "crates/event-horizon",
+    "crates/event-horizon-lua-check",
+    "crates/cargo-horizon-mod",
+    "crates/horizon-client-lib",
+    "crates/horizon-prepare",
+]
 members = [
     "crates/horizon-guest-stack",
     "crates/horizon-mod-vocab",
