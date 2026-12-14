@@ -3294,7 +3294,10 @@ impl Game<'_> {
         }
         // A declared screen naming this menu is its background; the slots are drawn over it.
         if let Some((declared, theme)) = &s.declared {
-            let (w, h) = (s.screen.width.round() as i32, s.screen.height.round() as i32);
+            let (w, h) = (
+                s.screen.width.round() as i32,
+                s.screen.height.round() as i32,
+            );
             let origin = (ox.round() as i32, oy.round() as i32);
             self.draw_declared_menu(batch, declared, theme, origin, (w, h));
         }

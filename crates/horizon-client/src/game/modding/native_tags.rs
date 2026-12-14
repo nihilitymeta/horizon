@@ -430,7 +430,10 @@ mod mint_tests {
         let names = game_tag_names(&items, Some(&Loot), None);
         let mut table = capped_table(10);
         let minted = mint_with(names.iter().map(String::as_str), &mut table);
-        assert_eq!(minted, 2, "minecraft:logs and minecraft:raiders; the malformed one is skipped");
+        assert_eq!(
+            minted, 2,
+            "minecraft:logs and minecraft:raiders; the malformed one is skipped"
+        );
         assert!(table(&Identifier::parse("minecraft:raiders").unwrap()));
     }
 
@@ -459,14 +462,20 @@ mod mint_tests {
             ["minecraft:logs", "Not An Id!", "minecraft:oak_planks"],
             &mut table,
         );
-        assert_eq!(minted, 2, "the two identifiers resolve, the malformed one is skipped");
+        assert_eq!(
+            minted, 2,
+            "the two identifiers resolve, the malformed one is skipped"
+        );
         for i in 0..cap {
             let junk = Identifier::parse(&format!("junk:n{i}")).unwrap();
             let _ = table(&junk);
         }
         assert!(table(&logs), "a name minted at load still resolves");
         let late = Identifier::parse("minecraft:stone").unwrap();
-        assert!(!table(&late), "a name first asked for after the flood is refused");
+        assert!(
+            !table(&late),
+            "a name first asked for after the flood is refused"
+        );
     }
 
     /// The real mint on the process's table: the names resolve, minting them again is
@@ -494,7 +503,9 @@ mod mint_tests {
             let id = Identifier::parse(&format!("flood:tag_{i}")).unwrap();
             let _ = mod_api::__private::tag_key(&id);
         }
-        assert!(mod_api::__private::tag_key(&Identifier::parse("minecraft:stone").unwrap()).is_none());
+        assert!(
+            mod_api::__private::tag_key(&Identifier::parse("minecraft:stone").unwrap()).is_none()
+        );
         for (name, key) in names.iter().zip(&keys) {
             assert!(mod_api::__private::with_tag_name(*key, |spelled| spelled == Some(*name)));
         }

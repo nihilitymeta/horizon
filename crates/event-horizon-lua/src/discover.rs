@@ -161,7 +161,9 @@ impl Fault {
                 format!("the id {id:?} is used by an installed mod that is not a Lua mod")
             }
             Fault::DevPathMissing => "the dev path does not exist".into(),
-            Fault::DevPathNotHlua => "a dev file must be a .hmod or .hlua archive, or a folder".into(),
+            Fault::DevPathNotHlua => {
+                "a dev file must be a .hmod or .hlua archive, or a folder".into()
+            }
             Fault::DevPathsTooMany { max } => format!("more than {max} dev paths are given"),
             Fault::TooManyMods { max } => format!("more than {max} mods are scanned"),
             Fault::DependencyMissing { id, requirement } => {

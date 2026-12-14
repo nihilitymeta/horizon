@@ -1134,7 +1134,11 @@ fn a_horizon_hmod_declaring_lua_follows_horizon_mods_selection_and_grants() {
     assert!(scan_off.loaded.is_empty(), "{:?}", loaded_ids(&scan_off));
     assert!(scan_off.refused.is_empty(), "{:?}", refused_keys(&scan_off));
     assert_eq!(
-        scan_off.disabled.iter().map(|d| d.id.as_str()).collect::<Vec<_>>(),
+        scan_off
+            .disabled
+            .iter()
+            .map(|d| d.id.as_str())
+            .collect::<Vec<_>>(),
         ["hmod_lua"]
     );
 
@@ -1150,7 +1154,11 @@ fn a_horizon_hmod_declaring_lua_follows_horizon_mods_selection_and_grants() {
     let ids = loaded_ids(&scan_on);
     assert!(ids.contains(&"hmod_lua".to_string()), "{ids:?}");
     assert!(ids.contains(&"legacy_lua".to_string()), "{ids:?}");
-    let hmod_scanned = scan_on.loaded.iter().find(|s| s.found.id == "hmod_lua").unwrap();
+    let hmod_scanned = scan_on
+        .loaded
+        .iter()
+        .find(|s| s.found.id == "hmod_lua")
+        .unwrap();
     assert!(hmod_scanned.package.is_horizon());
     assert_eq!(hmod_scanned.powers, [crate::manifest::Power::Commands]);
 }
