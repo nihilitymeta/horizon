@@ -36,8 +36,8 @@ Use `--dev-mod PATH` for [in-game development](dev-tools.md), then [package a `.
 ## Reading the rest of the repository
 
 The `horizon-*` crates are shared engine and platform code. A crate being present doesn't mean
-the game starts it. `horizon-official` is a different executable. The `horizon-extras` feature
-currently also controls access to Mods, so disabling it wholesale is not a way to trim the game.
+the game starts it. `horizon-official` is a different executable. `horizon-extras` is off in
+`event-horizon`; the separate `mod-ui` feature keeps the Mods page available.
 The launcher is a separate workspace. Release archives call the **Event Horizon** game `horizon-client`.
 
 [Direction](DIRECTION.md) sets priorities. [Tracking](tracking.md) maps issue numbers

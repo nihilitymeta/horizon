@@ -124,7 +124,7 @@ impl OptionsUi {
                     tr("options.online"),
                     Act::Push(Page::Online),
                 ));
-                let entries = [
+                let all = [
                     ("options.skinCustomisation", Some(Page::Skin)),
                     ("options.sounds", Some(Page::Sound)),
                     // Video Settings... opens Horizon's graphics screen, which holds every
@@ -148,22 +148,20 @@ impl OptionsUi {
                     ("horizon.pages.open.mods", Some(Page::Mods)),
                     ("options.credits_and_attribution", Some(Page::Credits)),
                 ];
-                // horizon-extras: without it, vanilla's last row instead of Horizon Settings and
-                // Mods: Telemetry Data (greyed: nothing is sent) and Credits & Attribution.
-                let plain;
-                let entries: &[_] = if horizon_extras() {
-                    &entries
-                } else {
-                    plain = [
-                        &entries[..entries.len() - 3],
-                        &[
-                            ("options.telemetry", None),
-                            ("options.credits_and_attribution", Some(Page::Credits)),
-                        ],
-                    ]
-                    .concat();
-                    &plain
-                };
+                // Horizon's extras and the Mods page are separate: a build can keep modding
+                // without the Horizon Settings page. Without extras, vanilla's greyed
+                // Telemetry Data slot stays in its place.
+                let mut entries = Vec::from(&all[..8]);
+                if horizon_extras() {
+                    entries.push(all[8]);
+                }
+                if horizon_mods() {
+                    entries.push(all[9]);
+                }
+                if !horizon_extras() {
+                    entries.push(("options.telemetry", None));
+                }
+                entries.push(all[10]);
                 let rows = entries.len().div_ceil(2) as f32;
                 let gy = (61.0 + 30.0f32).min(h - 33.0 - rows * 24.0);
                 for (i, (key, page)) in entries.iter().enumerate() {
@@ -213,8 +211,8 @@ impl OptionsUi {
                     let y = y + 28.0 * (i + 1) as f32;
                     out.push(inactive(button(x, y, 210.0, tr(key), Act::None)));
                 }
-                // horizon-extras: a build without them says where the official one is.
-                if !horizon_extras() {
+                // A plain game with neither extras nor mods says where the official build is.
+                if !horizon_extras() && !horizon_mods() {
                     out.push(Widget {
                         x: 0.0,
                         y: (y + 92.0).min(h - 42.0),

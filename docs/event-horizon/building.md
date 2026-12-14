@@ -35,9 +35,12 @@ Lua host or developer tools. The `horizon-client` package is a library and has n
 There is no "vanilla Event Horizon" build target. `event-horizon` always builds Event Horizon's
 game; the other targets remain for engine and parity maintenance. `horizon-official` is not a
 vanilla game: it registers Horizon's own services. The old `cargo dev` alias was removed because
-it built the non-Lua platform target. `horizon-extras` is an upstream feature bundle, and it
-currently also hides the Mods page when disabled, so it is not a supported way to make a vanilla
-Event Horizon build.
+it built the non-Lua platform target.
+
+Event Horizon sets its own features: `audio`, `controllers` and `mod-ui`. The separate `mod-ui`
+feature keeps the Mods page without enabling the `horizon-extras` bundle, so the default game no
+longer links Horizon's friends code. Do not copy the upstream `--no-default-features` recipe here:
+it omits `mod-ui` too. Upstream targets keep both features by default.
 
 The release archive renames `event-horizon` to `horizon-client`, which is why a release folder
 contains a `horizon-client` that is the Event Horizon game. Do not copy or rename local builds to

@@ -30,10 +30,11 @@ sha2 = "0.10"
 workspace = true
 
 [features]
-default = ["audio", "controllers", "horizon-extras"]
+default = ["audio", "controllers", "horizon-extras", "mod-ui"]
 audio = ["horizon-client/audio"]
 controllers = ["horizon-client/controllers"]
 horizon-extras = ["horizon-client/horizon-extras"]
+mod-ui = ["horizon-client/mod-ui"]
 testing = ["horizon-client/testing"]
 friends = ["horizon-client/friends"]
 rng-trace = ["horizon-client/rng-trace"]
