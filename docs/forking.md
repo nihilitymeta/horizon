@@ -1,8 +1,9 @@
 # Forking: Horizon's extras and the vanilla game
 
 > **Engine reference only.** This describes upstream `horizon-game` and `horizon-official`
-> targets, not an Event Horizon build mode. Do not disable `horizon-extras` for Event Horizon:
-> it currently hides the Mods page. Use [Event Horizon's build guide](event-horizon/building.md).
+> targets, not an Event Horizon build mode. Do not copy this recipe into `event-horizon`:
+> it omits the separate `mod-ui` feature Event Horizon needs. Use
+> [Event Horizon's build guide](event-horizon/building.md).
 
 Horizon is the vanilla game plus a few things of its own: cosmetics, Play with Friends, the
 official server in the list, its settings pages. In the code they sit behind one Cargo feature,
@@ -13,8 +14,10 @@ Optimizations are not extras; they are part of the game in every build.
 ## Building without Horizon's extras
 
 ```sh
-cargo build --release -p horizon-game --no-default-features --features audio,controllers
+cargo build --release -p horizon-game --no-default-features --features audio,controllers,mod-ui
 ```
+
+(The `mod-ui` feature keeps the Mods page without the extras.)
 
 Best effort: CI builds and tests the default only. The server build (`--no-default-features`,
 docs/server.md) compiles the same gates, so the code keeps compiling, but nobody plays it as a
@@ -26,7 +29,8 @@ What changes in that build:
 | Extra | Where it lives | The gate |
 |---|---|---|
 | The official server added to the server list, the withdrawn partner server taken out; the "Start Horizon from the launcher" screen of a game without its prepared files, with its Download button (`get_the_game` hook) | crate `horizon-official-servers` | registered only by the official executable (`horizon-official`); horizon-client's own executable has none |
-| Horizon Settings (Extras, PvP & HUD, Splitscreen, Studio, AI Agent) and Mods (with the registry browser) | `options_ui.rs` (`Page::Horizon` and below), `extras_ui.rs`, `extras.rs`, `pvp.rs`, `game/extras.rs` and `game/extras/`, `extras_hud.rs` | the Options screen shows vanilla's greyed Telemetry Data instead (`options_ui::HORIZON_EXTRAS`, set in `entry.rs`) |
+| Horizon Settings (Extras, PvP & HUD, Splitscreen, Studio, AI Agent) | `options_ui.rs` (`Page::Horizon` and below), `extras_ui.rs`, `extras.rs`, `pvp.rs`, `game/extras.rs` and `game/extras/`, `extras_hud.rs` | the Options screen shows vanilla's greyed Telemetry Data instead (`options_ui::HORIZON_EXTRAS`, set in `entry.rs`) |
+| Mods (with the registry browser) | `options_ui.rs` (`Page::Mods`), `mods_screen.rs` | the separate `mod-ui` feature sets `options_ui::HORIZON_MODS` in `entry.rs`; Event Horizon turns it on while leaving the extras off |
 | Discord Rich Presence and its switch | crate `horizon-discord` | registered only by the official executable (`horizon-official`); horizon-client's own executable has none |
 | Play with Friends | hosting: `game/friends.rs`, `game/friends/screen.rs`; joining: crate `horizon-friends` (`game`) | hosting: the `friends` feature (`game/friends_off.rs` stands in); joining: only the official executable registers it ([layers.md](layers.md#how-a-horizon-crate-plugs-in)) |
 | The anonymous "I'm playing" ping | crate `horizon-heartbeat` | not in horizon-client at all: only the official executable (`horizon-official`) registers it ([layers.md](layers.md#how-a-horizon-crate-plugs-in)) |

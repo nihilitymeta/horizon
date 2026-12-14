@@ -131,7 +131,7 @@ wgpu = { version = "30.0.1", default-features = false, features = ["gles"] }
 # Source retention only: not compiled/tested on the fork; incompatible with typed residency.
 # Do not enable (including via --all-features); integration is tracked in arismoko/horizon#3491.
 upstream-parallel-mobs = ["horizon-gameplay/upstream-parallel-mobs"]
-default = ["audio", "controllers", "horizon-extras"]
+default = ["audio", "controllers", "horizon-extras", "mod-ui"]
 # Scoped trait-mod installation for a mod's own tests.
 testing = []
 # Per-level-tick state digest for determinism checks (game/state_digest.rs).
@@ -144,11 +144,14 @@ audio = ["horizon-client-render/audio", "horizon-client-lib/audio"]
 controllers = ["horizon-client-lib/controllers", "dep:gilrs", "dep:horizon-dualsense", "horizon-client-input/controllers"]
 # Horizon's own extras over the vanilla game, for a fork that wants them out (docs/forking.md):
 # cosmetics and emotes, the "Horizon player" presence, the official server added to
-# the server list, the Horizon Settings and Mods pages and Play with Friends. Players always get
-# them; there is no switch. `grep -rn horizon-extras crates/` lists
-# every place it gates. Without it (`--no-default-features --features audio,controllers`) the
-# client is best effort: CI builds only the default.
+# the server list, Horizon Settings and Play with Friends. The Mods page has its own `mod-ui`
+# feature, so a fork can keep it while leaving these extras out. Players of the official
+# build always get them; there is no switch. `grep -rn horizon-extras crates/` lists
+# every place it gates. Without it (`--no-default-features --features audio,controllers,mod-ui`)
+# only the platform's pages and Mods remain.
 horizon-extras = ["friends"]
+# The Mods page, separate from Horizon's extras: Event Horizon keeps mods and leaves extras out.
+mod-ui = []
 # Play with Friends: sharing a world behind an invite code (game/friends.rs). Joining one is
 # horizon-friends' `game` side, which horizon-official registers (`horizon_hooks::tunnel`).
 friends = ["dep:horizon-friends"]

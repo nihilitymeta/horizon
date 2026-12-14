@@ -42,12 +42,19 @@ fn tr(key: &str) -> Text {
     Text::translate(key, &[])
 }
 
-/// False only in a game built without the `horizon-extras` feature (docs/forking.md), which says
-/// so once at startup: the Options screen then has vanilla's Telemetry Data slot instead of
-/// Horizon Settings and Mods, and Credits & Attribution names the official build.
+/// False in a game built without the `horizon-extras` feature (docs/forking.md).
+/// Then the Options screen has vanilla's Telemetry Data slot instead of Horizon Settings,
+/// and Credits & Attribution names the official build.
 pub static HORIZON_EXTRAS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
 fn horizon_extras() -> bool {
     HORIZON_EXTRAS.load(std::sync::atomic::Ordering::Relaxed)
+}
+
+/// False only in a game built without the `mod-ui` feature. Kept separate from
+/// `HORIZON_EXTRAS` so Event Horizon can hide upstream extras and still show Mods.
+pub static HORIZON_MODS: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(true);
+fn horizon_mods() -> bool {
+    HORIZON_MODS.load(std::sync::atomic::Ordering::Relaxed)
 }
 /// `text` cut into lines of at most `width` characters, at spaces where it has them.
 fn wrap(text: &str, width: usize) -> Vec<String> {

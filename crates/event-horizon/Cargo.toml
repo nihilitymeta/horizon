@@ -15,15 +15,22 @@ path = "src/main.rs"
 test = false
 
 [dependencies]
-horizon-client = { path = "../horizon-client" }
-horizon-game = { path = "../horizon-game" }
-horizon-mod-host = { path = "../horizon-mod-host" }
+horizon-client = { path = "../horizon-client", default-features = false }
+horizon-game = { path = "../horizon-game", default-features = false }
+horizon-mod-host = { path = "../horizon-mod-host", default-features = false }
 horizon-mod-api = { path = "../horizon-mod-api" }
 horizon-mod-package = { path = "../horizon-mod-package", default-features = false }
 horizon-guest-stack = { path = "../horizon-guest-stack" }
 event-horizon-lua = { path = "../event-horizon-lua" }
 event-horizon-dev-tools = { path = "../event-horizon-dev-tools" }
 log = "0.4"
+
+[features]
+default = ["audio", "controllers", "mod-ui"]
+# Keep Event Horizon's mods UI without enabling the upstream Horizon extras.
+audio = ["horizon-client/audio", "horizon-game/audio", "horizon-mod-host/audio"]
+controllers = ["horizon-client/controllers", "horizon-game/controllers", "horizon-mod-host/controllers"]
+mod-ui = ["horizon-client/mod-ui", "horizon-game/mod-ui", "horizon-mod-host/mod-ui"]
 
 [build-dependencies]
 # The build script runs on the host, but embeds resources based on the target OS.

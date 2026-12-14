@@ -214,7 +214,7 @@ the matching line first.
   `docs/modding/examples/`, `docs/parity/`, `docs/hosting.md` and the generated command lists).
   The separate Lua examples repository is not an input to an engine build or test.
 - `docs/forking.md`: a banner explains that the upstream feature-gate recipe is not an Event
-  Horizon build mode; the Mods page must stay available.
+  Horizon build mode; the Mods page has its own `mod-ui` gate.
 - `crates/horizon-addresses/src/lib.rs`, `crates/horizon-mod-registry/tests/submit.rs` and
   `crates/horizon-mod-package/src/index/native.rs`: native mod base commits are checked against
   `main` in the Event Horizon repository. Keep the registry fixture aligned with the default branch.

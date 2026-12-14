@@ -118,9 +118,14 @@ pub fn start<G>(
     horizon_client::pad_glyph::install();
     // Splitscreen's app, until its crate registers it (spec #14206).
     game::split::register();
-    // horizon-extras (docs/forking.md): without the feature, no Horizon Settings or Mods page.
+    // horizon-extras (docs/forking.md): without that feature, no Horizon Settings; the
+// separate mod-ui feature keeps the Mods page. Event Horizon builds the latter only.
     if !cfg!(feature = "horizon-extras") {
         horizon_client::options_ui::HORIZON_EXTRAS
+            .store(false, std::sync::atomic::Ordering::Relaxed);
+    }
+    if !cfg!(feature = "mod-ui") {
+        horizon_client::options_ui::HORIZON_MODS
             .store(false, std::sync::atomic::Ordering::Relaxed);
     }
     horizon_client::telemetry::mark_start();
