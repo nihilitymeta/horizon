@@ -797,9 +797,7 @@ fn finish(source: Source, entries: Vec<Entry>) -> Result<Package, Refusal> {
     })
 }
 
-fn read_horizon_manifest_file(
-    path: &Path,
-) -> Result<horizon_mod_package::Manifest, Refusal> {
+fn read_horizon_manifest_file(path: &Path) -> Result<horizon_mod_package::Manifest, Refusal> {
     let meta = std::fs::symlink_metadata(path).map_err(|_| Refusal::Unreadable)?;
     if meta.file_type().is_symlink() {
         return Err(Refusal::Symlink);
@@ -820,10 +818,7 @@ fn read_horizon_manifest_file(
         .map_err(|message| Refusal::HorizonManifest { message })
 }
 
-fn open_horizon_dir(
-    root: &Path,
-    hm: &horizon_mod_package::Manifest,
-) -> Result<Package, Refusal> {
+fn open_horizon_dir(root: &Path, hm: &horizon_mod_package::Manifest) -> Result<Package, Refusal> {
     horizon_mod_package::Package::read(root)
         .map_err(|message| Refusal::HorizonManifest { message })?;
     let has_icon = root.join("icon.png").is_file();
@@ -898,10 +893,8 @@ fn allowed_horizon(name: &str, dir: bool, listed: &[String]) -> Result<(), Refus
         }
         return Err(Refusal::NotAllowed { name: name.into() });
     }
-    let root_file = matches!(
-        path,
-        "horizon-mod.toml" | "icon.png" | "layouts.json"
-    ) || is_document(path);
+    let root_file =
+        matches!(path, "horizon-mod.toml" | "icon.png" | "layouts.json") || is_document(path);
     if (root && root_file) || listed.iter().any(|l| l == path) {
         return Ok(());
     }

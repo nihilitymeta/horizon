@@ -583,9 +583,7 @@ fn check_node(
         ));
     }
     // Indent adds left padding per item.depth; only containers take padding.
-    if raw.indent.is_some()
-        && !matches!(kind, NodeKind::Panel | NodeKind::Row | NodeKind::Column)
-    {
+    if raw.indent.is_some() && !matches!(kind, NodeKind::Panel | NodeKind::Row | NodeKind::Column) {
         return Err(format!(
             "{name}: indent belongs on a panel, row or column (the list template)"
         ));

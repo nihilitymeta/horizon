@@ -483,7 +483,12 @@ mod tests {
             mod_platform::testing::with_mods(mods, || {
                 with_game(|game| {
                     let dim = game.dim.id().to_owned();
-                    let sound = super::LevelSound::new("minecraft:block.chest.locked", [2.0, 64.0, 2.0], 1.0, 1.0);
+                    let sound = super::LevelSound::new(
+                        "minecraft:block.chest.locked",
+                        [2.0, 64.0, 2.0],
+                        1.0,
+                        1.0,
+                    );
                     let heard = game.ask_level_sound(&dim, sound);
                     assert_eq!(heard.is_some(), sent, "a {len}-byte name");
                     if let Some(heard) = heard {

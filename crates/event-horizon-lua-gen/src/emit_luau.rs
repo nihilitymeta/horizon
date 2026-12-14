@@ -145,12 +145,7 @@ impl Mapper<'_> {
             "Rotation" => "Rotation".to_owned(),
             "Compound" => "Compound".to_owned(),
             "Text" | "text::Text" => "Text".to_owned(),
-            "Identifier"
-            | "BlockEntityTypeKey"
-            | "EffectKey"
-            | "MenuKey"
-            | "char"
-            | "Path"
+            "Identifier" | "BlockEntityTypeKey" | "EffectKey" | "MenuKey" | "char" | "Path"
             | "PathBuf" => "string".to_owned(),
             "Duration" => "number".to_owned(),
             "BlockState" => "BlockStateSpec".to_owned(),

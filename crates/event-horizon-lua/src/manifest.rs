@@ -313,9 +313,8 @@ impl Manifest {
         }
         let mut parsed_powers = Vec::with_capacity(lua.powers.len());
         for name in &lua.powers {
-            let power = Power::from_name(name).ok_or_else(|| Refusal::UnknownPower {
-                name: name.clone(),
-            })?;
+            let power = Power::from_name(name)
+                .ok_or_else(|| Refusal::UnknownPower { name: name.clone() })?;
             if parsed_powers.contains(&power) {
                 return Err(Refusal::DuplicatePower { name: name.clone() });
             }
