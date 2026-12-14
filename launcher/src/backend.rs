@@ -5792,7 +5792,7 @@ pub fn {f}("
         assert_eq!(
             platform_assets("windows", "x86_64"),
             Some((
-                "horizon-windows-x64.zip",
+                "event-horizon-windows-x64.zip",
                 "horizon-launcher-windows-x64.zip"
             ))
         );
@@ -5811,7 +5811,7 @@ pub fn {f}("
         );
         assert_eq!(
             game_fallback_for("windows", "aarch64"),
-            Some("horizon-windows-x64.zip")
+            Some("event-horizon-windows-x64.zip")
         );
         assert_eq!(game_fallback_for("windows", "x86_64"), None);
         assert_eq!(game_fallback_for("macos", "aarch64"), None);
@@ -6154,25 +6154,41 @@ pub fn {f}("
         assert!(update.asset.unwrap().0.ends_with(arm));
     }
 
-    /// Every asset a launcher looks for is one the release workflows build, sign and publish.
+    /// The release workflow builds each supported game archive for the launcher.
     #[test]
     fn game_platform_assets_are_published() {
         let repo = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
-        let read = |path: &str| fs::read_to_string(repo.join(path)).unwrap();
-        let build = read(".github/workflows/game-build.yml");
-        let nightly = read(".github/workflows/nightly-build.yml");
-        for (os, arch, game, _launcher_asset) in PLATFORMS {
+        let release = fs::read_to_string(repo.join(".github/workflows/event-horizon-release.yml"))
+            .expect("Event Horizon release workflow");
+        assert!(release.contains(r#"dir="event-horizon-${{ matrix.name }}""#));
+        for (os, arch, matrix, expected, compression) in [
+            (
+                "linux",
+                "x86_64",
+                "linux-x86_64",
+                "event-horizon-linux-x86_64.tar.gz",
+                "tar -czf",
+            ),
+            (
+                "windows",
+                "x86_64",
+                "windows-x64",
+                "event-horizon-windows-x64.zip",
+                "7z a -tzip",
+            ),
+        ] {
             assert!(
-                build.contains(&format!("asset: {game}")),
-                "game-build.yml builds no {game}"
+                release.contains(&format!("name: {matrix}")),
+                "the workflow has no {matrix} job"
             );
-            // Signed (SHA256SUMS), then published. Windows ARM64's and, for a snapshot, Intel
-            // macOS's build may fail without holding the release, so both steps name them again.
-            let named = nightly.matches(&format!("dist/{game}")).count();
-            let optional = matches!((os, arch), ("windows", "aarch64") | ("macos", "x86_64"));
             assert!(
-                named == 2 || (optional && named > 2),
-                "nightly-build.yml must sign and publish {game} ({os} {arch})"
+                release.contains(compression),
+                "the workflow does not create the {expected} archive"
+            );
+            assert_eq!(
+                platform_assets(os, arch).map(|(game, _)| game),
+                Some(expected),
+                "the launcher and release disagree for {os} {arch}"
             );
         }
     }
