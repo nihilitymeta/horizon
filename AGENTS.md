@@ -52,8 +52,10 @@ product shape, DIRECTION wins. Crates, file map and `Game` layout: [docs/archite
 - **Controllers:** draw controls with registering helpers (`ui::button`, `settings_shell::foot_button`), never paint-only
   `graphics_style::button` or `screen_draw::button`; register the whole screen.
 - **HDR passes** follow [docs/hdr-passes.md](docs/hdr-passes.md).
-- **Tracking and commits.** Work is tracked in Linear, team `EVE` (ids like `EVE-47`); name the issue in the branch, commit
-  or PR title. Every commit an agent writes ends with a `Co-Authored-By:` line for that agent, for example
+- **Tracking and pull requests.** Work is tracked in Linear, team `EVE` (ids like `EVE-47`); name the issue in the branch,
+  commit or PR title. **Hand work off as a pull request, not only a local commit or a pushed branch** — PRs are easier to
+  review. Push the branch, open one with `gh pr create`, and move the Linear issue to `In Review`. Every commit an agent
+  writes ends with a `Co-Authored-By:` line for that agent, for example
   `Co-Authored-By: Claude Sonnet 5.5 <noreply@anthropic.com>`. Write only as the account you were given.
 - **Never delete parity harnesses or tests that pin vanilla behaviour.**
 
