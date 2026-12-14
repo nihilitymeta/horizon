@@ -31,7 +31,13 @@ reads `item.*` or `model.*`.
 
 A button or clickable node may set `"action": "save"` or `"action": "cut_line"` to run that
 built-in action on the focused (or first) code editor instead of sending a `ui_screen_action`
-press. A `save` click sends the same multipart `ui_screen_save` as Ctrl+S.
+press. A `save` click sends the same multipart `ui_screen_save` as Ctrl+S. Each save carries an
+id; when the server has the whole text and accepts it, it answers on `horizon:ui_screen`, and the
+editor clears `@editor.dirty` for the version that was sent without reloading the buffer (caret,
+undo and scroll stay). Later typing is dirty again. A refused or rate-limited save is answered
+with a refusal, and a dropped or unfinished save stays dirty too. The ack is about the client's
+dirty bit: `ui_screen_save` remains the write path, and the mod still validates `event.document`
+and reports its own status.
 
 A screen may declare `"shortcuts": { "<chord>": "<action>" }`, with `ctrl`, `alt` and `shift`
 in any combination around one key (`ctrl+x`, `up`, `ctrl+shift+f`). Declared chords take

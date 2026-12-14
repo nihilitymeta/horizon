@@ -351,6 +351,7 @@ impl Game<'_> {
             }
             Ok(Message::Close) => self.mod_screen_close(DECLARED_SCREEN_OWNER),
             Ok(Message::Model { patch }) => self.patch_declared_model(patch),
+            Ok(Message::SaveResult { save, saved }) => self.declared_save_result(save, saved),
             Err(e) => log::debug!("Horizon: a bad ui screen message: {e}"),
         }
     }

@@ -8,7 +8,8 @@
 //! none does, and the index as a varint (at most [`MAX_INDEX`]): which entry of a `list` node
 //! the pressed node belongs to. Kind 1 is a text value: the screen's id, the field's
 //! id, then the value as a string. Kind 2 is a part of a saved text: the screen's id, the code
-//! editor's id, the document's id (a string the screen's model gave, at most
+//! editor's id, the save's id (a big-endian u32 the client gives each save and the server echoes in
+//! the clientbound save result), the document's id (a string the screen's model gave, at most
 //! [`MAX_DOCUMENT_BYTES`] bytes of UTF-8 with no control characters; it may be empty), the whole
 //! text's length in bytes as a varint (at most [`MAX_SAVE_BYTES`]), this part's offset in it as a
 //! varint, then the part's bytes with a varint length (at most [`MAX_SAVE_PART_BYTES`], and not past
@@ -31,7 +32,7 @@ use crate::{
 /// The custom payload channel, serverbound only: the server sends nothing back on it.
 pub const CHANNEL: &str = "horizon:ui_action";
 /// The channel's exact declaration version in the negotiated table.
-pub const VERSION: &str = "4";
+pub const VERSION: &str = "5";
 /// Bytes in a screen id at most.
 pub const MAX_ID_BYTES: usize = 128;
 /// Bytes in a button or field id at most.
@@ -72,10 +73,12 @@ pub enum Message {
         value: String,
     },
     /// A part of the text a code editor saves: `part` is the bytes from `offset` of a text of
-    /// `total` bytes, for the document `document`.
+    /// `total` bytes, for the document `document`. `save` is the client's id for this save, echoed
+    /// in the server's save result.
     Save {
         screen: String,
         editor: String,
+        save: u32,
         document: String,
         total: u32,
         offset: u32,
@@ -84,8 +87,14 @@ pub enum Message {
 }
 
 /// The parts that send `text`, saved from the code editor `editor` for `document`, in order; an
-/// error for an id or a text the server would refuse.
-pub fn save_parts(screen: &str, editor: &str, document: &str, text: &str) -> Result<Vec<Message>> {
+/// error for an id or a text the server would refuse. `save` names this save across its parts.
+pub fn save_parts(
+    screen: &str,
+    editor: &str,
+    save: u32,
+    document: &str,
+    text: &str,
+) -> Result<Vec<Message>> {
     check_screen(screen)?;
     check_short("editor", editor)?;
     check_document(document)?;
@@ -99,6 +108,7 @@ pub fn save_parts(screen: &str, editor: &str, document: &str, text: &str) -> Res
         parts.push(Message::Save {
             screen: screen.to_owned(),
             editor: editor.to_owned(),
+            save,
             document: document.to_owned(),
             total,
             offset: offset as u32,
@@ -168,6 +178,7 @@ pub fn encode(message: &Message) -> Result<Vec<u8>> {
         Message::Save {
             screen,
             editor,
+            save,
             document,
             total,
             offset,
@@ -180,6 +191,7 @@ pub fn encode(message: &Message) -> Result<Vec<u8>> {
             w.varint(SAVE);
             w.string(screen);
             w.string(editor);
+            w.u32(*save);
             w.string(document);
             w.varint(*total as i32);
             w.varint(*offset as i32);
@@ -218,6 +230,7 @@ pub fn decode(data: &[u8]) -> Result<Message> {
         SAVE => {
             let screen = read_screen(&mut r)?;
             let editor = read_short(&mut r, "editor")?;
+            let save = r.u32()?;
             let len = r.count(MAX_DOCUMENT_BYTES)?;
             let document = std::str::from_utf8(r.bytes(len)?)
                 .map_err(|_| Error::new("ui action: document is not UTF-8"))?
@@ -231,6 +244,7 @@ pub fn decode(data: &[u8]) -> Result<Message> {
             Message::Save {
                 screen,
                 editor,
+                save,
                 document,
                 total,
                 offset,
@@ -600,13 +614,14 @@ mod tests {
         text.push('€');
         text.push_str("\n\tline two\n");
         text.push_str(&"b".repeat(40_000));
-        let parts = save_parts("ruby:term", "buffer", "lib/util.lua", &text).expect("parts");
+        let parts = save_parts("ruby:term", "buffer", 7, "lib/util.lua", &text).expect("parts");
         assert_eq!(parts.len(), 3);
         let mut joined = Vec::new();
         for part in &parts {
             let body = encode(part).expect("a part encodes");
             assert!(body.len() <= 32_767, "a part fits a serverbound payload");
             let Message::Save {
+                save,
                 document,
                 total,
                 offset,
@@ -616,6 +631,7 @@ mod tests {
             else {
                 panic!("not a save part");
             };
+            assert_eq!(save, 7);
             assert_eq!(document, "lib/util.lua");
             assert_eq!(
                 (total as usize, offset as usize),
@@ -626,30 +642,32 @@ mod tests {
         assert_eq!(String::from_utf8(joined).expect("UTF-8"), text);
         // A full part with the longest ids still fits a serverbound payload.
         let screen = format!("{}:{}", "n".repeat(63), "p".repeat(64));
-        let longest = save_parts(&screen, &"e".repeat(32), &"d".repeat(256), &text).expect("parts");
+        let longest =
+            save_parts(&screen, &"e".repeat(32), 7, &"d".repeat(256), &text).expect("parts");
         assert!(encode(&longest[0]).expect("a part encodes").len() <= 32_767);
         assert_eq!(
-            save_parts("ruby:term", "buffer", "", "")
+            save_parts("ruby:term", "buffer", 7, "", "")
                 .expect("empty")
                 .len(),
             1
         );
         let long = "x".repeat(MAX_SAVE_BYTES + 1);
         assert!(
-            save_parts("ruby:term", "buffer", "d", &long).is_err(),
+            save_parts("ruby:term", "buffer", 7, "d", &long).is_err(),
             "too long"
         );
         assert!(
-            save_parts("ruby:term", "buffer", "d", "a\rb").is_err(),
+            save_parts("ruby:term", "buffer", 7, "d", "a\rb").is_err(),
             "a carriage return"
         );
         assert!(
-            save_parts("ruby:term", "buffer", "d\n", "a").is_err(),
+            save_parts("ruby:term", "buffer", 7, "d\n", "a").is_err(),
             "a document with a newline"
         );
         let past_the_end = Message::Save {
             screen: "ruby:term".into(),
             editor: "buffer".into(),
+            save: 7,
             document: String::new(),
             total: 4,
             offset: 2,
@@ -657,7 +675,9 @@ mod tests {
         };
         assert!(encode(&past_the_end).is_err(), "a part past the text's end");
         // A text longer than an editor holds is refused when the server reads it.
-        let mut too_long = raw(2, &[b"ruby:term", b"buffer", b""]);
+        let mut too_long = raw(2, &[b"ruby:term", b"buffer"]);
+        too_long.extend_from_slice(&0u32.to_be_bytes());
+        too_long.push(0); // the document is empty
         too_long.extend_from_slice(&[0x81, 0x80, 0x10, 0, 0]); // 262,145 bytes, offset 0, an empty part
         assert!(decode(&too_long).is_err(), "a text over 256 KiB");
     }

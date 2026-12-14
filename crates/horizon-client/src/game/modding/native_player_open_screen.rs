@@ -34,6 +34,7 @@ pub(in crate::game) struct UiScreenOpen {
 
 /// A saved text arriving in parts from one guest.
 struct SaveAssembly {
+    save: u32,
     editor: String,
     document: String,
     total: usize,
@@ -43,9 +44,31 @@ struct SaveAssembly {
 /// A code editor's whole saved text, put together and checked.
 #[derive(Debug, PartialEq)]
 struct Saved {
+    save: u32,
     editor: String,
     document: String,
     text: String,
+}
+
+/// What one save part did to the save being assembled.
+#[derive(Debug, PartialEq)]
+enum SaveProgress {
+    /// A part for another screen: nothing to answer.
+    Ignored,
+    /// A valid part, with more to come.
+    Pending,
+    /// The whole text arrived and passed the server's checks.
+    Complete(Saved),
+    /// The server refused the save: the client is told so it can stop waiting.
+    Refused,
+}
+
+/// What one part did to the pending save.
+#[derive(Debug, PartialEq)]
+enum SavePart {
+    Pending,
+    Complete(String),
+    Refused,
 }
 
 impl UiScreenOpen {
@@ -83,58 +106,73 @@ impl UiScreenOpen {
     /// Takes one part of a saved text, at game tick `ticks`, for the screen under `root`: the whole
     /// text once its last part is in. A part for another screen is ignored. A part for an editor the
     /// screen does not have, a first part past [`MAX_SAVES_PER_WINDOW`] saves in the window, or a part
-    /// that doesn't follow on from the unfinished text is dropped, and the unfinished text with it.
-    fn take_save(&mut self, root: &Node, ticks: u64, message: Action) -> Option<Saved> {
+    /// that doesn't follow on from the unfinished text is refused, and the unfinished text with it.
+    fn take_save(&mut self, root: &Node, ticks: u64, message: Action) -> SaveProgress {
         let Action::Save {
             screen,
             editor,
+            save,
             document,
             total,
             offset,
             part,
         } = message
         else {
-            return None;
+            return SaveProgress::Ignored;
         };
         if screen != self.screen {
-            return None;
+            return SaveProgress::Ignored;
         }
         if !has_editor(root, &editor) {
             self.save = None;
-            return None;
+            return SaveProgress::Refused;
         }
         if offset == 0 {
             self.roll(ticks);
             if self.saves >= MAX_SAVES_PER_WINDOW {
                 self.save = None;
-                return None;
+                return SaveProgress::Refused;
             }
             self.saves += 1;
         }
-        let text = take_save_part(&mut self.save, &editor, &document, total, offset, &part)?;
-        Some(Saved {
-            editor,
-            document,
-            text,
-        })
+        match take_save_part(
+            &mut self.save,
+            save,
+            &editor,
+            &document,
+            total,
+            offset,
+            &part,
+        ) {
+            SavePart::Pending => SaveProgress::Pending,
+            SavePart::Complete(text) => SaveProgress::Complete(Saved {
+                save,
+                editor,
+                document,
+                text,
+            }),
+            SavePart::Refused => SaveProgress::Refused,
+        }
     }
 }
 
 /// Takes one part of a saved text into `pending`: the whole text once its last part is in, valid
 /// UTF-8 within the save rules ([`ui_action::check_save_text`]). A first part (offset 0) starts a new
-/// text in place of any unfinished one; any other part must follow on from the unfinished text of
-/// the same editor, document and length, or that text is dropped.
+/// text in place of any unfinished one; any other part must belong to the same save and follow on from
+/// the unfinished text, or that text is dropped and the save refused.
 fn take_save_part(
     pending: &mut Option<SaveAssembly>,
+    save: u32,
     editor: &str,
     document: &str,
     total: u32,
     offset: u32,
     part: &[u8],
-) -> Option<String> {
+) -> SavePart {
     let (total, offset) = (total as usize, offset as usize);
     if offset == 0 {
         *pending = Some(SaveAssembly {
+            save,
             editor: editor.to_owned(),
             document: document.to_owned(),
             total,
@@ -142,21 +180,29 @@ fn take_save_part(
         });
     }
     let follows = pending.as_ref().is_some_and(|p| {
-        p.editor == editor && p.document == document && p.total == total && p.bytes.len() == offset
+        p.save == save
+            && p.editor == editor
+            && p.document == document
+            && p.total == total
+            && p.bytes.len() == offset
     });
     if !follows {
         *pending = None;
-        return None;
+        return SavePart::Refused;
     }
-    let assembly = pending.as_mut()?;
+    let assembly = pending.as_mut().expect("followed");
     assembly.bytes.extend_from_slice(part);
     if assembly.bytes.len() < assembly.total {
-        return None;
+        return SavePart::Pending;
     }
-    let done = pending.take()?;
-    let text = String::from_utf8(done.bytes).ok()?;
-    ui_action::check_save_text(&text).ok()?;
-    Some(text)
+    let done = pending.take().expect("complete");
+    let Ok(text) = String::from_utf8(done.bytes) else {
+        return SavePart::Refused;
+    };
+    if ui_action::check_save_text(&text).is_err() {
+        return SavePart::Refused;
+    }
+    SavePart::Complete(text)
 }
 
 /// Whether the screen under `node` has a code editor `id`.
@@ -316,6 +362,22 @@ impl Game<'_> {
             .then(|| (guest.conn, guest.sender.clone()))
     }
 
+    /// The sender of guest `conn` when it can be told a save result.
+    fn ui_screen_sender(&self, conn: u32) -> Option<PlayerSender> {
+        let lan = self.lan.as_ref()?;
+        let guest = lan.hub.guests.iter().find(|g| g.conn == conn)?;
+        (guest.placed && guest.participates_online() && guest.negotiated_ui_screen())
+            .then(|| guest.sender.clone())
+    }
+
+    /// Tells guest `conn` whether the save `save` was accepted. False when it cannot be told.
+    fn send_save_result(&mut self, conn: u32, save: u32, saved: bool) -> bool {
+        let Some(sender) = self.ui_screen_sender(conn) else {
+            return false;
+        };
+        self.send_ui_screen(sender, &Message::SaveResult { save, saved })
+    }
+
     /// A `horizon:ui_action` payload from guest `conn`: a button press, a text field's text or a part of a
     /// code editor's saved text. It reaches the mods (`ui_screen_action`, `ui_screen_text`,
     /// `ui_screen_save`) only for the screen the server opened for that guest, a button, text field or
@@ -331,6 +393,10 @@ impl Game<'_> {
             | Action::Text { screen, .. }
             | Action::Save { screen, .. } => screen.clone(),
         };
+        let save = match &message {
+            Action::Save { save, .. } => *save,
+            _ => 0,
+        };
         let Some(uuid) = self.lan.as_ref().and_then(|lan| {
             lan.hub
                 .guests
@@ -341,6 +407,40 @@ impl Game<'_> {
             return;
         };
         let ticks = self.ticks;
+        if matches!(message, Action::Save { .. }) {
+            let progress = {
+                let Some(open) = self.ui_screens_open.get_mut(&conn) else {
+                    return;
+                };
+                if open.screen != screen_id {
+                    return;
+                }
+                let Some(screen) = declared_screen::registered_screen(&screen_id) else {
+                    return;
+                };
+                open.take_save(&screen.root, ticks, message)
+            };
+            match progress {
+                SaveProgress::Ignored | SaveProgress::Pending => {}
+                SaveProgress::Refused => {
+                    self.send_save_result(conn, save, false);
+                }
+                SaveProgress::Complete(Saved {
+                    save,
+                    editor,
+                    document,
+                    text,
+                }) => {
+                    let Some(player) = self.player(uuid) else {
+                        self.send_save_result(conn, save, false);
+                        return;
+                    };
+                    self.native_ui_screen_save(player, &screen_id, &editor, &document, &text);
+                    self.send_save_result(conn, save, true);
+                }
+            }
+            return;
+        }
         let Some(open) = self.ui_screens_open.get_mut(&conn) else {
             return;
         };
@@ -350,20 +450,6 @@ impl Game<'_> {
         let Some(screen) = declared_screen::registered_screen(&screen_id) else {
             return;
         };
-        if matches!(message, Action::Save { .. }) {
-            let Some(saved) = open.take_save(&screen.root, ticks, message) else {
-                return;
-            };
-            let Some(player) = self.player(uuid) else {
-                return;
-            };
-            let Saved {
-                editor,
-                document,
-                text,
-            } = saved;
-            return self.native_ui_screen_save(player, &screen_id, &editor, &document, &text);
-        }
         let valid = match &message {
             Action::Press { button, index, .. } => screen_press(&screen, button, *index),
             Action::Text { field, value, .. } => find_field(&screen.root, field)
@@ -568,8 +654,8 @@ mod tests {
         )
     }
 
-    fn save(screen: &str, editor: &str, document: &str, text: &str) -> Vec<Action> {
-        ui_action::save_parts(screen, editor, document, text).expect("parts")
+    fn save(screen: &str, editor: &str, save: u32, document: &str, text: &str) -> Vec<Action> {
+        ui_action::save_parts(screen, editor, save, document, text).expect("parts")
     }
 
     #[test]
@@ -579,30 +665,36 @@ mod tests {
         // 80,022 bytes: three parts, with two-byte characters cut across the part boundaries.
         let mut text = "-- a file\n\tlocal x = 1\n".to_owned();
         text.push_str(&"é".repeat(40_000));
-        let parts = save("ruby:term", "buffer", "lib/util.lua", &text);
+        let parts = save("ruby:term", "buffer", 7, "lib/util.lua", &text);
         assert_eq!(parts.len(), 3);
-        let mut got = None;
+        let mut got = SaveProgress::Pending;
         for part in parts.clone() {
-            assert!(got.is_none(), "only the last part finishes the text");
+            assert_eq!(got, SaveProgress::Pending, "only the last part finishes");
             got = open.take_save(&root, 1, part);
         }
         let whole = Saved {
+            save: 7,
             editor: "buffer".into(),
             document: "lib/util.lua".into(),
             text,
         };
-        assert_eq!(got, Some(whole));
+        assert_eq!(got, SaveProgress::Complete(whole));
         let [first, _, last] = <[Action; 3]>::try_from(parts).expect("three parts");
-        assert_eq!(open.take_save(&root, 2, first), None);
+        assert_eq!(
+            open.take_save(&root, 2, first),
+            SaveProgress::Pending,
+            "the first part alone starts a new save"
+        );
         assert_eq!(
             open.take_save(&root, 2, last),
-            None,
+            SaveProgress::Refused,
             "the middle part is missing"
         );
         assert!(open.save.is_none(), "the broken text is dropped");
         let carriage_return = Action::Save {
             screen: "ruby:term".into(),
             editor: "buffer".into(),
+            save: 8,
             document: String::new(),
             total: 3,
             offset: 0,
@@ -610,7 +702,7 @@ mod tests {
         };
         assert_eq!(
             open.take_save(&root, 40, carriage_return),
-            None,
+            SaveProgress::Refused,
             "a control character other than a line feed or a tab"
         );
     }
@@ -620,33 +712,35 @@ mod tests {
         let root = editor_screen();
         let mut open = UiScreenOpen::new("ruby:term", 0);
         let one =
-            |screen: &str, editor: &str| save(screen, editor, "notes.lua", "x = 1\n").remove(0);
+            |screen: &str, editor: &str| save(screen, editor, 1, "notes.lua", "x = 1\n").remove(0);
         assert_eq!(
             open.take_save(&root, 1, one("ruby:other", "buffer")),
-            None,
+            SaveProgress::Ignored,
             "another screen than the one the server opened"
         );
         assert_eq!(
             open.take_save(&root, 1, one("ruby:term", "missing")),
-            None,
+            SaveProgress::Refused,
             "an editor the screen does not have"
         );
-        assert!(
-            open.take_save(&root, 1, one("ruby:term", "buffer"))
-                .is_some()
-        );
-        assert!(
-            open.take_save(&root, 2, one("ruby:term", "buffer"))
-                .is_some()
-        );
+        assert!(matches!(
+            open.take_save(&root, 1, one("ruby:term", "buffer")),
+            SaveProgress::Complete(_)
+        ));
+        assert!(matches!(
+            open.take_save(&root, 2, one("ruby:term", "buffer")),
+            SaveProgress::Complete(_)
+        ));
         assert_eq!(
             open.take_save(&root, 3, one("ruby:term", "buffer")),
-            None,
+            SaveProgress::Refused,
             "a third save in the window"
         );
         assert!(
-            open.take_save(&root, 20, one("ruby:term", "buffer"))
-                .is_some(),
+            matches!(
+                open.take_save(&root, 20, one("ruby:term", "buffer")),
+                SaveProgress::Complete(_)
+            ),
             "a new window"
         );
     }

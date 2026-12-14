@@ -12,12 +12,39 @@ use horizon_client::{
     screen_draw::{Draw, Measure},
 };
 use horizon_mod_package::content::{Node, NodeKind, Screen, style::StyleValue};
-use std::{collections::HashMap, time::Instant};
+use std::{
+    collections::HashMap,
+    sync::atomic::{AtomicU32, Ordering},
+    time::Instant,
+};
 use winit::keyboard::KeyCode;
 
 /// One editor of the open screen.
 pub(super) struct Editor {
     pub(super) buffer: Buffer,
+    /// The buffer versions of saves waiting for the server's answer, by save id.
+    pending_saves: HashMap<u32, u64>,
+}
+
+impl Editor {
+    /// Answers the save `save`: a refused one is forgotten and leaves the buffer dirty; an accepted
+    /// one marks the version that was sent as saved, unless the buffer has moved on since.
+    fn acknowledge(&mut self, save: u32, saved: bool) -> bool {
+        let Some(version) = self.pending_saves.remove(&save) else {
+            return false;
+        };
+        if saved {
+            self.buffer.mark_saved(version);
+        }
+        true
+    }
+}
+
+/// Names one save across the client, so an answer can find its editor even after a screen reload.
+static NEXT_SAVE: AtomicU32 = AtomicU32::new(1);
+
+fn next_save() -> u32 {
+    NEXT_SAVE.fetch_add(1, Ordering::Relaxed)
 }
 
 fn collect<'a>(node: &'a Node, out: &mut Vec<&'a Node>) {
@@ -47,7 +74,13 @@ pub(super) fn build(
             };
             let text = node.bind.as_deref().and_then(text_of).unwrap_or_default();
             let buffer = Buffer::new(&text, tab.clamp(1, 8) as usize);
-            Some((node.id.clone()?, Editor { buffer }))
+            Some((
+                node.id.clone()?,
+                Editor {
+                    buffer,
+                    pending_saves: HashMap::new(),
+                },
+            ))
         })
         .collect()
 }
@@ -348,8 +381,9 @@ impl Game<'_> {
     }
 
     /// Ctrl+S in the focused editor: its whole text goes to the server in `horizon:ui_action` save
-    /// parts, for the document its `document` bind reads (empty without one). Queuing
-    /// parts cannot confirm a write. Only a reload establishes a new clean version.
+    /// parts, for the document its `document` bind reads (empty without one). Queuing parts cannot
+    /// confirm a write. The editor remembers the version sent under this save's id; when the server's
+    /// save result comes back accepted, that version becomes the clean baseline.
     fn declared_editor_save(&mut self, fallback_first: bool) {
         let Some(open) = self.open_declared() else {
             return;
@@ -360,7 +394,11 @@ impl Game<'_> {
         let Some(editor) = open.editors.get(&id) else {
             return;
         };
-        let (screen, text) = (open.screen.id.clone(), editor.buffer.text());
+        let (screen, text, version) = (
+            open.screen.id.clone(),
+            editor.buffer.text(),
+            editor.buffer.version(),
+        );
         let mut nodes = Vec::new();
         collect(&open.screen.root, &mut nodes);
         let bind = nodes
@@ -371,16 +409,32 @@ impl Game<'_> {
             .and_then(|bind| self.with_declared_inputs(|_, _, values| values(&bind)))
             .map(|value| value.text())
             .unwrap_or_default();
-        let parts = match horizon_protocol::ui_action::save_parts(&screen, &id, &document, &text) {
-            Ok(parts) => parts,
-            Err(e) => {
-                log::warn!("Horizon: screen {screen} editor {id} not saved: {e}");
-                return;
-            }
-        };
+        let save = next_save();
+        let parts =
+            match horizon_protocol::ui_action::save_parts(&screen, &id, save, &document, &text) {
+                Ok(parts) => parts,
+                Err(e) => {
+                    log::warn!("Horizon: screen {screen} editor {id} not saved: {e}");
+                    return;
+                }
+            };
         let count = parts.len();
+        if let Some(editor) = self
+            .declared_screen
+            .as_mut()
+            .and_then(|open| open.editors.get_mut(&id))
+        {
+            editor.pending_saves.insert(save, version);
+        }
         for part in parts {
             if !self.send_ui_message(part) {
+                if let Some(editor) = self
+                    .declared_screen
+                    .as_mut()
+                    .and_then(|open| open.editors.get_mut(&id))
+                {
+                    editor.pending_saves.remove(&save);
+                }
                 log::warn!(
                     "Horizon: screen {screen} editor {id} not saved: the server takes no saves"
                 );
@@ -391,6 +445,19 @@ impl Game<'_> {
             "Horizon: screen {screen} editor {id} queued {} bytes for {document:?} in {count} parts",
             text.len()
         );
+    }
+
+    /// The server's answer to a save: an accepted one marks the sent version clean, a refused one
+    /// leaves it dirty. The save id names one save across every editor of the screen.
+    pub(super) fn declared_save_result(&mut self, save: u32, saved: bool) {
+        let Some(open) = self.declared_screen.as_mut() else {
+            return;
+        };
+        for editor in open.editors.values_mut() {
+            if editor.acknowledge(save, saved) {
+                break;
+            }
+        }
     }
 
     /// Cuts the focused editor's current line to the clipboard as one undo step. `fallback_first` is
@@ -479,7 +546,9 @@ impl Game<'_> {
 
 #[cfg(test)]
 mod tests {
-    use super::model_changed;
+    use super::{Editor, model_changed};
+    use horizon_client::code_editor::Buffer;
+    use std::collections::HashMap;
 
     /// Two empty files still reload when only the document path changes.
     #[test]
@@ -487,5 +556,36 @@ mod tests {
         assert!(model_changed("", "a.lua", "", "b.lua"));
         assert!(!model_changed("", "a.lua", "", "a.lua"));
         assert!(model_changed("old", "a.lua", "", "a.lua"));
+    }
+
+    #[test]
+    fn a_save_answer_clears_only_the_version_that_was_sent() {
+        let mut editor = Editor {
+            buffer: Buffer::new("a", 4),
+            pending_saves: HashMap::new(),
+        };
+        let first = editor.buffer.version();
+        editor.pending_saves.insert(1, first);
+        editor.buffer.insert("b");
+        let second = editor.buffer.version();
+        editor.pending_saves.insert(2, second);
+
+        assert!(editor.acknowledge(1, true), "the first save was waiting");
+        assert!(
+            editor.buffer.dirty(),
+            "an older acknowledgement must not clean a newer edit"
+        );
+        assert!(editor.acknowledge(2, true), "the second save was waiting");
+        assert!(!editor.buffer.dirty(), "the sent version is now saved");
+
+        editor.buffer.insert("c");
+        let third = editor.buffer.version();
+        editor.pending_saves.insert(3, third);
+        assert!(editor.acknowledge(3, false), "the refusal was waiting");
+        assert!(editor.buffer.dirty(), "a refused save stays dirty");
+        assert!(
+            !editor.acknowledge(3, true),
+            "an answered save is forgotten"
+        );
     }
 }

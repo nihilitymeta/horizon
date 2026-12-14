@@ -8,6 +8,8 @@
 //! replaces that key of the open screen's model (an Open starts it empty). Ids are at most
 //! [`MAX_ID_BYTES`] bytes, never empty, with exactly one `:` and a non-empty side on each. A
 //! Model payload is at most [`MAX_MODEL_BYTES`]. A payload with trailing bytes is refused.
+//! SaveResult (3) answers one code-editor save: the save's id as a big-endian u32, then a byte
+//! that is 1 when the server accepted the whole save and 0 when it refused it.
 //!
 //! The channel is an engine declaration in the negotiated payload table
 //! (docs/design/mod-api/typed-payloads.md): only a peer that offers it at [`VERSION`] is
@@ -22,7 +24,7 @@ use crate::{
 /// The custom payload channel, clientbound only: a client sends nothing back.
 pub const CHANNEL: &str = "horizon:ui_screen";
 /// The channel's exact declaration version in the negotiated table.
-pub const VERSION: &str = "2";
+pub const VERSION: &str = "3";
 /// Bytes in a screen or theme id at most.
 pub const MAX_ID_BYTES: usize = 128;
 /// Bytes in a Model payload at most: under a clientbound custom payload's 1 MiB, with room for
@@ -41,6 +43,9 @@ pub enum Message {
     Close,
     /// Replace the open screen's model keys that `patch` names.
     Model { patch: Compound },
+    /// The server's answer to one code-editor save: `saved` is true when the whole text arrived and
+    /// was accepted, false when it was refused (rate, unknown editor, broken parts or bad text).
+    SaveResult { save: u32, saved: bool },
 }
 
 /// A message's payload; an error for an id the client would refuse.
@@ -72,6 +77,11 @@ pub fn encode(message: &Message) -> Result<Vec<u8>> {
                 )));
             }
         }
+        Message::SaveResult { save, saved } => {
+            w.varint(3);
+            w.u32(*save);
+            w.u8(u8::from(*saved));
+        }
     }
     Ok(w.data)
 }
@@ -102,6 +112,15 @@ pub fn decode(data: &[u8]) -> Result<Message> {
                 Tag::Compound(patch) => Message::Model { patch },
                 _ => return Err(Error::new("ui screen: model is not a compound")),
             }
+        }
+        3 => {
+            let save = r.u32()?;
+            let saved = match r.u8()? {
+                0 => false,
+                1 => true,
+                flag => return Err(Error::new(format!("ui screen: saved byte {flag}"))),
+            };
+            Message::SaveResult { save, saved }
         }
         kind => return Err(Error::new(format!("ui screen: kind {kind}"))),
     };
@@ -224,6 +243,10 @@ mod tests {
             open("mana:pool", None),
             open("mana:pool", Some("mana:dark")),
             model(),
+            Message::SaveResult {
+                save: 7,
+                saved: true,
+            },
         ] {
             let bytes = encode(&message).unwrap();
             for len in 0..bytes.len() {
@@ -248,6 +271,23 @@ mod tests {
         ]
         .into();
         Message::Model { patch }
+    }
+
+    #[test]
+    fn ui_screen_save_result_round_trips_and_checks_its_flag() {
+        for saved in [false, true] {
+            let message = Message::SaveResult { save: 7, saved };
+            let bytes = encode(&message).unwrap();
+            assert_eq!(bytes[0], 3, "kind 3");
+            assert_eq!(decode(&bytes).unwrap(), message);
+        }
+        let mut bytes = encode(&Message::SaveResult {
+            save: 7,
+            saved: true,
+        })
+        .unwrap();
+        *bytes.last_mut().unwrap() = 2;
+        assert!(decode(&bytes).is_err(), "saved byte 2");
     }
 
     #[test]

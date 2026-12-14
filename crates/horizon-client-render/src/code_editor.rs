@@ -137,6 +137,19 @@ impl Buffer {
         self.id != self.saved
     }
 
+    /// The id of the current text: every edit makes a new one, undo brings an old one back.
+    pub fn version(&self) -> u64 {
+        self.id
+    }
+
+    /// Marks the text of `version` as saved, when it is still the current one. An acknowledgement of
+    /// an older save therefore cannot clear the dirty bit after later typing (or a reload).
+    pub fn mark_saved(&mut self, version: u64) {
+        if self.id == version {
+            self.saved = version;
+        }
+    }
+
     /// The selected range, start first, when something is selected.
     pub fn selection(&self) -> Option<(Pos, Pos)> {
         let anchor = self.anchor.filter(|a| *a != self.caret)?;
