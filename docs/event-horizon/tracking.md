@@ -40,6 +40,7 @@ do not start it without new demand from a real mod or the owner.
 | [#176](https://github.com/nihilitymeta/horizon/issues/176) | [EVE-105](https://linear.app/eventhorizonlua/issue/EVE-105) | Check launcher assets against the release workflow |
 | [#177](https://github.com/nihilitymeta/horizon/issues/177) | [EVE-107](https://linear.app/eventhorizonlua/issue/EVE-107) | Fix the declared-screen Clippy warning |
 | [#178](https://github.com/nihilitymeta/horizon/issues/178) | [EVE-106](https://linear.app/eventhorizonlua/issue/EVE-106) | Refresh the mod registry lockfile |
+| [#183](https://github.com/nihilitymeta/horizon/issues/183) | [EVE-110](https://linear.app/eventhorizonlua/issue/EVE-110) | Preserve executable permissions in Linux release archives |
 
 GitHub #69 maps to EVE-26 and #105 maps to EVE-19. Both are closed as not
 planned. Their explanations on GitHub retain the conditions for reconsidering them.
