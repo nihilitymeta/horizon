@@ -562,7 +562,7 @@ mod tests {
             text,
         };
         assert_eq!(got, Some(whole));
-        let [first, _, last] = <[Action; 3]>::try_from(parts).ok().expect("three parts");
+        let [first, _, last] = <[Action; 3]>::try_from(parts).expect("three parts");
         assert_eq!(open.take_save(&root, 2, first), None);
         assert_eq!(
             open.take_save(&root, 2, last),
