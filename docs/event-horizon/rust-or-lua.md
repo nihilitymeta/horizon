@@ -13,7 +13,7 @@ code; the file next to each says where.*
 
 **Rust provides the verbs. Lua composes them.**
 
-Rust is for what is fast, safe, or visible. Lua is for what the mod's author wants to change often:
+Rust owns rendering, safety checks and performance-sensitive loops. Lua is for what the mod's author wants to change often:
 rules, numbers, content, and the order in which things happen. A Lua mod never runs the game. It answers
 questions the game asks it, and asks the game to do things through handles the game gives it.
 
@@ -23,8 +23,8 @@ Authoring is Event Horizon's Lua host, not horizon-modkit.
 
 Ask them in order. The first "yes" decides.
 
-1. **Does it draw pixels, play a sound, change a model, or add a screen?** Rust. Lua has no way to
-   draw (it can only answer hooks and change data).
+1. **Can existing widgets or content express it?** Use data for layout and Lua for behaviour.
+   A new rendering primitive or input mechanism needs Rust; a new panel usually doesn't.
 2. **Does it run every tick for many things** (every mob, every block in an area, every player)?
    Rust. Lua has a time budget, and a swarm of Lua handlers will run out of it.
 3. **Does it add a new *kind* of thing the game must know about at start-up** (a new registry, a new
@@ -48,7 +48,9 @@ Starting in Rust when Lua would have done costs a build for every tweak.
 | Which goals a mob has, and their order and numbers | Lua (`goals = {...}` on an entity part) | Choosing, not running. |
 | What a goal *does* each tick (pathing, latching, seeking) | Rust | Hot, and Lua goals are throttled (below). |
 | New mob types | Data file plus Rust for anything beyond a re-statted template | See "Mobs" below. |
-| Limbs that scale, new models, new screens | Rust, with a value Lua can set | Rendering. |
+| A new screen | Declared layout + Lua | [Open it, update its model and respond to input](screens.md). |
+| Drawing widgets, models and scaled limbs | Rust | Rendering stays in the client. |
+| Shared navigation | Target and policy in Lua where supported; planning and steering in Rust | Share work between mobs. [Flow fields and octrees](DIRECTION.md) are candidates, not script functions. |
 
 ## Limits you will hit, with the file that sets them
 
@@ -67,7 +69,9 @@ Starting in Rust when Lua would have done costs a build for every tweak.
   `horizon.d.luau`). Their behaviour is added with parts.
 - **Entity parts attach to existing types.** `entity_part` binds handlers to a type; it does not create
   one.
-- **A menu part attaches to an existing menu type.** A new screen layout needs Rust to draw it.
+- **A menu part attaches to an existing menu type.** For a standalone screen, declare a layout in
+  `data/<namespace>/horizon/screen/`. With the `players` power, call `player:open_screen(...)`
+  and `player:update_screen(...)`. Check `event.screen` and validate actions in `ui_screen_action`.
 - **Lua can change a living entity's attributes at runtime: yes.** `entity:living():set_attribute_base(id, value)` is a
   plain write (no power) and takes effect at once. Checked in a real game on 2026-12-01 (IntegratedGpu): a
   mob's `minecraft:movement_speed` went from base 0.25 to 0.5, and `attribute_value` read 0.5 straight after
@@ -126,7 +130,7 @@ Starting in Rust when Lua would have done costs a build for every tweak.
 
 The Lua API is **generated** from the mod API in Rust (`horizon-mod-vocab`). You do not grow it by
 hand ahead of need, and you do not “generate the next verb” from coverage tables. The unit of growth
-is one verb that a real mod cannot proceed without (today: a parasite feature branch). Ask:
+is one verb that a real mod cannot proceed without. Check the [binder freeze](DIRECTION.md#how-work-is-chosen) first. Ask:
 
 1. **Name the verb and the sentence it completes.** "A script can *set a mob's limb scale* so the
    renderer draws it bigger."

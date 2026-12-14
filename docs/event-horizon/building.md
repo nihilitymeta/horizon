@@ -73,15 +73,14 @@ Profiles:
   leaves the largest target folders.
 - `fast` inherits `release`, turns LTO off and uses more codegen units. Use it to run the game
   while developing. It builds and links much faster than `release`; its binaries can be larger.
-- `release` is what CI builds for players. Use it locally only to reproduce a release problem.
+- `release` is what the release workflow builds for players. Use it locally only to reproduce a release problem.
 
 Do not run `cargo build --workspace`, `cargo build --release --workspace`, or a bare `cargo build`
 as a generic "build". They compile crates, probes and examples the task does not need.
 
 On a machine with little memory, limit the jobs: `cargo eh -j4`, and `-j2` for the `horizon-client`
-tests, whose build can be killed (SIGKILL) at the default job count. CI builds with current stable;
-`pr_ready.py` warns when the local Rust is older, and `rustup update` fixes that. Installing a
-newer `stable` toolchain for one tool (say its `rustfmt`) also makes it the default.
+tests, whose build can be killed (SIGKILL) at the default job count. Run `rustup show active-toolchain`
+from the checkout to verify the pin. Updating `stable` does not change the repository pin.
 
 ## Run it without copying binaries
 

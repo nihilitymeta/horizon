@@ -226,7 +226,9 @@ impl Game<'_> {
                 applied
             }),
             Backing::Trident(i) => {
-                if owner.0 != Some(Who::Player) || turn.exceeds_limit(self.tridents[i].velocity, power) {
+                if owner.0 != Some(Who::Player)
+                    || turn.exceeds_limit(self.tridents[i].velocity, power)
+                {
                     return false;
                 }
                 let t = &mut self.tridents[i];

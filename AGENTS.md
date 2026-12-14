@@ -9,11 +9,11 @@ product shape, DIRECTION wins. Crates, file map and `Game` layout: [docs/archite
 
 ## Rules
 
-- **Work from a blocked need.** A real mod (the [horizon-parasite-mod](https://github.com/nihilitymeta/horizon-parasite-mod)
-  feature branches) must fail without the change. Smallest fix first: Lua in the mod, then an Event Horizon host verb, then a
+- **Work from a concrete need:** a blocked mod, owner-requested playtest or reproducible maintenance problem.
+  Smallest feature fix first: data or Lua in the mod, then an Event Horizon host verb, then a
   Rust goal or part named from Lua ([docs/event-horizon/rust-or-lua.md](docs/event-horizon/rust-or-lua.md)). Never build
   "for later completeness".
-- **Binder freeze (`EVE-59`):** no new emitted hooks or hostcall families unless a filed "blocked by missing verb" issue
+- **Binder freeze (`EVE-59`):** no new emitted hooks or hostcall families unless a filed parasite port (`EVE-9`) "blocked by missing verb" issue
   names a script path. Regenerate bindings only after a needed `mod_api` change ([docs/event-horizon/sync.md](docs/event-horizon/sync.md#4-regenerate-the-lua-bindings)).
 - **Build the fork's game with `cargo eh`** ([docs/event-horizon/building.md](docs/event-horizon/building.md)), never the
   platform's `horizon-game` or upstream's `horizon-official`. Do not run `cargo build --workspace` or a bare `cargo build`.
@@ -78,9 +78,9 @@ product shape, DIRECTION wins. Crates, file map and `Game` layout: [docs/archite
 cargo eh                                   # the game and horizon-ctl (profile `fast`)
 cargo eh-check                             # check them
 cargo check -p <crate>                     # while editing
-python3 tools/pr_ready.py --base origin/engine-work   # fmt, clippy -D warnings, touched crates' tests; paste block in the PR
-python3 tools/pr_ready.py --base origin/engine-work --harnesses   # also the affected vanilla harnesses (need `.local/`)
-python3 tools/check_layers.py --base origin/engine-work
+python3 tools/pr_ready.py --base origin/main   # fmt, clippy -D warnings, touched crates' tests; paste block in the PR
+python3 tools/pr_ready.py --base origin/main --harnesses   # also the affected vanilla harnesses (need `.local/`)
+python3 tools/check_layers.py --base origin/main
 ```
 
 - Check a Lua mod headless with `event-horizon-lua-check`; run the game under `horizon-ctl --game target/fast/event-horizon`
@@ -100,4 +100,4 @@ python3 tools/check_layers.py --base origin/engine-work
 
 ## Docs
 
-[docs/event-horizon/](docs/event-horizon/DIRECTION.md) · [CONTRIBUTING.md](CONTRIBUTING.md) · [docs/architecture.md](docs/architecture.md) · [docs/layers.md](docs/layers.md) · [docs/parity-workflow.md](docs/parity-workflow.md) · [docs/README.md](docs/README.md) (full index)
+[Event Horizon](docs/event-horizon/README.md) · [Contributing](CONTRIBUTING.md) · [Engine reference](docs/engine/README.md) · [All guides](docs/README.md)

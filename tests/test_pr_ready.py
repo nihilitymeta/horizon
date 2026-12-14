@@ -1,7 +1,6 @@
 import argparse
 import contextlib
 import io
-import datetime
 import io
 import json
 import os
@@ -411,7 +410,7 @@ class PrReadyTests(unittest.TestCase):
             (launcher / "src/main.rs").write_text(
                 'fn main() {}\n#[test]\nfn binary_fails() { panic!("launcher binary test ran"); }\n')
             with mock.patch.object(pr_ready, "ROOT", root), \
-                    mock.patch.dict(os.environ, {"CARGO_TARGET_DIR": str(root / "target")}):
+                    mock.patch.dict(os.environ, {"CARGO_TARGET_DIR": str(root / "target"), "RUSTFLAGS": ""}):
                 subprocess.run(["cargo", "generate-lockfile", "--offline"], cwd=launcher, check=True,
                                capture_output=True)
                 step = pr_ready.Step("launcher tests", "cargo test --locked --lib --bins")
@@ -435,7 +434,7 @@ class PrReadyTests(unittest.TestCase):
                 '        println!("{name}={}", std::env::var(name).unwrap_or_default());\n'
                 '    }\n    panic!("printed");\n}\n')
             with mock.patch.object(pr_ready, "ROOT", root), \
-                    mock.patch.dict(os.environ, {"CARGO_TARGET_DIR": str(root / "target")}):
+                    mock.patch.dict(os.environ, {"CARGO_TARGET_DIR": str(root / "target"), "RUSTFLAGS": ""}):
                 subprocess.run(["cargo", "generate-lockfile", "--offline"], cwd=launcher, check=True,
                                capture_output=True)
                 step = pr_ready.Step("launcher tests", "cargo test --locked --lib --bins")
@@ -754,7 +753,7 @@ class PrReadyTests(unittest.TestCase):
             steps = pr_ready.plan(args(quick=True), "origin/main", changed, {"horizon-world": "crates/horizon-world"}, {"horizon-world"}, {})
         harness = steps[-1]
         self.assertEqual(harness.status, "list")
-        self.assertIn("2 affected, to run in CI (--quick): food, light", harness.detail)
+        self.assertIn("2 affected, not run (--quick): food, light", harness.detail)
         by_name = {step.name: step for step in steps}
         self.assertIn("tests: horizon-world", by_name)
         # horizon-world is built into the launcher (horizon-platform's world feature), so its checks run too.
@@ -779,25 +778,18 @@ class PrReadyTests(unittest.TestCase):
             steps = pr_ready.plan(args(host="macmini"), "origin/main", code, packages, {"horizon-world"}, {})
             self.assertEqual(steps[-1].status, "list")
             self.assertIsNone(steps[-1].command)
-            self.assertIn("2 affected, left to parity-main on main", steps[-1].detail)
+            self.assertIn("2 affected, not run", steps[-1].detail)
             self.assertIn("--harnesses runs them here", steps[-1].detail)
             steps = pr_ready.plan(args(host="macmini"), "origin/main", code | {"tools/test_food_parity.py"}, packages,
                                   {"horizon-world"}, {})
             self.assertIn("--changed-files", steps[-1].command)
 
-    def test_ci_s_rust_follows_the_six_week_train(self):
-        self.assertEqual(pr_ready.ci_rust(datetime.date(2025, 2, 20)), 85)
-        self.assertEqual(pr_ready.ci_rust(datetime.date(2025, 6, 26)), 88)
-        self.assertEqual(pr_ready.ci_rust(datetime.date(2026, 10, 31)), 99)
-        self.assertEqual(pr_ready.ci_rust(datetime.date(2026, 11, 12)), 100)
-
     def test_an_older_rust_warns_without_failing(self):
-        today = datetime.date(2026, 10, 31)
-        self.assertIsNone(pr_ready.old_rust((1, 99, 1), today))
-        self.assertIsNone(pr_ready.old_rust(None, today))
-        warning = pr_ready.old_rust((1, 97, 0), today)
-        self.assertIn("1.97.0 is older than CI's stable (1.99)", warning)
-        self.assertIn("`rustup update`", warning)
+        with mock.patch.object(Path, "read_text", return_value="1.99.1\n"):
+            self.assertIsNone(pr_ready.old_rust((1, 99, 1)))
+            self.assertIsNone(pr_ready.old_rust(None))
+            warning = pr_ready.old_rust((1, 99, 0))
+        self.assertIn("1.99.0 is older than the project's Rust 1.99.1", warning)
         steps = pr_ready.plan(args(quick=True), "origin/main", {"crates/horizon-core/src/jmath.rs"}, PACKAGES, LIBRARIES,
                               DEPENDENCIES)
         by_name = {step.name: step for step in steps}

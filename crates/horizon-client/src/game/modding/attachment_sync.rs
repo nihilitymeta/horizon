@@ -14,9 +14,9 @@ use crate::lan::{
 };
 use horizon_client::{fast_hash::FxHashMap, raw_payloads::Endpoint};
 use horizon_mod_runtime::attachments::{Attachments, Holder};
-use std::collections::HashMap;
 use horizon_protocol::attachment_sync::{self, Message};
 use mod_api::{PayloadBytes, PayloadId, PayloadSendError};
+use std::collections::HashMap;
 
 /// Whether `guest` reads attachment sync: placed, and its connection's play epoch
 /// has the channel negotiated. A vanilla client never offers it.
@@ -438,11 +438,11 @@ impl Game<'_> {
 }
 
 #[cfg(test)]
-#[path = "attachment_sync/route_cases_tests.rs"]
-mod route_cases_tests;
-#[cfg(test)]
 #[path = "attachment_sync/holder_cap_tests.rs"]
 mod holder_cap_tests;
+#[cfg(test)]
+#[path = "attachment_sync/route_cases_tests.rs"]
+mod route_cases_tests;
 #[cfg(test)]
 #[path = "attachment_sync/transport_tests.rs"]
 mod transport_tests;

@@ -197,7 +197,13 @@ jobs:
           cp -R parts/game/. "dist/$dir/"
           cp -R parts/launcher/. "dist/$dir/"
           cd dist
-          if [[ "${{ runner.os }}" == Windows ]]; then 7z a -tzip "$dir.zip" "$dir" >/dev/null; else tar -czf "$dir.tar.gz" "$dir"; fi
+          if [[ "${{ runner.os }}" == Windows ]]; then
+            7z a -tzip "$dir.zip" "$dir" >/dev/null
+          else
+            # Downloaded Actions artifacts lose the execute bit. Restore it before archiving.
+            chmod 755 "$dir"/{horizon-client,horizon-ctl,horizon-launcher,cargo-horizon-mod}
+            tar -czf "$dir.tar.gz" "$dir"
+          fi
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: release-${{ matrix.name }}

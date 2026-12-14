@@ -1,11 +1,11 @@
 /// The release assets of each system Horizon ships for: (OS, architecture, the game, the launcher).
-/// game-build.yml builds the game's, nightly-build.yml signs and publishes them, and launcher.yml
-/// builds the launcher's (`platform_assets_are_published`).
+/// Event Horizon's one release archive contains both, so there is no separate launcher asset
+/// published; the launcher's own name stays for the upstream update path.
 pub const PLATFORMS: [(&str, &str, &str, &str); 5] = [
     (
         "linux",
         "x86_64",
-        "horizon-linux-x86_64.tar.gz",
+        "event-horizon-linux-x86_64.tar.gz",
         "horizon-launcher-linux-x86_64.tar.gz",
     ),
     (
@@ -24,7 +24,7 @@ pub const PLATFORMS: [(&str, &str, &str, &str); 5] = [
     (
         "windows",
         "x86_64",
-        "horizon-windows-x64.zip",
+        "event-horizon-windows-x64.zip",
         "horizon-launcher-windows-x64.zip",
     ),
     (
