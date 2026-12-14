@@ -88,8 +88,9 @@ The launcher runs with `HORIZON_LAUNCHER_NO_SELF_UPDATE=1`: it can't replace fil
 bundle from the release. The game it downloads from the release into its data folder still updates itself as usual.
 
 The job needs the `kernel.apparmor_restrict_unprivileged_userns` setting off on the runner (its first step does that):
-`ubuntu-24.04` otherwise blocks the user namespaces the Flatpak sandbox is built in. If the job fails, re-run just that
-job and `publish` after it; the archives are kept for 3 days.
+`ubuntu-24.04` otherwise blocks the user namespaces the Flatpak sandbox is built in. During this first release of the
+Flatpak, a failed `flatpak` job does not hold back the Windows and Linux archives: `publish` still runs, without the
+bundle. Re-run the failed job to see what needs fixing; once a bundle has shipped, make the job required again.
 
 ## Microsoft sign-in
 

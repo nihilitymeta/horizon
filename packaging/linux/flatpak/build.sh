@@ -26,6 +26,8 @@ tar -xzf "$archive" -C "$work/payload" --strip-components=1
 for needed in horizon-launcher horizon-client horizon-ctl horizon-native-mods THIRD_PARTY_NOTICES.md; do
   [[ -e "$work/payload/$needed" ]] || { echo "build.sh: $archive has no $needed" >&2; exit 1; }
 done
+# Artifact transfers can drop the executable bit; set it before copying into the read-only app.
+chmod 755 "$work/payload/horizon-launcher" "$work/payload/horizon-client" "$work/payload/horizon-ctl"
 
 cd "$work"
 # shellcheck disable=SC2086 # the arguments are a list

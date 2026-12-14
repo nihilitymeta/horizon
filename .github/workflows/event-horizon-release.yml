@@ -212,10 +212,11 @@ jobs:
           if-no-files-found: error
           retention-days: 3
   # The Linux archive's programs as a Flatpak bundle (packaging/linux/flatpak). Nothing is compiled: it repackages the
-  # archive, so it comes after `package`.
+  # archive, so it comes after `package`. While the bundle is new, a packaging failure must not hold back the archives.
   flatpak:
     needs: [decide, package]
     runs-on: ubuntu-24.04
+    continue-on-error: true
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
