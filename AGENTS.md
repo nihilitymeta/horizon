@@ -16,7 +16,8 @@ product shape, DIRECTION wins. Crates, file map and `Game` layout: [docs/archite
 - **Binder freeze (`EVE-59`):** no new emitted hooks or hostcall families unless a filed parasite port (`EVE-9`) "blocked by missing verb" issue
   names a script path. Regenerate bindings only after a needed `mod_api` change ([docs/event-horizon/sync.md](docs/event-horizon/sync.md#4-regenerate-the-lua-bindings)).
 - **Build the fork's game with `cargo eh`** ([docs/event-horizon/building.md](docs/event-horizon/building.md)), never the
-  platform's `horizon-game` or upstream's `horizon-official`. Do not run `cargo build --workspace` or a bare `cargo build`.
+  platform's `horizon-game` or upstream's `horizon-official`. Do not run `cargo build --workspace`; a bare
+  `cargo build` uses the unoptimized `dev` profile and the default-members, not the usual fast build.
 - **Do not depend on horizon-modkit** (`@modkit`). It is obsolete. There is no Java modding here. Modpack porting
   (`crates/horizon-port-pack` and its launcher pages) is supported and stays, but it carries no modpack data: the
   ATM10 table is gone, and nothing may name a specific modpack.

@@ -1,5 +1,9 @@
 # Forking: Horizon's extras and the vanilla game
 
+> **Engine reference only.** This describes upstream `horizon-game` and `horizon-official`
+> targets, not an Event Horizon build mode. Do not disable `horizon-extras` for Event Horizon:
+> it currently hides the Mods page. Use [Event Horizon's build guide](event-horizon/building.md).
+
 Horizon is the vanilla game plus a few things of its own: cosmetics, Play with Friends, the
 official server in the list, its settings pages. In the code they sit behind one Cargo feature,
 `horizon-extras`, on by default, so a fork can build without them or delete them. Players always
