@@ -7,7 +7,8 @@
 //! change bumps the sections within body reach, and a level with an unrestricted path-type hook falls back to bumping
 //! one level-wide generation on every write.
 //!
-//! This crate holds data only. It has no game state and no dependencies beyond the standard library.
+//! The crate is platform-layer: it supplies the planners and the opt-in herd behaviour, and registers its goals
+//! through the engine's goal-provider seam. The engine never depends on it.
 
 mod alarm;
 mod artifact;
@@ -17,6 +18,7 @@ mod corridor;
 mod formation;
 mod graph;
 mod group;
+pub mod host;
 mod intent;
 mod profile;
 mod registry;
@@ -40,6 +42,7 @@ pub use group::{
     CELL_SIZE, GroupMembers, JoinError, MAX_CANDIDATES, MAX_GROUP_MEMBERS, MAX_NEIGHBOR_RADIUS,
     MAX_NEIGHBORS, Neighbor, NeighborGrid, NeighborResult,
 };
+pub use host::register;
 pub use intent::{
     GroupKey, IntentError, MAX_COORD, MAX_ENTITY_REACH, MAX_INTENT_SPEED, NavigationIntent,
     NavigationService, NavigationStatus, NavigationTarget, PlannerPolicy,

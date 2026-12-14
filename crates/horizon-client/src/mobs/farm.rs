@@ -5,7 +5,7 @@ use super::{
     goals::{
         Breed, EatBlock, Float, FollowParent, LookAtPlayer, Panic, RandomLookAround, Stroll, Tempt,
     },
-    herd::{HerdAlarm, HerdMovement},
+    platform_goals::{self, GoalSet},
 };
 use horizon_core::random::RandomSource;
 use std::sync::Arc;
@@ -14,8 +14,9 @@ pub fn register(m: &mut Mob) {
     let food = m.kind.food.clone();
     let tempt = m.kind.tempt.clone();
     let id = m.id;
+    let species = m.kind.species;
     let g = &mut m.ai.goals;
-    match m.kind.species {
+    match species {
         Species::Pig => {
             g.add(0, Float);
             g.add(1, Panic::new(1.25));
@@ -37,11 +38,11 @@ pub fn register(m: &mut Mob) {
         Species::Cow | Species::Mooshroom => {
             g.add(0, Float);
             g.add(1, Panic::new(2.0));
-            g.add(2, HerdAlarm::new(id));
+            platform_goals::add_to(g, GoalSet::FarmAlarm, species, id);
             g.add(2, Breed::new(1.0));
             g.add(3, Tempt::new(1.25, food, false));
             g.add(4, FollowParent::new(1.25));
-            g.add(5, HerdMovement::new(id));
+            platform_goals::add_to(g, GoalSet::FarmMovement, species, id);
             g.add(5, Stroll::avoiding_water(1.0));
             g.add(6, LookAtPlayer::new(6.0));
             g.add(7, RandomLookAround::default());
@@ -49,11 +50,11 @@ pub fn register(m: &mut Mob) {
         Species::Sheep => {
             g.add(0, Float);
             g.add(1, Panic::new(1.25));
-            g.add(2, HerdAlarm::new(id));
+            platform_goals::add_to(g, GoalSet::FarmAlarm, species, id);
             g.add(2, Breed::new(1.0));
             g.add(3, Tempt::new(1.1, food, false));
             g.add(4, FollowParent::new(1.1));
-            g.add(5, HerdMovement::new(id));
+            platform_goals::add_to(g, GoalSet::FarmMovement, species, id);
             g.add(5, EatBlock::default());
             g.add(6, Stroll::avoiding_water(1.0));
             g.add(7, LookAtPlayer::new(6.0));

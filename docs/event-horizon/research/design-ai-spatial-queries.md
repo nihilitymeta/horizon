@@ -1,7 +1,7 @@
 # Design: AI spatial queries after the rewrite
 
 > **Research and design history.** For current code see [navigation](../../../crates/horizon-navigation/src/lib.rs)
-> and [herd steering](../../../crates/horizon-client/src/mobs/herd.rs). The proposed planners and
+> and [herd steering](../../../crates/horizon-navigation/src/host/herd.rs). The proposed planners and
 > example API names below are not a list of available Lua calls. See [DIRECTION.md](../DIRECTION.md).
 > `modkit.Goal` and similar names here are historical.
 

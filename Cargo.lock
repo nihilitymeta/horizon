@@ -1910,6 +1910,7 @@ dependencies = [
  "horizon-mod-api",
  "horizon-mod-host",
  "horizon-mod-package",
+ "horizon-navigation",
  "log",
  "winresource",
 ]
@@ -2993,7 +2994,6 @@ dependencies = [
  "horizon-mod-vocab",
  "horizon-mod-wasm",
  "horizon-narrator",
- "horizon-navigation",
  "horizon-optifine",
  "horizon-perf",
  "horizon-perf-format",
@@ -3171,6 +3171,7 @@ dependencies = [
  "horizon-guest-stack",
  "horizon-mod-host",
  "horizon-mod-package",
+ "horizon-navigation",
  "horizon-protocol",
  "horizon-theme",
  "serde_json",
@@ -3564,6 +3565,11 @@ dependencies = [
 [[package]]
 name = "horizon-navigation"
 version = "0.1.0"
+dependencies = [
+ "horizon-client-lib",
+ "horizon-core",
+ "horizon-world",
+]
 
 [[package]]
 name = "horizon-official"

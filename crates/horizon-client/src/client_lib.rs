@@ -21,7 +21,7 @@ pub mod powder_snow;
 pub mod stack_memo;
 #[cfg(test)]
 mod test_log;
-#[cfg(test)]
+#[cfg(any(test, feature = "testing"))]
 mod test_resources;
 #[cfg(test)]
 mod test_cwd_isolation {
@@ -197,7 +197,7 @@ pub mod stopwatches;
 pub mod structure_blocks;
 pub mod studio;
 pub mod telemetry;
-#[cfg(test)]
+#[cfg(any(test, feature = "testing"))]
 pub(crate) mod test_fixtures;
 pub mod text_display;
 pub mod tick_chunk_membership;
