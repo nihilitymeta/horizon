@@ -160,7 +160,7 @@ async fn mock_github() -> (String, Shared) {
         .route(
             "/repos/nihilitymeta/horizon/compare/{spec}",
             get(|State(s): State<Shared>, UrlPath(spec): UrlPath<String>| async move {
-                let base = spec.strip_prefix("engine-work...").unwrap();
+                let base = spec.strip_prefix("main...").unwrap();
                 let mut s = s.lock().unwrap();
                 s.native_checks += 1;
                 let (status, body) = s

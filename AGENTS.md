@@ -78,9 +78,9 @@ product shape, DIRECTION wins. Crates, file map and `Game` layout: [docs/archite
 cargo eh                                   # the game and horizon-ctl (profile `fast`)
 cargo eh-check                             # check them
 cargo check -p <crate>                     # while editing
-python3 tools/pr_ready.py --base origin/engine-work   # fmt, clippy -D warnings, touched crates' tests; paste block in the PR
-python3 tools/pr_ready.py --base origin/engine-work --harnesses   # also the affected vanilla harnesses (need `.local/`)
-python3 tools/check_layers.py --base origin/engine-work
+python3 tools/pr_ready.py --base origin/main   # fmt, clippy -D warnings, touched crates' tests; paste block in the PR
+python3 tools/pr_ready.py --base origin/main --harnesses   # also the affected vanilla harnesses (need `.local/`)
+python3 tools/check_layers.py --base origin/main
 ```
 
 - Check a Lua mod headless with `event-horizon-lua-check`; run the game under `horizon-ctl --game target/fast/event-horizon`

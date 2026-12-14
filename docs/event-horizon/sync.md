@@ -203,6 +203,9 @@ Our changes to files upstream owns are kept as small and additive as possible, s
 little. Each one is listed here with why it is there; a sync that touches one of these files checks
 the matching line first.
 
+- `crates/horizon-addresses/src/lib.rs`, `crates/horizon-mod-registry/tests/submit.rs` and
+  `crates/horizon-mod-package/src/index/native.rs`: native mod base commits are checked against
+  `main` in the Event Horizon repository. Keep the registry fixture aligned with the default branch.
 - `crates/horizon-mod-vocab/src/host/living.rs`: `LivingBackend::entity_living`, one declaration after
   the trait opens. It gives the `EntityRef::living` handle its backend, so a Lua mod can reach a living
   handle from an entity (`spawn_mob` returns one).

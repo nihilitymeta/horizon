@@ -75,7 +75,7 @@ change players could notice goes behind a setting.
 - **Run the self-check** and paste the block it prints into the PR. CI is off on this fork, so this is the check:
 
   ```sh
-  python3 tools/pr_ready.py --base origin/engine-work
+  python3 tools/pr_ready.py --base origin/main
   ```
 
   It looks at what your branch changes and runs rustfmt, clippy with warnings denied, the tests of the crates you touched,
