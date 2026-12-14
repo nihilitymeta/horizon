@@ -5859,7 +5859,7 @@ pub fn {f}("
     /// signed checksum.
     #[test]
     fn an_arm64_windows_launcher_falls_back_to_the_x64_game() {
-        let (arm, x64) = ("horizon-windows-arm64.zip", "horizon-windows-x64.zip");
+        let (arm, x64) = ("horizon-windows-arm64.zip", "event-horizon-windows-x64.zip");
         let asset = |name: &str, url: &str| serde_json::json!({"name": name, "browser_download_url": url, "size": 1});
         let list = serde_json::json!([
             {"tag_name": "v2026.11.05", "assets": [
@@ -5895,7 +5895,7 @@ pub fn {f}("
 
     #[test]
     fn a_game_architecture_choice_is_independent_of_the_launcher_process() {
-        let (arm, x64) = ("horizon-windows-arm64.zip", "horizon-windows-x64.zip");
+        let (arm, x64) = ("horizon-windows-arm64.zip", "event-horizon-windows-x64.zip");
         // GetNativeSystemInfo reports ARM64 even when std::env::consts::ARCH is x86_64.
         assert!(supports_game_architecture_choice(
             "windows",
@@ -5944,7 +5944,7 @@ pub fn {f}("
         );
         assert_eq!(
             game_assets_for("linux", None, "x86_64", GameArchitecture::Arm64),
-            Some(("horizon-linux-x86_64.tar.gz", None))
+            Some(("event-horizon-linux-x86_64.tar.gz", None))
         );
     }
 
