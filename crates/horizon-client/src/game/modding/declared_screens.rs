@@ -19,7 +19,9 @@ use horizon_client::{
     text::Text,
 };
 use horizon_core::nbt::Compound;
-use horizon_mod_package::content::{Node, NodeKind, Screen as ContentScreen, style::StyleValue};
+use horizon_mod_package::content::{
+    Chord, Node, NodeKind, Screen as ContentScreen, style::StyleValue,
+};
 use horizon_mod_runtime::attachments::Holder;
 use std::{collections::HashMap, sync::Arc, time::Instant};
 use winit::keyboard::KeyCode;
@@ -90,6 +92,126 @@ fn preorder<'a>(node: &'a Node, out: &mut Vec<&'a Node>) {
     for child in &node.children {
         preorder(child, out);
     }
+}
+
+/// The id of the code editor or text field the screen opens focused (`autofocus`), if one has it.
+fn autofocus_id(screen: &ContentScreen) -> Option<String> {
+    let mut nodes = Vec::new();
+    preorder(&screen.root, &mut nodes);
+    nodes
+        .into_iter()
+        .find(|node| {
+            node.autofocus && matches!(node.kind, NodeKind::CodeEditor | NodeKind::TextField)
+        })
+        .and_then(|node| node.id.clone())
+}
+
+/// What a declared shortcut does when its chord is pressed.
+#[derive(Clone, Debug, PartialEq, Eq)]
+enum ShortcutRoute {
+    /// A built-in action on the focused editor (`save`, `cut_line`).
+    Editor(&'static str),
+    /// Any other action id, delivered to the screen's mod as a `ui_screen_action` button.
+    Action(String),
+}
+
+/// The name a key has in a shortcut chord.
+fn chord_key_name(key: KeyCode) -> Option<&'static str> {
+    use KeyCode::*;
+    Some(match key {
+        KeyA => "a",
+        KeyB => "b",
+        KeyC => "c",
+        KeyD => "d",
+        KeyE => "e",
+        KeyF => "f",
+        KeyG => "g",
+        KeyH => "h",
+        KeyI => "i",
+        KeyJ => "j",
+        KeyK => "k",
+        KeyL => "l",
+        KeyM => "m",
+        KeyN => "n",
+        KeyO => "o",
+        KeyP => "p",
+        KeyQ => "q",
+        KeyR => "r",
+        KeyS => "s",
+        KeyT => "t",
+        KeyU => "u",
+        KeyV => "v",
+        KeyW => "w",
+        KeyX => "x",
+        KeyY => "y",
+        KeyZ => "z",
+        Digit0 => "0",
+        Digit1 => "1",
+        Digit2 => "2",
+        Digit3 => "3",
+        Digit4 => "4",
+        Digit5 => "5",
+        Digit6 => "6",
+        Digit7 => "7",
+        Digit8 => "8",
+        Digit9 => "9",
+        ArrowUp => "up",
+        ArrowDown => "down",
+        ArrowLeft => "left",
+        ArrowRight => "right",
+        Enter | NumpadEnter => "enter",
+        Escape => "escape",
+        Tab => "tab",
+        Space => "space",
+        Backspace => "backspace",
+        Delete => "delete",
+        Home => "home",
+        End => "end",
+        PageUp => "pageup",
+        PageDown => "pagedown",
+        Insert => "insert",
+        F1 => "f1",
+        F2 => "f2",
+        F3 => "f3",
+        F4 => "f4",
+        F5 => "f5",
+        F6 => "f6",
+        F7 => "f7",
+        F8 => "f8",
+        F9 => "f9",
+        F10 => "f10",
+        F11 => "f11",
+        F12 => "f12",
+        _ => return None,
+    })
+}
+
+/// The chord a key press names.
+fn key_chord(key: KeyCode, ctrl: bool, alt: bool, shift: bool) -> Option<Chord> {
+    Some(Chord {
+        ctrl,
+        alt,
+        shift,
+        key: chord_key_name(key)?.to_owned(),
+    })
+}
+
+/// The screen's declared shortcut for this key, if it has one. A `save` or `cut_line` action is
+/// the focused editor's built-in; any other id is the mod's.
+fn shortcut_route(
+    screen: &ContentScreen,
+    key: KeyCode,
+    ctrl: bool,
+    alt: bool,
+    shift: bool,
+) -> Option<ShortcutRoute> {
+    let chord = key_chord(key, ctrl, alt, shift)?;
+    let action = screen.shortcuts.get(&chord)?;
+    Some(match action.as_str() {
+        "save" => ShortcutRoute::Editor("save"),
+        "cut_line" => ShortcutRoute::Editor("cut_line"),
+        _ => ShortcutRoute::Action(action.clone()),
+    })
 }
 
 /// A fresh editing state for each text field of `screen`, by id.
@@ -201,6 +323,7 @@ impl Game<'_> {
         let (shown, entries) = shown(&screen, &model);
         let fields = build_fields(&shown, &theme);
         let editors = editors::build(&shown, &theme, &|bind| self.declared_synced_text(bind));
+        let focus = autofocus_id(&shown);
         self.declared_screen = Some(DeclaredOpen {
             screen: shown,
             declared: screen,
@@ -210,7 +333,7 @@ impl Game<'_> {
             theme,
             fields,
             editors,
-            focus: None,
+            focus,
             focus_since: Instant::now(),
         });
         Ok(())
@@ -343,13 +466,15 @@ impl Game<'_> {
             .is_some_and(|open| open.focus.is_some())
     }
 
-    /// The rects of the open screen's text fields at the current GUI size.
+    /// The rects of the open screen's visible text fields at the current GUI size.
     fn declared_field_rects(&self, area: (i32, i32)) -> Vec<(String, Rect)> {
         let Some(open) = self.open_declared() else {
             return Vec::new();
         };
         let laid = self.declared_laid(open, area);
-        declared_screen::field_rects(&open.screen, &laid)
+        self.with_declared_inputs(|_, _, values| {
+            declared_screen::field_rects(&open.screen, &laid, values)
+        })
     }
 
     /// The measure, the translation and the bound values the declared screens draw with. A bind
@@ -419,7 +544,7 @@ impl Game<'_> {
                 open.focus.as_deref(),
             );
             // The text and caret of each field, over its themed box.
-            for (id, rect) in declared_screen::field_rects(&open.screen, &laid) {
+            for (id, rect) in declared_screen::field_rects(&open.screen, &laid, values) {
                 let Some(field) = open.fields.get(&id) else {
                     continue;
                 };
@@ -428,7 +553,7 @@ impl Game<'_> {
                 field.focused = open.focus.as_deref() == Some(id.as_str());
                 field.draw(&mut draws, m, blink, None);
             }
-            Self::draw_declared_editors(open, &laid, m, &mut draws);
+            Self::draw_declared_editors(open, &laid, m, values, &mut draws);
             horizon_client::screen_draw::paint(batch, &self.gui.atlas, &draws);
         });
     }
@@ -513,8 +638,18 @@ impl Game<'_> {
         }
         let open = self.open_declared()?;
         let laid = self.declared_laid(open, area);
-        let press = declared_screen::click(&open.screen, &laid, mouse, &open.entries)?;
+        let press = self.with_declared_inputs(|_, _, values| {
+            declared_screen::click(&open.screen, &laid, mouse, &open.entries, values)
+        })?;
         let screen_id = open.screen.id.clone();
+        if let Some(action) = press.action.clone() {
+            log::info!(
+                "Horizon: screen {screen_id} editor action {action} from {}",
+                press.id
+            );
+            self.declared_editor_action(&action, true);
+            return Some(press.id);
+        }
         log::info!(
             "Horizon: screen {screen_id} button {} pressed (entry {:?})",
             press.id,
@@ -528,10 +663,45 @@ impl Game<'_> {
         Some(press.id)
     }
 
+    /// The screen's declared shortcut for `key`, when its modifiers match.
+    fn declared_shortcut(&self, key: KeyCode) -> Option<ShortcutRoute> {
+        let open = self.open_declared()?;
+        shortcut_route(
+            &open.declared,
+            key,
+            self.has_control_down(),
+            self.modifiers.alt_key(),
+            self.has_shift_down(),
+        )
+    }
+
+    /// A shortcut action id for the screen's mod, delivered as a button press.
+    fn declared_screen_action(&mut self, action: &str) {
+        let Some(open) = self.open_declared() else {
+            return;
+        };
+        let screen = open.screen.id.clone();
+        log::info!("Horizon: screen {screen} shortcut action {action}");
+        self.send_ui_message(horizon_protocol::ui_action::Message::Press {
+            screen,
+            button: action.to_owned(),
+            index: None,
+        });
+    }
+
     /// A key press while a text field has the focus (`text` is what the key types, when the window gives it): Enter submits its text, Tab moves the focus, Escape
     /// closes the screen, and the editing keys (Backspace, Delete, arrows, Home, End, Ctrl+A) edit; any other
-    /// key types the text it carries.
+    /// key types the text it carries. A screen's declared shortcut takes precedence over these.
     pub(in crate::game) fn declared_screen_key(&mut self, key: KeyCode, text: Option<&str>) {
+        if let Some(route) = self.declared_shortcut(key) {
+            match route {
+                ShortcutRoute::Editor(action) => {
+                    self.declared_editor_action(action, false);
+                }
+                ShortcutRoute::Action(action) => self.declared_screen_action(&action),
+            }
+            return;
+        }
         if self.declared_editor_focused() {
             return self.declared_editor_key(key, text);
         }
@@ -739,6 +909,7 @@ impl Game<'_> {
         let mut order = Vec::new();
         preorder(&open.screen.root, &mut order);
         self.with_declared_inputs(|_, _, values| {
+            let visible = declared_screen::visibility(&open.screen, values);
             for (i, (node, rect)) in order.into_iter().zip(laid.rects()).enumerate() {
                 nodes.push(serde_json::json!({
                     "kind": node.kind.name(),
@@ -747,6 +918,7 @@ impl Game<'_> {
                     "bind": node.bind,
                     "value": node.bind.as_deref().and_then(values).map(|v| v.text()),
                     "selected": declared_screen::is_selected(node, values),
+                    "visible": visible.get(i).copied().unwrap_or(true),
                     "entry": open.entries.get(i).copied().flatten(),
                     "rect": [rect.x, rect.y, rect.w, rect.h],
                 }));
@@ -816,6 +988,8 @@ mod declared_menu_tests {
             selected: None,
             visible: None,
             indent: None,
+            autofocus: false,
+            action: None,
             style: Default::default(),
             children,
         }
@@ -835,6 +1009,7 @@ mod declared_menu_tests {
             theme: None,
             menu: Some(menu.to_owned()),
             units: Default::default(),
+            shortcuts: Default::default(),
             root: panel,
         }]);
         let f = font();
@@ -851,5 +1026,71 @@ mod declared_menu_tests {
         assert_eq!(layout.slots, vec![Some([7.0, 7.0])]);
         assert_eq!((layout.width, layout.height), (30.0, 30.0));
         assert!(other.is_none());
+    }
+
+    #[test]
+    fn a_declared_screen_names_its_editor_and_shortcuts() {
+        let mut editor = node(NodeKind::CodeEditor, None, Vec::new());
+        editor.id = Some("buffer".to_owned());
+        editor.autofocus = true;
+        let mut shortcuts = std::collections::BTreeMap::new();
+        for (chord, action) in [
+            ("ctrl+x", "exit"),
+            ("ctrl+k", "cut_line"),
+            ("ctrl+s", "save"),
+            ("up", "history_prev"),
+            ("down", "history_next"),
+            ("ctrl+t", "terminate"),
+        ] {
+            shortcuts.insert(Chord::parse("test", chord).unwrap(), action.to_owned());
+        }
+        let screen = ContentScreen {
+            id: "ruby:term".to_owned(),
+            theme: None,
+            menu: None,
+            units: Default::default(),
+            shortcuts,
+            root: node(
+                NodeKind::Column,
+                None,
+                vec![editor, node(NodeKind::Label, None, Vec::new())],
+            ),
+        };
+        assert_eq!(autofocus_id(&screen).as_deref(), Some("buffer"));
+        assert_eq!(
+            shortcut_route(&screen, KeyCode::KeyX, true, false, false),
+            Some(ShortcutRoute::Action("exit".to_owned())),
+            "a declared Ctrl+X is the mod's exit, not the editor's cut"
+        );
+        assert_eq!(
+            shortcut_route(&screen, KeyCode::KeyK, true, false, false),
+            Some(ShortcutRoute::Editor("cut_line"))
+        );
+        assert_eq!(
+            shortcut_route(&screen, KeyCode::KeyS, true, false, false),
+            Some(ShortcutRoute::Editor("save"))
+        );
+        assert_eq!(
+            shortcut_route(&screen, KeyCode::ArrowUp, false, false, false),
+            Some(ShortcutRoute::Action("history_prev".to_owned()))
+        );
+        assert_eq!(
+            shortcut_route(&screen, KeyCode::ArrowDown, false, false, false),
+            Some(ShortcutRoute::Action("history_next".to_owned()))
+        );
+        assert_eq!(
+            shortcut_route(&screen, KeyCode::KeyT, true, false, false),
+            Some(ShortcutRoute::Action("terminate".to_owned()))
+        );
+        assert_eq!(
+            shortcut_route(&screen, KeyCode::KeyX, false, false, false),
+            None,
+            "the modifiers are part of the chord"
+        );
+        assert_eq!(
+            shortcut_route(&screen, KeyCode::KeyV, true, false, false),
+            None,
+            "an undeclared Ctrl chord falls through to the editor"
+        );
     }
 }

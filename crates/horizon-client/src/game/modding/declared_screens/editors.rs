@@ -106,6 +106,27 @@ pub(super) fn value(open: &DeclaredOpen, value: &str) -> Option<Bound> {
     }))
 }
 
+/// The editor a built-in action runs on: the focused one, or else the screen's first editor when
+/// `fallback_first` (a clicked footer button) is set.
+fn target_editor(open: &DeclaredOpen, fallback_first: bool) -> Option<String> {
+    if let Some(id) = open
+        .focus
+        .clone()
+        .filter(|id| open.editors.contains_key(id))
+    {
+        return Some(id);
+    }
+    if !fallback_first {
+        return None;
+    }
+    let mut nodes = Vec::new();
+    collect(&open.screen.root, &mut nodes);
+    nodes
+        .iter()
+        .filter_map(|node| node.id.clone())
+        .find(|id| open.editors.contains_key(id))
+}
+
 impl Game<'_> {
     /// Where the open screen's editors are at the current GUI size.
     fn declared_editor_spots(&self) -> Vec<EditorSpot> {
@@ -114,7 +135,9 @@ impl Game<'_> {
         };
         let (w, h) = self.gui_size();
         let laid = self.declared_laid(open, (w as i32, h as i32));
-        declared_screen::editors(&open.screen, &laid, &open.theme)
+        self.with_declared_inputs(|_, _, values| {
+            declared_screen::editors(&open.screen, &laid, &open.theme, values)
+        })
     }
 
     /// Draws each editor of `open` with its text over the screen laid out as `laid`.
@@ -122,10 +145,11 @@ impl Game<'_> {
         open: &DeclaredOpen,
         laid: &declared_screen::Laid,
         m: &Measure,
+        values: &dyn Fn(&str) -> Option<Bound>,
         draws: &mut Vec<Draw>,
     ) {
         let blink = open.focus_since.elapsed().as_millis() as u64;
-        for spot in declared_screen::editors(&open.screen, laid, &open.theme) {
+        for spot in declared_screen::editors(&open.screen, laid, &open.theme, values) {
             let Some(editor) = open.editors.get(&spot.id) else {
                 continue;
             };
@@ -250,7 +274,7 @@ impl Game<'_> {
         }
         let (ctrl, shift) = (self.has_control_down(), self.has_shift_down());
         if key == KeyCode::KeyS && ctrl {
-            return self.declared_editor_save();
+            return self.declared_editor_save(false);
         }
         let spots = self.declared_editor_spots();
         let m = Measure(&self.gui.atlas.font);
@@ -326,11 +350,11 @@ impl Game<'_> {
     /// Ctrl+S in the focused editor: its whole text goes to the server in `horizon:ui_action` save
     /// parts, for the document its `document` bind reads (empty without one). Queuing
     /// parts cannot confirm a write. Only a reload establishes a new clean version.
-    fn declared_editor_save(&mut self) {
+    fn declared_editor_save(&mut self, fallback_first: bool) {
         let Some(open) = self.open_declared() else {
             return;
         };
-        let Some(id) = open.focus.clone() else {
+        let Some(id) = target_editor(open, fallback_first) else {
             return;
         };
         let Some(editor) = open.editors.get(&id) else {
@@ -367,6 +391,38 @@ impl Game<'_> {
             "Horizon: screen {screen} editor {id} queued {} bytes for {document:?} in {count} parts",
             text.len()
         );
+    }
+
+    /// Cuts the focused editor's current line to the clipboard as one undo step. `fallback_first` is
+    /// set for a clicked footer button, which acts on the first editor when none has the focus.
+    fn declared_editor_cut_line(&mut self, fallback_first: bool) {
+        if !self.declared_screen_open() {
+            return;
+        }
+        let Some(open) = self.declared_screen.as_mut() else {
+            return;
+        };
+        let Some(id) = target_editor(open, fallback_first) else {
+            return;
+        };
+        let Some(editor) = open.editors.get_mut(&id) else {
+            return;
+        };
+        let cut = editor.buffer.cut_line();
+        if let Some(text) = cut {
+            self.clipboard.set(&text);
+        }
+    }
+
+    /// A built-in editor action named by a shortcut or a node's `action`: `save` sends the focused
+    /// editor's text, `cut_line` cuts its line. Whether the action is one.
+    pub(super) fn declared_editor_action(&mut self, action: &str, fallback_first: bool) -> bool {
+        match action {
+            "save" => self.declared_editor_save(fallback_first),
+            "cut_line" => self.declared_editor_cut_line(fallback_first),
+            _ => return false,
+        }
+        true
     }
 
     /// Text typed into the focused editor (a committed character, an input method's text, or

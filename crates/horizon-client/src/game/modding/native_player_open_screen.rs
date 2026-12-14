@@ -8,7 +8,7 @@
 
 use super::Game;
 use horizon_client::{declared_screen, lan::conn::PlayerSender, raw_payloads::Endpoint};
-use horizon_mod_package::content::{MAX_LIST_ENTRIES, Node, NodeKind};
+use horizon_mod_package::content::{MAX_LIST_ENTRIES, Node, NodeKind, Screen};
 use horizon_protocol::{
     ui_action::{self, Message as Action},
     ui_screen::{self, Message},
@@ -185,6 +185,13 @@ fn has_press(node: &Node, id: &str, index: Option<u32>) -> bool {
     index.is_none_or(|i| (i as usize) < MAX_LIST_ENTRIES) && walk(node, id, index, false)
 }
 
+/// Whether a press is a button or clickable node of `screen` ([`has_press`]), or an action id one
+/// of the screen's declared shortcuts names (with no list index, as shortcuts have none).
+fn screen_press(screen: &Screen, id: &str, index: Option<u32>) -> bool {
+    (index.is_none() && screen.shortcuts.values().any(|action| action == id))
+        || has_press(&screen.root, id, index)
+}
+
 /// The text field `id` of the screen under `node`, if there is one.
 fn find_field<'a>(node: &'a Node, id: &str) -> Option<&'a Node> {
     if node.kind == NodeKind::TextField && node.id.as_deref() == Some(id) {
@@ -358,7 +365,7 @@ impl Game<'_> {
             return self.native_ui_screen_save(player, &screen_id, &editor, &document, &text);
         }
         let valid = match &message {
-            Action::Press { button, index, .. } => has_press(&screen.root, button, *index),
+            Action::Press { button, index, .. } => screen_press(&screen, button, *index),
             Action::Text { field, value, .. } => find_field(&screen.root, field)
                 .is_some_and(|node| text_fits(value, field_limit(node))),
             Action::Save { .. } => false,
@@ -388,6 +395,7 @@ impl Game<'_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use horizon_mod_package::content::Chord;
 
     fn node(kind: NodeKind, id: Option<&str>, children: Vec<Node>) -> Node {
         Node {
@@ -405,6 +413,8 @@ mod tests {
             selected: None,
             visible: None,
             indent: None,
+            autofocus: false,
+            action: None,
             style: Default::default(),
         }
     }
@@ -422,6 +432,26 @@ mod tests {
             "a new window, 20 ticks after it began"
         );
         assert_eq!(open.presses, 1);
+    }
+
+    #[test]
+    fn a_declared_shortcut_action_is_a_press_without_a_button() {
+        let mut shortcuts = std::collections::BTreeMap::new();
+        shortcuts.insert(Chord::parse("test", "ctrl+x").unwrap(), "exit".into());
+        let screen = Screen {
+            id: "ruby:term".into(),
+            theme: None,
+            menu: None,
+            units: Default::default(),
+            shortcuts,
+            root: editor_screen(),
+        };
+        assert!(screen_press(&screen, "exit", None));
+        assert!(
+            !screen_press(&screen, "exit", Some(0)),
+            "a shortcut has no list index"
+        );
+        assert!(!screen_press(&screen, "open", None));
     }
 
     #[test]

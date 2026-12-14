@@ -997,7 +997,7 @@ pub use entity_type::{BodyRotation, DEFAULT_EYE_HEIGHT, EntityType, PartScale, S
 mod screen;
 pub mod style;
 mod theme;
-pub use screen::{MAX_LIST_ENTRIES, Node, NodeKind, Screen, Units};
+pub use screen::{Chord, MAX_LIST_ENTRIES, Node, NodeKind, Screen, Units};
 pub use theme::ThemeDef;
 
 /// A block entity type declared in code, with the blocks it supports.
@@ -3596,6 +3596,100 @@ capabilities = ["registries"]
             ),
         ] {
             let e = screen_refusal("data/ruby/horizon/screen/bad.json", text);
+            assert!(e.contains(why), "{case}: {e}");
+        }
+    }
+
+    #[test]
+    fn screen_shortcuts_autofocus_action_and_visible_parse_alike() {
+        let json = r##"{"shortcuts": {"ctrl+x": "exit", "up": "history_prev", "ctrl+k": "cut_line", "ctrl+s": "save"}, "root": {"type": "column", "children": [{"type": "code_editor", "id": "buffer", "autofocus": true, "language": "lua", "style": {"caret_style": "block"}}, {"type": "button", "id": "save", "text": "ruby.save", "action": "save"}, {"type": "label", "id": "dirty", "text": "ruby.dirty", "visible": "@editor.dirty"}, {"type": "label", "id": "status", "text": "ruby.status", "visible": "model.status"}]}}"##;
+        let xml = r##"<screen shortcuts="ctrl+x:exit; up:history_prev; ctrl+k:cut_line; ctrl+s:save"><column><code_editor id="buffer" autofocus="true" language="lua" style="caret_style:block"/><button id="save" text="ruby.save" action="save"/><label id="dirty" text="ruby.dirty" visible="@editor.dirty"/><label id="status" text="ruby.status" visible="model.status"/></column></screen>"##;
+        let from_json = hmod(
+            "screen_controls_json",
+            MANIFEST_TEXT,
+            &[("data/ruby/horizon/screen/t.json", json.as_bytes())],
+        )
+        .unwrap();
+        let from_xml = hmod(
+            "screen_controls_xml",
+            MANIFEST_TEXT,
+            &[("data/ruby/horizon/screen/t.xml", xml.as_bytes())],
+        )
+        .unwrap();
+        assert_eq!(from_json.screens, from_xml.screens);
+        let screen = &from_json.screens[0];
+        let chord = |text: &str| super::Chord::parse("test", text).unwrap();
+        assert_eq!(
+            screen.shortcuts.get(&chord("ctrl+x")).map(String::as_str),
+            Some("exit")
+        );
+        assert_eq!(
+            screen.shortcuts.get(&chord("up")).map(String::as_str),
+            Some("history_prev")
+        );
+        assert_eq!(
+            screen.shortcuts.get(&chord("ctrl+k")).map(String::as_str),
+            Some("cut_line")
+        );
+        let editor = &screen.root.children[0];
+        assert!(editor.autofocus);
+        assert_eq!(
+            editor.style["caret_style"],
+            super::style::StyleValue::Keyword("block")
+        );
+        assert_eq!(screen.root.children[1].action.as_deref(), Some("save"));
+        assert_eq!(
+            screen.root.children[2].visible.as_deref(),
+            Some("@editor.dirty")
+        );
+        assert_eq!(
+            screen.root.children[3].visible.as_deref(),
+            Some("model.status")
+        );
+
+        for (case, text, why) in [
+            (
+                "two autofocus nodes",
+                r#"{"root": {"type": "column", "children": [{"type": "text_field", "id": "a", "autofocus": true}, {"type": "code_editor", "id": "b", "autofocus": true}]}}"#,
+                "at most one",
+            ),
+            (
+                "autofocus on a label",
+                r#"{"root": {"type": "label", "text": "ruby.a", "autofocus": true}}"#,
+                "only a code_editor or text_field has autofocus",
+            ),
+            (
+                "an action on a node that is not clicked",
+                r#"{"root": {"type": "row", "action": "save"}}"#,
+                "button or a clickable node",
+            ),
+            (
+                "an action the editor does not have",
+                r#"{"root": {"type": "button", "id": "b", "text": "ruby.a", "action": "open"}}"#,
+                "action \"open\" is save or cut_line",
+            ),
+            (
+                "a shortcut with an unknown key",
+                r#"{"shortcuts": {"ctrl+?": "exit"}, "root": {"type": "panel"}}"#,
+                "shortcut",
+            ),
+            (
+                "a shortcut action that is not an id",
+                r#"{"shortcuts": {"ctrl+x": "Exit Now"}, "root": {"type": "panel"}}"#,
+                "shortcut action",
+            ),
+            (
+                "autofocus that is not a boolean in XML",
+                r#"<screen><text_field id="f" autofocus="yes"/></screen>"#,
+                "is true or false",
+            ),
+        ] {
+            let file = if text.starts_with('<') {
+                "bad.xml"
+            } else {
+                "bad.json"
+            };
+            let e = screen_refusal(&format!("data/ruby/horizon/screen/{file}"), text);
             assert!(e.contains(why), "{case}: {e}");
         }
     }

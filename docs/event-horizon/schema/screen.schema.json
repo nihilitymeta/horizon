@@ -12,6 +12,17 @@
       "description": "What a length counts: gui (GUI pixels, scaled by the GUI scale; the default) or dp (density-independent pixels, as Figma's frames are: a dp screen keeps its size whatever the GUI scale). A menu screen is laid out in GUI pixels.",
       "enum": ["gui", "dp"]
     },
+    "shortcuts": {
+      "description": "Screen-level key chords, each mapped to an action id. A chord is ctrl, alt and shift in any combination with one key (ctrl+x, up, ctrl+shift+f); the loader checks it. A declared chord takes precedence over the editor's own bindings. The actions save and cut_line run on the focused editor; any other id reaches the mod as ui_screen_action's button.",
+      "type": "object",
+      "additionalProperties": false,
+      "patternProperties": {
+        "^((ctrl|alt|shift)\\+)*(a|b|c|d|e|f|g|h|i|j|k|l|m|n|o|p|q|r|s|t|u|v|w|x|y|z|0|1|2|3|4|5|6|7|8|9|up|down|left|right|enter|escape|tab|space|backspace|delete|home|end|pageup|pagedown|insert|f([1-9]|1[0-2]))$": {
+          "type": "string",
+          "pattern": "^[a-z0-9_]{1,32}$"
+        }
+      }
+    },
     "root": { "$ref": "#/definitions/node" }
   },
   "definitions": {
@@ -126,6 +137,10 @@
           ]
         },
         "tab_size": { "description": "A code_editor's tab stop: the spaces Tab inserts, 1 to 8.", "$ref": "#/definitions/int" },
+        "caret_style": {
+          "description": "A code_editor's caret: bar (the default) is a thin line; block covers the next character.",
+          "enum": ["bar", "block"]
+        },
         "gutter": { "$ref": "#/definitions/color" },
         "line_number": { "$ref": "#/definitions/color" },
         "line_number_current": { "$ref": "#/definitions/color" },
@@ -173,9 +188,17 @@
           "type": "integer", "minimum": 0, "maximum": 4096
         },
         "visible": {
-          "description": "Inside a list template, include this subtree only for a nonzero numeric item or model bind. Missing, zero and nonnumeric values omit it before layout.",
+          "description": "A bind: while it reads a finite number other than 0, the node and its subtree are laid out and drawn; a missing, zero or nonnumeric value omits them. Inside a list template it reads item or model; outside, it reads model, @editor.dirty (or another @editor value), or a synced attachment field.",
           "type": "string",
-          "pattern": "^(model([.][a-z0-9_]{1,32}){1,8}|item([.][a-z0-9_]{1,32}){0,8})$"
+          "pattern": "^([a-z0-9_.-]+:[a-z0-9_./-]{1,64}\\.[a-z0-9_]{1,32}|@editor\\.(line|col|dirty|lines)|model(\\.[a-z0-9_]{1,32}){1,8}|item(\\.[a-z0-9_]{1,32}){0,8})$"
+        },
+        "autofocus": {
+          "description": "On a code_editor or text_field: the screen opens with this node focused, so typing starts immediately. At most one node of a screen has it.",
+          "type": "boolean"
+        },
+        "action": {
+          "description": "On a button or clickable node: pressing it triggers the focused (or first) code_editor's built-in editor action instead of a ui_screen_action press. save sends the editor's text as Ctrl+S does; cut_line cuts its line.",
+          "enum": ["save", "cut_line"]
         },
         "selected": {
           "description": "A bind (as bind): while it reads a number other than 0, the node draws fill_selected, border_selected and, on a label, color_selected.",

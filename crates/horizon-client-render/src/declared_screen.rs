@@ -107,7 +107,8 @@ pub struct SlotStyle {
 }
 
 /// The look of a code editor: its background and text, its gutter, the caret line, the selection,
-/// the caret, one colour per kind of token, and how many spaces Tab inserts.
+/// the caret, one colour per kind of token, how many spaces Tab inserts, and whether the caret is a
+/// bar or a block.
 #[derive(Clone, Debug, PartialEq)]
 pub struct CodeEditorStyle {
     pub fill: i32,
@@ -125,6 +126,8 @@ pub struct CodeEditorStyle {
     pub number: i32,
     pub comment: i32,
     pub tab_size: i32,
+    /// `bar` (the default) or `block`.
+    pub caret_style: &'static str,
 }
 
 impl CodeEditorStyle {
@@ -147,6 +150,7 @@ impl CodeEditorStyle {
             number: c(0xFFE8_C88F),
             comment: c(0xFF90_9090),
             tab_size: 2,
+            caret_style: "bar",
         }
     }
 }
@@ -283,6 +287,7 @@ impl Theme {
                 number: 0xFFB0_5A1Fu32 as i32,
                 comment: 0xFF8A_83A3u32 as i32,
                 tab_size: 2,
+                caret_style: "bar",
             },
         }
     }
@@ -330,6 +335,9 @@ impl Theme {
             ("item_slot", "width", StyleValue::Int(v)) => self.item_slot.width = *v,
             ("item_slot", "height", StyleValue::Int(v)) => self.item_slot.height = *v,
             ("code_editor", "tab_size", StyleValue::Int(v)) => self.code_editor.tab_size = *v,
+            ("code_editor", "caret_style", StyleValue::Keyword(v)) => {
+                self.code_editor.caret_style = *v;
+            }
             ("code_editor", prop, StyleValue::Color(c)) => {
                 let e = &mut self.code_editor;
                 let slot = match prop {
@@ -644,6 +652,11 @@ fn build(
         style.inset.left = LengthPercentageAuto::length(0.0);
         style.inset.top = LengthPercentageAuto::length(0.0);
     }
+    // A node whose `visible` bind reads zero, missing or nonnumeric keeps its place in the
+    // preorder (so rects stay aligned with the tree) but takes no room.
+    if !is_visible(node, values) {
+        style.display = Display::None;
+    }
     // Taffy's own tree never refuses a node: the error is only for a missing parent or child.
     tree.new_with_children(style, &children)
         .expect("a declared screen's node")
@@ -791,12 +804,19 @@ impl EditorSpot {
     }
 }
 
-/// The screen's code editors, in preorder, where `laid` put them.
-pub fn editors(screen: &Screen, laid: &Laid, theme: &Theme) -> Vec<EditorSpot> {
+/// The screen's code editors, in preorder, where `laid` put them. An editor hidden by its
+/// `visible` bind (or inside a hidden subtree) is left out.
+pub fn editors(
+    screen: &Screen,
+    laid: &Laid,
+    theme: &Theme,
+    values: &dyn Fn(&str) -> Option<Bound>,
+) -> Vec<EditorSpot> {
+    let visible = visibility(screen, values);
     preorder(&screen.root)
         .into_iter()
         .enumerate()
-        .filter(|(_, node)| node.kind == NodeKind::CodeEditor)
+        .filter(|(i, node)| visible[*i] && node.kind == NodeKind::CodeEditor)
         .filter_map(|(i, node)| {
             let t = styled(theme, node);
             let unit = laid.unit;
@@ -1154,6 +1174,34 @@ fn draw_player_inventory(out: &mut Vec<Draw>, s: &SlotStyle, r: &Rect) {
     }
 }
 
+/// Whether `node` is included in layout and drawing: no `visible` bind, or one that reads a
+/// finite number other than 0. A missing or nonnumeric value hides it.
+pub fn is_visible(node: &Node, values: &dyn Fn(&str) -> Option<Bound>) -> bool {
+    node.visible.as_deref().is_none_or(
+        |bind| matches!(values(bind), Some(Bound::Number(n)) if n.is_finite() && n != 0.0),
+    )
+}
+
+/// For each node in preorder, whether it and every ancestor are visible. A hidden node hides its
+/// whole subtree.
+pub fn visibility(screen: &Screen, values: &dyn Fn(&str) -> Option<Bound>) -> Vec<bool> {
+    let nodes = preorder(&screen.root);
+    let ends = subtree_ends(&screen.root);
+    let mut visible = vec![true; nodes.len()];
+    let mut skip_to = 0;
+    for (i, node) in nodes.iter().enumerate() {
+        if i < skip_to {
+            visible[i] = false;
+            continue;
+        }
+        if !is_visible(node, values) {
+            visible[i] = false;
+            skip_to = ends[i];
+        }
+    }
+    visible
+}
+
 /// The GUI calls that paint `screen` at `laid`. A button is highlighted when the mouse is over
 /// it; a bar shows its bound value as a fraction from 0 to 1 (an unknown value is empty).
 #[allow(clippy::too_many_arguments)]
@@ -1170,6 +1218,7 @@ pub fn draw(
 ) -> Vec<Draw> {
     let mut out = Vec::new();
     let ends = subtree_ends(&screen.root);
+    let visible = visibility(screen, values);
     // The preorder indexes where an open clip ends, innermost last.
     let mut clips: Vec<usize> = Vec::new();
     for (i, (node, r)) in preorder(&screen.root)
@@ -1180,6 +1229,9 @@ pub fn draw(
         while clips.last() == Some(&i) {
             clips.pop();
             out.push(Draw::NoScissor);
+        }
+        if !visible[i] {
+            continue;
         }
         let t = styled(theme, node);
         let e = laid
@@ -1331,58 +1383,76 @@ pub fn is_selected(node: &Node, values: &dyn Fn(&str) -> Option<Bound>) -> bool 
 pub struct Press {
     pub id: String,
     pub index: Option<u32>,
+    /// The built-in editor action the node triggers instead of a `ui_screen_action` press.
+    pub action: Option<String>,
 }
 
 /// The button or clickable node under `mouse`, if one is. When they overlap, the one drawn last
 /// wins, so a close button inside a clickable tab takes the press. A node without an id gives
 /// `None`. `entries` is the expanded screen's (empty for a screen without lists). A press outside
-/// an ancestor `clip` does not hit, as drawing would not show that node there.
+/// an ancestor `clip` does not hit, as drawing would not show that node there. A node hidden by
+/// its `visible` bind does not hit either.
 pub fn click(
     screen: &Screen,
     laid: &Laid,
     mouse: (i32, i32),
     entries: &[Option<u32>],
+    values: &dyn Fn(&str) -> Option<Bound>,
 ) -> Option<Press> {
-    hit(screen, laid, mouse, |node, r, mouse| {
+    hit(screen, laid, mouse, values, |node, r, mouse| {
         (node.kind == NodeKind::Button || node.clickable) && contains(r, mouse)
     })
     .and_then(|(i, node)| {
         Some(Press {
             id: node.id.clone()?,
             index: entries.get(i).copied().flatten(),
+            action: node.action.clone(),
         })
     })
 }
 
-/// The id and rect of every text field with an id, in preorder.
-pub fn field_rects(screen: &Screen, laid: &Laid) -> Vec<(String, Rect)> {
+/// The id and rect of every visible text field with an id, in preorder.
+pub fn field_rects(
+    screen: &Screen,
+    laid: &Laid,
+    values: &dyn Fn(&str) -> Option<Bound>,
+) -> Vec<(String, Rect)> {
+    let visible = visibility(screen, values);
     preorder(&screen.root)
         .into_iter()
         .zip(&laid.rects)
-        .filter(|(node, _)| node.kind == NodeKind::TextField)
-        .filter_map(|(node, r)| node.id.clone().map(|id| (id, *r)))
+        .zip(&visible)
+        .filter(|((node, _), shown)| **shown && node.kind == NodeKind::TextField)
+        .filter_map(|((node, r), _)| node.id.clone().map(|id| (id, *r)))
         .collect()
 }
 
 /// The id of the text field under `mouse`, if one is. When fields overlap, the one drawn last
-/// wins. A field without an id gives `None`. Outside an ancestor `clip` there is none, as for
-/// [`click`].
-pub fn field_at(screen: &Screen, laid: &Laid, mouse: (i32, i32)) -> Option<String> {
-    hit(screen, laid, mouse, |node, r, mouse| {
+/// wins. A field without an id gives `None`. Outside an ancestor `clip`, or hidden by its
+/// `visible` bind, there is none, as for [`click`].
+pub fn field_at(
+    screen: &Screen,
+    laid: &Laid,
+    mouse: (i32, i32),
+    values: &dyn Fn(&str) -> Option<Bound>,
+) -> Option<String> {
+    hit(screen, laid, mouse, values, |node, r, mouse| {
         node.kind == NodeKind::TextField && contains(r, mouse)
     })
     .and_then(|(_, node)| node.id.clone())
 }
 
 /// The last preorder node under `mouse` that `want` accepts, respecting ancestor `clip` rects the
-/// way [`draw`] scissors.
+/// way [`draw`] scissors and skipping nodes hidden by their `visible` bind.
 fn hit<'a>(
     screen: &'a Screen,
     laid: &Laid,
     mouse: (i32, i32),
+    values: &dyn Fn(&str) -> Option<Bound>,
     want: impl Fn(&Node, &Rect, (i32, i32)) -> bool,
 ) -> Option<(usize, &'a Node)> {
     let ends = subtree_ends(&screen.root);
+    let visible = visibility(screen, values);
     let mut clips: Vec<(usize, Rect)> = Vec::new();
     let mut found = None;
     for (i, (node, r)) in preorder(&screen.root)
@@ -1394,10 +1464,11 @@ fn hit<'a>(
             clips.pop();
         }
         let inside_clips = clips.iter().all(|(_, clip)| contains(clip, mouse));
-        if inside_clips && want(node, r, mouse) {
+        if visible[i] && inside_clips && want(node, r, mouse) {
             found = Some((i, node));
         }
-        if node.style.get("clip") == Some(&StyleValue::Bool(true)) && ends[i] > i + 1 {
+        if visible[i] && node.style.get("clip") == Some(&StyleValue::Bool(true)) && ends[i] > i + 1
+        {
             clips.push((ends[i], *r));
         }
     }
@@ -1611,8 +1682,85 @@ mod tests {
             selected: None,
             visible: None,
             indent: None,
+            autofocus: false,
+            action: None,
             children,
         }
+    }
+
+    /// A node whose `visible` bind reads zero is left out of layout, drawing and hits, with its
+    /// subtree; a nonzero value brings it back.
+    #[test]
+    fn declared_screen_a_visible_bind_hides_a_node_and_its_subtree() {
+        let atlas = atlas();
+        let m = Measure(&atlas.font);
+        let theme = Theme::vanilla();
+        let mut panel = node(
+            NodeKind::Panel,
+            Some("hidden"),
+            None,
+            None,
+            vec![label("ui.hidden")],
+        );
+        panel.visible = Some("@editor.dirty".into());
+        panel.clickable = true;
+        let s = screen(node(
+            NodeKind::Column,
+            None,
+            None,
+            None,
+            vec![label("ui.shown"), panel],
+        ));
+        let clean = |_: &str| Some(Bound::Number(0.0));
+        let dirty = |_: &str| Some(Bound::Number(1.0));
+
+        assert_eq!(
+            visibility(&s, &clean),
+            vec![true, true, false, false],
+            "the panel and its label are hidden"
+        );
+        assert_eq!(visibility(&s, &dirty), vec![true, true, true, true]);
+
+        let hidden_laid = layout_with(&s, &m, &key_text, &clean, &theme, (320, 240));
+        let shown_laid = layout_with(&s, &m, &key_text, &dirty, &theme, (320, 240));
+        assert_eq!(hidden_laid.rects().len(), 4, "preorder keeps every node");
+        assert_eq!((hidden_laid.rects()[2].w, hidden_laid.rects()[2].h), (0, 0));
+        assert!(shown_laid.rects()[2].w > 0 && shown_laid.rects()[2].h > 0);
+
+        let text_draws = |values: &dyn Fn(&str) -> Option<Bound>, laid: &Laid| {
+            draw(&s, laid, &m, &key_text, values, &theme, (-1, -1), 0, None)
+                .iter()
+                .filter(|draw| matches!(draw, Draw::Text { .. }))
+                .count()
+        };
+        assert_eq!(text_draws(&clean, &hidden_laid), 1, "only ui.shown");
+        assert_eq!(text_draws(&dirty, &shown_laid), 2);
+
+        let panel = shown_laid.rects()[2];
+        assert_eq!(
+            click(&s, &shown_laid, (panel.x + 1, panel.y + 1), &[], &dirty).map(|press| press.id),
+            Some("hidden".to_owned())
+        );
+        assert!(
+            click(&s, &shown_laid, (panel.x + 1, panel.y + 1), &[], &clean).is_none(),
+            "a hidden node does not take the press"
+        );
+    }
+
+    #[test]
+    fn declared_screen_a_node_action_is_reported_with_the_press() {
+        let atlas = atlas();
+        let m = Measure(&atlas.font);
+        let theme = Theme::vanilla();
+        let mut save = button("save", "ui.save");
+        save.action = Some("save".into());
+        let s = screen(save);
+        let laid = layout(&s, &m, &key_text, &theme, (320, 240));
+        let r = laid.rects()[0];
+        let press = click(&s, &laid, (r.x + r.w / 2, r.y + r.h / 2), &[], &no_values)
+            .expect("the save button is pressed");
+        assert_eq!(press.id, "save");
+        assert_eq!(press.action.as_deref(), Some("save"));
     }
 
     /// The node with its own style overrides, keys without the element name.
@@ -1635,6 +1783,7 @@ mod tests {
             theme: None,
             menu: None,
             units: Default::default(),
+            shortcuts: Default::default(),
             root,
         }
     }
@@ -2284,13 +2433,14 @@ mod tests {
         let laid = layout(&s, &m, &key_text, &theme, (320, 240));
         let r = laid.rects()[2];
         assert_eq!(
-            click(&s, &laid, (r.x + r.w / 2, r.y + r.h / 2), &[]),
+            click(&s, &laid, (r.x + r.w / 2, r.y + r.h / 2), &[], &no_values),
             Some(Press {
                 id: "cancel".to_owned(),
-                index: None
+                index: None,
+                action: None,
             })
         );
-        assert_eq!(click(&s, &laid, (-1, -1), &[]), None);
+        assert_eq!(click(&s, &laid, (-1, -1), &[], &no_values), None);
     }
 
     /// A model of two file rows, the second selected.
@@ -2369,11 +2519,13 @@ mod tests {
                 &expanded.screen,
                 &laid,
                 (row1.x + 1, row1.y + 1),
-                &expanded.entries
+                &expanded.entries,
+                &values,
             ),
             Some(Press {
                 id: "file".to_owned(),
-                index: Some(1)
+                index: Some(1),
+                action: None,
             })
         );
         assert_eq!(
@@ -2381,11 +2533,13 @@ mod tests {
                 &expanded.screen,
                 &laid,
                 (close1.x + 1, close1.y + 1),
-                &expanded.entries
+                &expanded.entries,
+                &values,
             ),
             Some(Press {
                 id: "close".to_owned(),
-                index: Some(1)
+                index: Some(1),
+                action: None,
             })
         );
     }
@@ -2422,15 +2576,22 @@ mod tests {
             "the child must overflow the clip for this check: clip={clip:?} child={child_rect:?}"
         );
         assert_eq!(
-            click(&screen, &laid, (clip.x + 1, clip.y + 1), &[]),
+            click(&screen, &laid, (clip.x + 1, clip.y + 1), &[], &no_values),
             Some(Press {
                 id: "inside".to_owned(),
-                index: None
+                index: None,
+                action: None,
             }),
             "inside the clip hits"
         );
         assert_eq!(
-            click(&screen, &laid, (clip.x + clip.w + 5, clip.y + 5), &[]),
+            click(
+                &screen,
+                &laid,
+                (clip.x + clip.w + 5, clip.y + 5),
+                &[],
+                &no_values,
+            ),
             None,
             "past the clip does not hit, even where the child's laid rect reaches"
         );
@@ -2671,6 +2832,7 @@ mod tests {
             theme: None,
             menu: None,
             units: Default::default(),
+            shortcuts: Default::default(),
             root: label("screen.title"),
         }
     }
@@ -2914,7 +3076,7 @@ mod tests {
         let laid = layout(&s, &m, &key_text, &Theme::vanilla(), (320, 240));
         let r = laid.rects();
         assert_eq!(
-            field_rects(&s, &laid),
+            field_rects(&s, &laid, &no_values),
             vec![("a".to_owned(), r[1]), ("b".to_owned(), r[4])]
         );
     }
@@ -2933,9 +3095,15 @@ mod tests {
         let laid = layout(&s, &m, &key_text, &Theme::vanilla(), (320, 240));
         let (a, b) = (laid.rects()[1], laid.rects()[2]);
         let centre = |r: Rect| (r.x + r.w / 2, r.y + r.h / 2);
-        assert_eq!(field_at(&s, &laid, centre(a)), Some("a".to_owned()));
-        assert_eq!(field_at(&s, &laid, centre(b)), Some("b".to_owned()));
-        assert_eq!(field_at(&s, &laid, (-1, -1)), None);
+        assert_eq!(
+            field_at(&s, &laid, centre(a), &no_values),
+            Some("a".to_owned())
+        );
+        assert_eq!(
+            field_at(&s, &laid, centre(b), &no_values),
+            Some("b".to_owned())
+        );
+        assert_eq!(field_at(&s, &laid, (-1, -1), &no_values), None);
     }
 
     fn item_slot(slot: u16) -> Node {

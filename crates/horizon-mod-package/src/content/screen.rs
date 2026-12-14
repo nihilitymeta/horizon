@@ -24,6 +24,73 @@ pub const EDITOR_VALUES: &[&str] = &["line", "col", "dirty", "lines"];
 pub const MAX_LIST_ENTRIES: usize = 256;
 /// Keys in a `model.` or `item.` bind's path at most.
 pub const MAX_BIND_KEYS: usize = 8;
+/// The keys a screen-level shortcut may name. A shortcut is `ctrl`, `alt` and/or `shift` with
+/// one of these, joined by `+` (`ctrl+x`, `up`).
+pub const SHORTCUT_KEYS: &[&str] = &[
+    "a",
+    "b",
+    "c",
+    "d",
+    "e",
+    "f",
+    "g",
+    "h",
+    "i",
+    "j",
+    "k",
+    "l",
+    "m",
+    "n",
+    "o",
+    "p",
+    "q",
+    "r",
+    "s",
+    "t",
+    "u",
+    "v",
+    "w",
+    "x",
+    "y",
+    "z",
+    "0",
+    "1",
+    "2",
+    "3",
+    "4",
+    "5",
+    "6",
+    "7",
+    "8",
+    "9",
+    "up",
+    "down",
+    "left",
+    "right",
+    "enter",
+    "escape",
+    "tab",
+    "space",
+    "backspace",
+    "delete",
+    "home",
+    "end",
+    "pageup",
+    "pagedown",
+    "insert",
+    "f1",
+    "f2",
+    "f3",
+    "f4",
+    "f5",
+    "f6",
+    "f7",
+    "f8",
+    "f9",
+    "f10",
+    "f11",
+    "f12",
+];
 /// Nodes a template of a list may hold: none that keeps state of its own (a text field, an
 /// editor), takes part in a menu (a slot), or repeats again (a list).
 fn allowed_in_template(kind: NodeKind) -> bool {
@@ -107,13 +174,67 @@ pub struct Node {
     /// A bind (as `bind`): while it is true (a number other than 0), the node draws its selected
     /// looks (`fill_selected`, `border_selected`, `color_selected`).
     pub selected: Option<String>,
-    /// A numeric model or item bind controlling inclusion in a list template.
+    /// A numeric bind controlling inclusion: in a list template, an `item.` or `model.` bind; on
+    /// any other node, a `model.`, `@editor.` or attachment bind. A missing, zero or nonnumeric
+    /// value leaves the node out of layout and drawing.
     pub visible: Option<String>,
     /// Extra left padding per level of item.depth on a list entry.
     pub indent: Option<u16>,
+    /// On a code_editor or text_field: the screen opens with this node focused. At most one node
+    /// of a screen has it.
+    pub autofocus: bool,
+    /// A built-in editor action this node triggers when pressed: `save` or `cut_line`. Only a
+    /// button or a clickable node has it.
+    pub action: Option<String>,
     /// Overrides of the theme for this node; keys are property names without the element.
     pub style: Props,
     pub children: Vec<Node>,
+}
+
+/// A screen-level shortcut: optional modifiers and one [`SHORTCUT_KEYS`] key.
+#[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Chord {
+    pub ctrl: bool,
+    pub alt: bool,
+    pub shift: bool,
+    pub key: String,
+}
+
+impl Chord {
+    /// Parses `ctrl+x`, `up`, `ctrl+shift+f`, ...; `name` leads the error.
+    pub fn parse(name: &str, text: &str) -> Result<Self, String> {
+        let bad = || {
+            format!(
+                "{name}: shortcut {text:?} is ctrl/alt/shift and one of {}",
+                SHORTCUT_KEYS.join(", ")
+            )
+        };
+        let mut chord = Chord {
+            ctrl: false,
+            alt: false,
+            shift: false,
+            key: String::new(),
+        };
+        let mut key = None;
+        for part in text.split('+') {
+            match part {
+                "ctrl" => chord.ctrl = true,
+                "alt" => chord.alt = true,
+                "shift" => chord.shift = true,
+                _ => {
+                    if key.is_some() || !SHORTCUT_KEYS.contains(&part) {
+                        return Err(bad());
+                    }
+                    key = Some(part);
+                }
+            }
+        }
+        let Some(key) = key else {
+            return Err(bad());
+        };
+        chord.key = key.to_owned();
+        Ok(chord)
+    }
 }
 
 /// What a screen's numbers measure.
@@ -135,6 +256,8 @@ pub struct Screen {
     pub menu: Option<String>,
     /// `"gui"` (the default) or `"dp"`.
     pub units: Units,
+    /// Key chord to action ID; a declared chord takes precedence over the editor's own bindings.
+    pub shortcuts: BTreeMap<Chord, String>,
     pub root: Node,
 }
 
@@ -144,6 +267,8 @@ struct RawScreen {
     theme: Option<String>,
     menu: Option<String>,
     units: Option<String>,
+    #[serde(default)]
+    shortcuts: BTreeMap<String, String>,
     root: RawNode,
 }
 
@@ -167,6 +292,9 @@ struct RawNode {
     selected: Option<String>,
     visible: Option<String>,
     indent: Option<u16>,
+    #[serde(default)]
+    autofocus: bool,
+    action: Option<String>,
     #[serde(default, deserialize_with = "deserialize_style")]
     style: BTreeMap<String, String>,
     #[serde(default)]
@@ -212,6 +340,25 @@ fn style_pairs(name: &str, text: &str) -> Result<BTreeMap<String, String>, Strin
     Ok(out)
 }
 
+/// The XML `shortcuts` attribute: `chord:action` pairs split on ';', each at its first ':'. The
+/// chord and action are checked with the rest of the screen.
+fn shortcut_pairs(name: &str, text: &str) -> Result<BTreeMap<String, String>, String> {
+    let mut out = BTreeMap::new();
+    for pair in text.split(';') {
+        if pair.trim().is_empty() {
+            continue;
+        }
+        let (chord, action) = pair
+            .split_once(':')
+            .ok_or_else(|| format!("{name}: shortcut {pair:?} is chord:action"))?;
+        let (chord, action) = (chord.trim(), action.trim());
+        if out.insert(chord.to_owned(), action.to_owned()).is_some() {
+            return Err(format!("{name}: shortcut {chord:?} is set twice"));
+        }
+    }
+    Ok(out)
+}
+
 /// The XML `max_length` or `slot` attribute: decimal digits only, read as a u16 (the range is
 /// checked with the rest of the node).
 fn whole_xml(name: &str, attr: &str, text: &str) -> Result<u16, String> {
@@ -244,15 +391,20 @@ fn nodes_error(name: &str) -> String {
     format!("{name}: a screen has at most {MAX_SCREEN_NODES} nodes")
 }
 
-/// Reads the XML form into the raw tree. `<screen>` holds exactly one node; only `theme`, `units` and
-/// `menu` on `<screen>`, only `id`, `text`, `bind`, `args`, `max_length`, `language`, `document`,
-/// `slot`, `clickable`, `selected` and `style` on a node; no text, DOCTYPE, CDATA or
-/// processing instructions. Depth and count are bounded here too, so a hostile file cannot
-/// build a tree that is too deep to drop.
+/// Reads the XML form into the raw tree. `<screen>` holds exactly one node; only `theme`, `units`,
+/// `menu` and `shortcuts` on `<screen>`, only `id`, `text`, `bind`, `args`, `max_length`,
+/// `language`, `document`, `slot`, `clickable`, `selected`, `visible`, `autofocus`, `action` and
+/// `style` on a node; no text, DOCTYPE, CDATA or processing instructions. Depth and count are
+/// bounded here too, so a hostile file cannot build a tree that is too deep to drop.
 fn parse_xml(name: &str, bytes: &[u8]) -> Result<RawScreen, String> {
     let text = std::str::from_utf8(bytes).map_err(|e| format!("{name}: {e}"))?;
     let mut reader = Reader::from_str(text);
-    let mut screen_attrs: Option<(Option<String>, Option<String>, Option<String>)> = None;
+    let mut screen_attrs: Option<(
+        Option<String>,
+        Option<String>,
+        Option<String>,
+        BTreeMap<String, String>,
+    )> = None;
     let mut open = false;
     let mut stack: Vec<RawNode> = Vec::new();
     let mut root: Option<RawNode> = None;
@@ -290,16 +442,18 @@ fn parse_xml(name: &str, bytes: &[u8]) -> Result<RawScreen, String> {
                     if empty {
                         return Err(format!("{name}: <screen> holds one node"));
                     }
-                    let (mut theme, mut menu, mut units) = (None, None, None);
+                    let (mut theme, mut menu, mut units, mut shortcuts) =
+                        (None, None, None, BTreeMap::new());
                     for (key, value) in attrs {
                         match key.as_str() {
                             "theme" => theme = Some(value),
                             "menu" => menu = Some(value),
                             "units" => units = Some(value),
+                            "shortcuts" => shortcuts = shortcut_pairs(name, &value)?,
                             _ => return Err(format!("{name}: <screen> has no attribute {key:?}")),
                         }
                     }
-                    screen_attrs = Some((theme, menu, units));
+                    screen_attrs = Some((theme, menu, units, shortcuts));
                     open = true;
                     continue;
                 }
@@ -327,6 +481,8 @@ fn parse_xml(name: &str, bytes: &[u8]) -> Result<RawScreen, String> {
                     selected: None,
                     visible: None,
                     indent: None,
+                    autofocus: false,
+                    action: None,
                     style: BTreeMap::new(),
                     children: Vec::new(),
                 };
@@ -363,6 +519,18 @@ fn parse_xml(name: &str, bytes: &[u8]) -> Result<RawScreen, String> {
                         };
                         continue;
                     }
+                    if key == "autofocus" {
+                        node.autofocus = match value.as_str() {
+                            "true" => true,
+                            "false" => false,
+                            _ => {
+                                return Err(format!(
+                                    "{name}: autofocus {value:?} is true or false"
+                                ));
+                            }
+                        };
+                        continue;
+                    }
                     let slot = match key.as_str() {
                         "id" => &mut node.id,
                         "text" => &mut node.text,
@@ -371,6 +539,7 @@ fn parse_xml(name: &str, bytes: &[u8]) -> Result<RawScreen, String> {
                         "document" => &mut node.document,
                         "selected" => &mut node.selected,
                         "visible" => &mut node.visible,
+                        "action" => &mut node.action,
                         _ => {
                             return Err(format!(
                                 "{name}: <{}> has no attribute {key:?}",
@@ -406,13 +575,14 @@ fn parse_xml(name: &str, bytes: &[u8]) -> Result<RawScreen, String> {
     if open || !stack.is_empty() {
         return Err(format!("{name}: <screen> is not closed"));
     }
-    let (theme, menu, units) =
+    let (theme, menu, units, shortcuts) =
         screen_attrs.ok_or_else(|| format!("{name}: the root element is <screen>"))?;
     let root = root.ok_or_else(|| format!("{name}: <screen> holds one node"))?;
     Ok(RawScreen {
         theme,
         menu,
         units,
+        shortcuts,
         root,
     })
 }
@@ -437,16 +607,46 @@ fn check(name: &str, raw: RawScreen, namespaces: &[String]) -> Result<Screen, St
         Some("dp") => Units::Dp,
         Some(other) => return Err(format!("{name}: units {other:?} is \"gui\" or \"dp\"")),
     };
+    let mut shortcuts = BTreeMap::new();
+    for (chord, action) in &raw.shortcuts {
+        let chord = Chord::parse(name, chord)?;
+        check_action(name, "shortcut action", action)?;
+        if shortcuts.insert(chord, action.clone()).is_some() {
+            return Err(format!("{name}: shortcut is set twice"));
+        }
+    }
     let mut count = 0;
     let mut ids = BTreeSet::new();
     let root = check_node(name, raw.root, 1, namespaces, &mut count, &mut ids, false)?;
+    if autofocus_count(&root) > 1 {
+        return Err(format!(
+            "{name}: a screen has at most one code_editor or text_field with autofocus"
+        ));
+    }
     Ok(Screen {
         id: String::new(),
         theme: raw.theme,
         menu: raw.menu,
         units,
+        shortcuts,
         root,
     })
+}
+
+/// How many nodes of `node` ask for the focus when the screen opens.
+fn autofocus_count(node: &Node) -> usize {
+    usize::from(node.autofocus) + node.children.iter().map(autofocus_count).sum::<usize>()
+}
+
+/// An action id (`[a-z0-9_]`, 1 to 32 characters): a button's action or a shortcut's.
+fn check_action(name: &str, what: &str, action: &str) -> Result<(), String> {
+    if (1..=32).contains(&action.len()) && only(action, b"_") {
+        Ok(())
+    } else {
+        Err(format!(
+            "{name}: {what} {action:?} is [a-z0-9_] of 1 to 32 characters"
+        ))
+    }
 }
 
 /// `s` is non-empty and every byte is `[a-z0-9]` or one of `extra`.
@@ -642,9 +842,10 @@ fn check_node(
         check_bind(name, bind, namespaces, in_template)?;
     }
     if let Some(visible) = &raw.visible {
-        if !in_template
-            || !(visible == "item" || visible.starts_with("item.") || visible.starts_with("model."))
-        {
+        // In a list template only its entry's `item.` binds and the model are read; anywhere
+        // else a node may follow a `model.`, `@editor.` or attachment bind.
+        let item = visible == "item" || visible.starts_with("item.");
+        if (in_template && !(item || visible.starts_with("model."))) || (!in_template && item) {
             return Err(format!(
                 "{name}: visible needs an item or model bind inside a list template"
             ));
@@ -653,6 +854,11 @@ fn check_node(
     }
     if let Some(selected) = &raw.selected {
         check_bind(name, selected, namespaces, in_template)?;
+    }
+    if raw.autofocus && !matches!(kind, NodeKind::CodeEditor | NodeKind::TextField) {
+        return Err(format!(
+            "{name}: only a code_editor or text_field has autofocus"
+        ));
     }
     if raw.clickable {
         if raw.id.is_none() {
@@ -669,6 +875,16 @@ fn check_node(
             return Err(format!(
                 "{name}: a {} takes its own clicks: it is not clickable",
                 kind.name()
+            ));
+        }
+    }
+    if let Some(action) = &raw.action {
+        if !matches!(action.as_str(), "save" | "cut_line") {
+            return Err(format!("{name}: action {action:?} is save or cut_line"));
+        }
+        if kind != NodeKind::Button && !raw.clickable {
+            return Err(format!(
+                "{name}: action belongs on a button or a clickable node"
             ));
         }
     }
@@ -788,6 +1004,8 @@ fn check_node(
         selected: raw.selected,
         visible: raw.visible,
         indent: raw.indent,
+        autofocus: raw.autofocus,
+        action: raw.action,
         style: props,
         children,
     })

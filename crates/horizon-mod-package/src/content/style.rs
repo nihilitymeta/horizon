@@ -73,6 +73,8 @@ pub const ALIGN: &[&str] = &["start", "center", "end", "stretch"];
 /// `direction`: which way a panel or a list lays its children out (a row is always across, a column
 /// down; a list goes down unless it says `row`).
 pub const DIRECTION: &[&str] = &["column", "row"];
+/// `caret_style`: a code_editor's caret, a thin bar or a block over the next character.
+pub const CARET_STYLES: &[&str] = &["bar", "block"];
 
 /// The properties any node of a screen may set in its own style, not a theme's: the layout (a
 /// theme gives looks, a screen file gives the layout) and the looks the Script terminal needs
@@ -165,6 +167,8 @@ fn kind_of(element: &str, prop: &str) -> Option<Kind> {
         ("code_editor", prop) if CODE_EDITOR_COLORS.contains(&prop) => Color,
         // Spaces a Tab inserts and a tab stop is wide.
         ("code_editor", "tab_size") => Int,
+        // The caret, a thin bar or a block over the next character.
+        ("code_editor", "caret_style") => Keyword(CARET_STYLES),
         _ => return None,
     })
 }

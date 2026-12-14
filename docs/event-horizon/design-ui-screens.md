@@ -20,6 +20,25 @@ Layout uses flexbox. Use `grow` to fill remaining space and `shrink` where the
 layout can contract. Screens default to GUI pixels. `units: "dp"` uses
 density-independent pixels; menus with inventory slots use GUI pixels.
 
+## Editor controls
+
+A `code_editor` or `text_field` may set `"autofocus": true` (one per screen) so typing starts
+as soon as the screen opens. Any node may set `"visible": "<bind>"`: while the bind reads a
+nonzero number the node and its subtree are laid out and drawn; a missing, zero or nonnumeric
+value omits them. Outside a list template the bind can be `model.*`, `@editor.*` (for example
+`@editor.dirty`, the `[modified]` marker) or a synced attachment field; inside a template it
+reads `item.*` or `model.*`.
+
+A button or clickable node may set `"action": "save"` or `"action": "cut_line"` to run that
+built-in action on the focused (or first) code editor instead of sending a `ui_screen_action`
+press. A `save` click sends the same multipart `ui_screen_save` as Ctrl+S.
+
+A screen may declare `"shortcuts": { "<chord>": "<action>" }`, with `ctrl`, `alt` and `shift`
+in any combination around one key (`ctrl+x`, `up`, `ctrl+shift+f`). Declared chords take
+precedence over the editor's own bindings. `save` and `cut_line` run on the focused editor;
+any other action id reaches the mod as `ui_screen_action`'s `button` (for example `exit`,
+`history_prev`, `find`). A code editor's `caret_style` style is `bar` (the default) or `block`.
+
 ## Lua and player input
 
 Request the [players power](lua-modding.md#write-powers) for screen writes.
