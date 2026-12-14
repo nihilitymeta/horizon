@@ -11,10 +11,16 @@ fn a_client_keeps_at_most_4096_holders_and_warns_once_per_connection() {
     assert!(admits_holder(&maps, Holder::Entity(4095), &mut warned));
     maps.insert(Holder::Entity(4095), ());
     assert!(!warned);
-    assert!(admits_holder(&maps, Holder::Entity(7), &mut warned), "a known holder still applies");
+    assert!(
+        admits_holder(&maps, Holder::Entity(7), &mut warned),
+        "a known holder still applies"
+    );
     assert!(!admits_holder(&maps, Holder::Entity(4096), &mut warned));
     assert!(warned);
     assert!(!admits_holder(&maps, Holder::Entity(4097), &mut warned));
-    assert!(admits_holder(&maps, Holder::Entity(9), &mut warned), "a known holder still applies");
+    assert!(
+        admits_holder(&maps, Holder::Entity(9), &mut warned),
+        "a known holder still applies"
+    );
     assert_eq!(maps.len(), 4096);
 }

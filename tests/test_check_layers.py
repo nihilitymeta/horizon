@@ -65,7 +65,8 @@ def cargo_packages(source="game", target="cosmetics", *, path=False, rename=None
         subprocess.run(["cargo", "generate-lockfile", "--offline"], cwd=root, check=True,
                        capture_output=True, text=True)
         lock = (root / "Cargo.lock").read_bytes()
-        with mock.patch.object(check_layers, "ROOT", root):
+        # This temporary workspace has no checkout-specific compiler configuration.
+        with mock.patch.object(check_layers, "ROOT", root), mock.patch.dict(os.environ, RUSTFLAGS=""):
             packages = check_layers.metadata(root / "Cargo.toml")
         if (root / "Cargo.lock").read_bytes() != lock:
             raise AssertionError("the layer check changed Cargo.lock")

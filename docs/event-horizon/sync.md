@@ -58,7 +58,7 @@ second parent is upstream, which `tools/merge_base.py` needs).
 
 **Fork-owned files** are listed in [tools/fork_owned.txt](../../tools/fork_owned.txt), one line each:
 
-- `ours <file>`: a file the fork rewrote (README, AGENTS.md, CONTRIBUTING.md, `docs/README.md`, `rust-toolchain.toml`).
+- `ours <file>`: a file the fork rewrote (see the list in `tools/fork_owned.txt`).
   The merge keeps our version and does not look at upstream's. When upstream changes one of them in a way the fork
   wants, copy that by hand.
 - `prune <pattern>`: a path the fork removed (the roadmap, the modding book, upstream's release and CI-runner docs,
@@ -182,7 +182,7 @@ Run these before the sync is pushed, and again after any fix. Each one proves a 
 | `python3 tools/check_public_tree.py --range <target branch>..HEAD` | no game jar, class, asset, decompiled source or `.local` file is in the commits being added. Run without arguments to check the tree as it is. |
 | `python3 tools/check_mod_api_wire.py` | every `Wire` declaration in the API generator's templates is one the rule allows. |
 | `python3 tools/check_mod_vocabulary_state.py` | every process-global declaration in `horizon-mod-vocab` has a written reason. A stale ownership page fails it; `--write-doc` regenerates the page. |
-| `python3 -m unittest discover -s tests` | the Python unit tests. `pr_ready.py` runs them too. |
+| `python3 -m unittest discover -s tests -t .` | the Python unit tests. `pr_ready.py` runs them too. |
 
 Read the failures before you change anything. A check that fails on a line the sync did not touch
 is a finding about the branch as it was, and the sync report should say so.
@@ -203,6 +203,21 @@ Our changes to files upstream owns are kept as small and additive as possible, s
 little. Each one is listed here with why it is there; a sync that touches one of these files checks
 the matching line first.
 
+- `tests/test_ci_concurrency.py`: the fork keeps only the offline YAML helper used by the remaining
+  tooling tests. Keep this version on sync; pruning it breaks imports in `tests/test_prebuilt_game.py`.
+- `tools/pr_ready.py`, `tests/test_pr_ready.py`, `tests/__init__.py`: use `origin/main` and the Rust pin,
+  discover tests as `tests.*` while supporting sibling helpers, and report skipped parity checks locally.
+- `tests/test_check_layers.py`, `tests/test_pr_ready.py`: isolate scratch Cargo fixtures from
+  compiler flags that rely on configuration found only in the checkout.
+- `docs/README.md` is the author index. [Engine reference](../engine/README.md) links to shared
+  subsystems. Preserve the locations read by Rust, Cargo and tooling (notably `docs/api/`,
+  `docs/modding/examples/`, `docs/parity/`, `docs/hosting.md` and the generated command lists).
+  The separate Lua examples repository is not an input to an engine build or test.
+- `crates/horizon-addresses/src/lib.rs`, `crates/horizon-mod-registry/tests/submit.rs` and
+  `crates/horizon-mod-package/src/index/native.rs`: native mod base commits are checked against
+  `main` in the Event Horizon repository. Keep the registry fixture aligned with the default branch.
+- `docs/event-horizon/tracking.md`: the fork uses Linear for development. Keep
+  public issues linked to EVE tickets; archived sync reports can retain old names.
 - `crates/horizon-mod-vocab/src/host/living.rs`: `LivingBackend::entity_living`, one declaration after
   the trait opens. It gives the `EntityRef::living` handle its backend, so a Lua mod can reach a living
   handle from an entity (`spawn_mob` returns one).

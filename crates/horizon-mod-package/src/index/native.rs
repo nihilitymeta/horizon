@@ -2,8 +2,7 @@
 use super::Facts;
 use std::{collections::BTreeMap, io::Read, path::Path};
 
-/// Where the prebuilt game is released: one `prebuilt-<commit>` prerelease per build of Event Horizon's
-/// `engine-work` (Diverges from upstream, which has none).
+/// Repository for Event Horizon's `prebuilt-<commit>` game archives.
 pub const PREBUILT_REPO: &str = "nihilitymeta/horizon";
 
 /// Every prebuilt archive's name starts with this. The `v<N>` is the package layout the launcher

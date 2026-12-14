@@ -39,9 +39,9 @@ and some are waiting for Ludovic:
 | Signed checksums on releases | **Live** for new releases (#1011): the `release` environment holds the key, and its public half is in `release-keys.txt` (#1023). Releases from before then are unsigned. |
 | Signed prebuilt native-mod builds | **Being built** (#11859): horizon-mods' `native-builds` environment (deployable from `main` only) holds `NATIVE_BUILD_SIGNING_KEY`, a key of its own, never the release key, because the registry compiles other people's code there. Its public half is in `native-build-keys.txt`. Each signature covers the build's request key (target, base commit, each mod's file SHA-256), its target and the archive's SHA-256 (`horizon_release_sign::native_build`), so it can't pass for another set's file or for a release. `tools/ci/sign_native_build.sh` signs with OpenSSL. |
 | Launchers and servers checking signatures | **Live** (#1014): a release the launcher (for the game and for itself) or `horizon-server update` downloads is installed only when its signed checksums match, or, for a release from before signing, when its SHA-256 matches the one pinned in `legacy-releases.txt` ("Signed updates", below). `horizon-server update --archive FILE --version NAME` installs a local archive, such as the owner's own build, without checking a release signature or pinned checksum. |
-| Smoke test and release-blocker before publishing | **Live**: since 2026-10-23 every release is the latest at once (one channel, Ludovic's decision), so it is published only after its smoke test passed and while no `release-blocker` is open. The 6-hour beta of the old Alpha, then stable flow (#1012) is gone. |
+| Smoke test and release-blocker before publishing | **Gone**: they belonged to upstream's release train, which this fork removed. A release exists only when someone pushes an `eh-v*` tag or starts the `event horizon release` workflow (docs/event-horizon/releases.md). |
 | Reports marked suspicious | **Partly**: the scan of Discord for agents does it. Kira's issues do it once its pull request merges. |
-| Code owners' review of the pipeline | **Not yet**: `.github/CODEOWNERS` and its protection (#1015) wait for the App, below. Until then pipeline changes merge like any other once `verify` passes. |
+| Code owners' review of the pipeline | **None**: this fork has no CODEOWNERS file, so a change to the workflow, the signing tools or the key lists is reviewed by hand. |
 | Agents on their own GitHub App | **Not yet**: prepared, waiting for Ludovic to create it. Agents still use his account. |
 | Mac mini releases from a clean checkout | **Waiting to merge** (#1024): see "What this doesn't solve". |
 
@@ -54,10 +54,9 @@ and some are waiting for Ludovic:
 - **`verify` always runs.** Labels no longer start the checks, and the required `verify` job has no condition, so
   the only `verify` a change can have is one that ran. Main requires it, from GitHub Actions only, for everyone,
   admins included.
-- **Checked before it is published.** Every release is published as the latest, which launchers and servers
-  install by themselves, so the release run publishes it only after its smoke test passed (the game started and
-  drew a world on the Mac mini) and only while no issue labelled `release-blocker` is open; otherwise nothing is
-  published.
+- **Published by hand.** Every release is published as the latest, which launchers and servers install by
+  themselves. No automatic gate (a smoke test, a `release-blocker` issue) stands before it any more: the person who
+  pushes the `eh-v*` tag is the check.
 - **Signed updates.** Each release carries a list of its files' checksums, signed with Horizon's release key. The
   launcher (for the game and for itself) and `horizon-server update` check that signature against the public key
   built into them, then check the download against the list. Anything unsigned, signed with another key, signed
@@ -182,9 +181,6 @@ pull requests switch each client over.
 
 ## What still needs Ludovic
 
-- **Approving pipeline changes** (rare): a pull request touching a file in `.github/CODEOWNERS`.
-- **Holding releases back or speeding one up**, from his phone if he likes. Label an issue `release-blocker` to
-  hold every release until it is closed; label a pull request `release-now` to release it as soon as it merges.
 - **Creating the GitHub App**: one link, "Create GitHub App", then "Install". His login, his clicks.
 - **Fork pull requests**: their checks run only after a maintainer approves them, and they run on the Mac mini only
   after a maintainer has read them and added `run-parity`.
@@ -197,9 +193,8 @@ pull requests switch each client over.
 Hashes identify bytes; they do not certify safe code.
 
 - **Code that merges is code that ships.** Signing proves a build came from Horizon's pipeline, not that the code
-  is good. Against a bad change, the safety nets are the checks and harnesses, review, the release smoke test and
-  the release-blocker label. Since the single channel there is no 6-hour beta: a change reaches every player
-  within minutes of merging.
+  is good. Against a bad change, the safety nets are the checks and harnesses and review. A release is cut by hand,
+  so a change reaches players only when someone tags it.
 - **Until agents switch to the App**, they still work with Ludovic's own account, so nothing technical tells his
   actions from theirs. Code owners' reviews are switched on together with the App.
 - **The Mac mini** builds the macOS release and also runs pull requests' parity checks: a pull request from this

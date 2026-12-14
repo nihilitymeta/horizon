@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
 """mdBook preprocessor: the mod SDK reference's tables, rendered from what the code publishes, never kept by hand.
 
-- `{{#sdk-assets}}`: the files of an `sdk-<build id>` release, from the list the publish job refuses to release
-  without (`tools/ci/nightly.py`, `SDK_ASSETS`).
+- `{{#sdk-assets}}`: the files of an `sdk-<build id>` release, from the list a published SDK must hold
+  without (`tools/sdk_legs.py`, `SDK_ASSETS`).
 - `{{#sdk-routes}}`: which compiled slices each launcher route fetches, from the SDK's input list
   (`crates/horizon-mod-package/src/sdk/inputs.json`).
-- `{{#sdk-hosts}}`: the computers an SDK is built for, from the packing legs (`nightly.py`, `SDK_LEGS`).
+- `{{#sdk-hosts}}`: the computers an SDK is built for, from the packing legs (`tools/sdk_legs.py`, `SDK_LEGS`).
 - `{{#sdk-surface}}`: the record kinds of `surface.json`, each with its id form and how many this commit has, from
   this checkout's own export (`horizon-stage surface`).
 
@@ -47,7 +47,6 @@ PER_TARGET = ("runtime", "api", "engine")
 TARGETS = {
     "x86_64-unknown-linux-gnu": "Linux, x86-64",
     "x86_64-pc-windows-gnu": "Windows, x86-64",
-    "aarch64-apple-darwin": "macOS, Apple silicon",
 }
 
 ROUTES = {
@@ -195,14 +194,14 @@ def chapters(items):
 
 def preprocess(context, book):
     root = Path(context["root"]).resolve().parents[1]
-    # As a package, the way the tests import it: run as a script, nightly.py puts tools/ first on
-    # the path, which would shadow tests/ modules of the same name.
+    # As a package, the way the tests import it: tools/ first on the path would shadow tests/ modules of the
+    # same name.
     if str(root) not in sys.path:
         sys.path.append(str(root))
-    from tools.ci import nightly
+    from tools import sdk_legs
     render = {
-        "{{#sdk-assets}}": lambda: assets(nightly.SDK_ASSETS),
-        "{{#sdk-hosts}}": lambda: hosts(nightly.SDK_LEGS),
+        "{{#sdk-assets}}": lambda: assets(sdk_legs.SDK_ASSETS),
+        "{{#sdk-hosts}}": lambda: hosts(sdk_legs.SDK_LEGS),
         "{{#sdk-routes}}": lambda: routes(json.loads((root / INPUTS.relative_to(ROOT)).read_text())),
         "{{#sdk-surface}}": lambda: surface(export_surface(root)),
     }

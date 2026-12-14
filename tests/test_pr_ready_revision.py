@@ -57,7 +57,7 @@ class RevisionOrchestration(unittest.TestCase):
                         patch.object(pr_ready, "rust_version", return_value="1.99.0"), \
                         patch.object(pr_ready, "old_rust", return_value=None), \
                         patch.object(pr_ready, "suggested_label", return_value="skip-release"), \
-                        patch.object(pr_ready.release_train, "exporters", return_value=[]), \
+                        patch.object(pr_ready.release_paths, "exporters", return_value=[]), \
                         patch("sys.argv", ["pr_ready.py", "--quick"]), \
                         contextlib.redirect_stdout(io.StringIO()) as output, \
                         contextlib.redirect_stderr(io.StringIO()):

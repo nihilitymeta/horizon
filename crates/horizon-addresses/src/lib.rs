@@ -23,7 +23,7 @@ pub const GITHUB_REPOSITORIES: &str = "https://github.com/";
 /// The GitHub repository whose [`HORIZON_GITHUB_BRANCH`] is trusted for prebuilt native-mod base commits.
 pub const HORIZON_GITHUB_REPO: &str = "nihilitymeta/horizon";
 /// Its trunk: the branch a base commit must descend from.
-pub const HORIZON_GITHUB_BRANCH: &str = "engine-work";
+pub const HORIZON_GITHUB_BRANCH: &str = "main";
 
 /// Horizon's license and issue tracker, offered by the official build's Mods screen.
 pub const LICENSE: &str = "https://gitlab.com/horizon-rust/horizon/-/blob/main/LICENSE";

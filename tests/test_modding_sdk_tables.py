@@ -8,27 +8,26 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.append(str(ROOT / "tools"))
 
 import modding_sdk_tables as tables  # noqa: E402
-from tools.ci import nightly  # noqa: E402
+from tools import sdk_legs  # noqa: E402
 
 
 class SdkTablesTests(unittest.TestCase):
     def test_every_published_asset_is_in_the_assets_table(self):
-        text = tables.assets(nightly.SDK_ASSETS)
-        for name in nightly.SDK_ASSETS:
+        text = tables.assets(sdk_legs.SDK_ASSETS)
+        for name in sdk_legs.SDK_ASSETS:
             self.assertIn(f"`{name}`", text)
 
     def test_an_asset_of_an_unknown_kind_fails(self):
         with self.assertRaises(ValueError):
-            tables.assets(nightly.SDK_ASSETS + ("debug-symbols.tar.xz",))
+            tables.assets(sdk_legs.SDK_ASSETS + ("debug-symbols.tar.xz",))
 
     def test_the_hosts_say_which_have_a_server(self):
-        legs = (("x86_64-unknown-linux-gnu", ""), ("x86_64-unknown-linux-gnu", "-server"),
-                ("x86_64-pc-windows-gnu", ""), ("aarch64-apple-darwin", ""))
-        text = tables.hosts(legs)
+        text = tables.hosts(sdk_legs.SDK_LEGS)
         self.assertIn("| Linux, x86-64 | `x86_64-unknown-linux-gnu` | yes | yes |", text)
-        self.assertIn("| macOS, Apple silicon | `aarch64-apple-darwin` | yes | no |", text)
+        self.assertIn("| Windows, x86-64 | `x86_64-pc-windows-gnu` | yes | no |", text)
+        self.assertNotIn("darwin", text)
         with self.assertRaises(ValueError):
-            tables.hosts(legs + (("riscv64gc-unknown-linux-gnu", ""),))
+            tables.hosts(sdk_legs.SDK_LEGS + (("riscv64gc-unknown-linux-gnu", ""),))
 
     def test_the_routes_come_from_the_input_list(self):
         text = tables.routes(json.loads(tables.INPUTS.read_text()))

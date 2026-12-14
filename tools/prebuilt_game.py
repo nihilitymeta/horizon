@@ -1070,29 +1070,10 @@ def index(dist: Path, nightly: str | None, previous: tuple[str, Path] | None = N
          *(["--previous", previous[0], str(previous[1])] if previous else [])], cwd=ROOT)
 
 
-def authorize(commit: str) -> None:
-    """Publication requires this exact main commit's successful required push runs, not a nearby green head."""
-    if __package__:
-        from . import release_train as train
-    else:
-        import release_train as train
-
-    if not re.fullmatch(r"[0-9a-f]{40}", commit) or head() != commit:
-        sys.exit("SDK publication requires the checkout's full lowercase commit SHA")
-    run(["git", "merge-base", "--is-ancestor", commit, "refs/remotes/origin/main"], cwd=ROOT)
-    for workflow in ("checks", "parity-main"):
-        if not train.passed_on(workflow, commit):
-            sys.exit(f"SDK publication refused: {workflow} has not passed on main at {commit}")
-    if os.environ.get("RELEASES_PAUSED") == "1":
-        sys.exit("SDK publication refused: RELEASES_PAUSED is set")
-    if blockers := train.open_blockers():
-        sys.exit(f"SDK publication refused: release-blocker issues {blockers} are open")
-
-
 def validate_release(dist: Path, commit: str) -> None:
     """Check every compiled slice's exact identity and inventory before signing. Never execute archive contents."""
     sys.path.insert(0, str(ROOT))
-    from tools.ci.nightly import SDK_ARCHIVES, SDK_LEGS
+    from tools.sdk_legs import SDK_ARCHIVES, SDK_LEGS
 
     expected = set(SDK_ARCHIVES) | {"sdk.json"}
     actual = {path.name for path in dist.iterdir()}
@@ -1236,15 +1217,10 @@ def main() -> None:
     index_parser.add_argument("--nightly", help="the Nightly name that ships this build")
     index_parser.add_argument("--previous", nargs=2, metavar=("BUILD", "DIFF"),
                               help="the SDK published before this one, and the surface diff against it")
-    authorize_parser = commands.add_parser("authorize")
-    authorize_parser.add_argument("commit")
     validate_parser = commands.add_parser("validate-release")
     validate_parser.add_argument("dist", type=Path)
     validate_parser.add_argument("commit")
     args = parser.parse_args()
-    if args.command == "authorize":
-        authorize(args.commit)
-        return
     if args.command == "validate-release":
         validate_release(args.dist.resolve(), args.commit)
         return
