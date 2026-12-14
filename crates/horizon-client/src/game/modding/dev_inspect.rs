@@ -64,7 +64,10 @@ impl Game<'_> {
                 put_attachments(&mut tag, &self.player_state.attachments.to_nbt());
             }
             Target::Guest(conn) => {
-                let map = self.lan.as_mut().and_then(|h| h.hub.guests.attachments_mut(conn));
+                let map = self
+                    .lan
+                    .as_mut()
+                    .and_then(|h| h.hub.guests.attachments_mut(conn));
                 if let Some(map) = map {
                     put_attachments(&mut tag, &map.to_nbt());
                 }
@@ -105,7 +108,10 @@ mod tests {
     fn selector_ids_are_empty_when_it_does_not_parse_or_names_nothing() {
         with_guests(|game| {
             assert!(game.dev_select_ids("@e[").is_empty());
-            assert!(game.dev_select_ids("@e[type=minecraft:pig,tag=no_such_tag]").is_empty());
+            assert!(
+                game.dev_select_ids("@e[type=minecraft:pig,tag=no_such_tag]")
+                    .is_empty()
+            );
         });
     }
 
@@ -145,12 +151,14 @@ mod tests {
             let plain = game.dev_entity_nbt(cow).expect("a spawned cow is saved");
             assert!(!plain.contains_key(&ATTACHMENTS_KEY.into()));
 
-            let stored: horizon_core::nbt::Compound =
-                [("demo:mark".into(), Tag::Int(7))].into();
+            let stored: horizon_core::nbt::Compound = [("demo:mark".into(), Tag::Int(7))].into();
             game.entity_attachments
                 .insert(41, Attachments::from_nbt(stored.clone()));
             let dev = game.dev_entity_nbt(cow).expect("a spawned cow is saved");
-            assert_eq!(dev.get(&ATTACHMENTS_KEY.into()), Some(&Tag::Compound(stored)));
+            assert_eq!(
+                dev.get(&ATTACHMENTS_KEY.into()),
+                Some(&Tag::Compound(stored))
+            );
         });
     }
 
@@ -164,7 +172,8 @@ mod tests {
         use horizon_client::motion::PlayerMotion;
         use horizon_mod_runtime::attachments::ATTACHMENTS_KEY;
         with_guests(|game| {
-            game.player = Some(PlayerMotion::new(game.motion, horizon_core::geometry::Vec3::ZERO).unwrap());
+            game.player =
+                Some(PlayerMotion::new(game.motion, horizon_core::geometry::Vec3::ZERO).unwrap());
             crate::game::native_entity_refs::tests::bind_local_player(game, 20, 123);
             let me = game.entity(20).unwrap();
             let empty = game.dev_entity_nbt(me).expect("the host player is saved");
@@ -172,7 +181,10 @@ mod tests {
 
             game.player_state.attachments.read_saved_over(stored(7));
             let dev = game.dev_entity_nbt(me).expect("the host player is saved");
-            assert_eq!(dev.get(&ATTACHMENTS_KEY.into()), Some(&Tag::Compound(stored(7))));
+            assert_eq!(
+                dev.get(&ATTACHMENTS_KEY.into()),
+                Some(&Tag::Compound(stored(7)))
+            );
             // The vanilla read of the player (`/data get entity` of it) has no attachments: the
             // dev read is where a mod's player map shows.
             let vanilla = game.entity_nbt(me).expect("the host player is saved");
@@ -186,12 +198,27 @@ mod tests {
         use horizon_mod_runtime::attachments::ATTACHMENTS_KEY;
         with_guests(|game| {
             let guest = game.player(12).unwrap().entity();
-            assert!(!game.dev_entity_nbt(guest).expect("guest 12 is saved").contains_key(&ATTACHMENTS_KEY.into()));
+            assert!(
+                !game
+                    .dev_entity_nbt(guest)
+                    .expect("guest 12 is saved")
+                    .contains_key(&ATTACHMENTS_KEY.into())
+            );
 
             // Not acting: the guest row's own map.
-            game.lan.as_mut().unwrap().hub.guests.attachments_mut(12).unwrap().read_saved_over(stored(8));
+            game.lan
+                .as_mut()
+                .unwrap()
+                .hub
+                .guests
+                .attachments_mut(12)
+                .unwrap()
+                .read_saved_over(stored(8));
             let outside = game.dev_entity_nbt(guest).expect("guest 12 is saved");
-            assert_eq!(outside.get(&ATTACHMENTS_KEY.into()), Some(&Tag::Compound(stored(8))));
+            assert_eq!(
+                outside.get(&ATTACHMENTS_KEY.into()),
+                Some(&Tag::Compound(stored(8)))
+            );
             let vanilla = game.entity_nbt(guest).expect("guest 12 is saved");
             assert!(!vanilla.contains_key(&ATTACHMENTS_KEY.into()));
 
@@ -200,14 +227,25 @@ mod tests {
                 .as_guest(12, |game| game.dev_entity_nbt(guest))
                 .unwrap()
                 .expect("guest 12 is saved during its turn");
-            assert_eq!(inside.get(&ATTACHMENTS_KEY.into()), Some(&Tag::Compound(stored(8))));
+            assert_eq!(
+                inside.get(&ATTACHMENTS_KEY.into()),
+                Some(&Tag::Compound(stored(8)))
+            );
             // After the turn the map is back on the row.
             let after = game.dev_entity_nbt(guest).expect("guest 12 is saved");
-            assert_eq!(after.get(&ATTACHMENTS_KEY.into()), Some(&Tag::Compound(stored(8))));
+            assert_eq!(
+                after.get(&ATTACHMENTS_KEY.into()),
+                Some(&Tag::Compound(stored(8)))
+            );
 
             // Another guest with no attachments has no key.
             let other = game.player(13).unwrap().entity();
-            assert!(!game.dev_entity_nbt(other).expect("guest 13 is saved").contains_key(&ATTACHMENTS_KEY.into()));
+            assert!(
+                !game
+                    .dev_entity_nbt(other)
+                    .expect("guest 13 is saved")
+                    .contains_key(&ATTACHMENTS_KEY.into())
+            );
         });
     }
 
@@ -218,12 +256,29 @@ mod tests {
         with_guests(|game| {
             let outer = game.player(12).unwrap().entity();
             let inner = game.player(13).unwrap().entity();
-            game.lan.as_mut().unwrap().hub.guests.attachments_mut(12).unwrap().read_saved_over(stored(9));
-            game.lan.as_mut().unwrap().hub.guests.attachments_mut(13).unwrap().read_saved_over(stored(10));
+            game.lan
+                .as_mut()
+                .unwrap()
+                .hub
+                .guests
+                .attachments_mut(12)
+                .unwrap()
+                .read_saved_over(stored(9));
+            game.lan
+                .as_mut()
+                .unwrap()
+                .hub
+                .guests
+                .attachments_mut(13)
+                .unwrap()
+                .read_saved_over(stored(10));
             game.as_guest(12, |game| {
                 // Guest 12 is the acting one: its map is the player's.
                 let own = game.dev_entity_nbt(outer).unwrap();
-                assert_eq!(own.get(&ATTACHMENTS_KEY.into()), Some(&Tag::Compound(stored(9))));
+                assert_eq!(
+                    own.get(&ATTACHMENTS_KEY.into()),
+                    Some(&Tag::Compound(stored(9)))
+                );
                 game.as_guest(13, |game| {
                     // Guest 12 is swapped out, its map held by the outer turn: its handle does not
                     // resolve here, so neither read gives its data (and so no attachments).
@@ -231,7 +286,10 @@ mod tests {
                     assert_eq!(game.dev_entity_nbt(outer), None);
                     // Guest 13 is acting now.
                     let acting = game.dev_entity_nbt(inner).unwrap();
-                    assert_eq!(acting.get(&ATTACHMENTS_KEY.into()), Some(&Tag::Compound(stored(10))));
+                    assert_eq!(
+                        acting.get(&ATTACHMENTS_KEY.into()),
+                        Some(&Tag::Compound(stored(10)))
+                    );
                 })
                 .unwrap();
             })
@@ -244,7 +302,10 @@ mod tests {
     fn level_dimension_is_the_overworld_id_of_a_loaded_level() {
         with_guests(|game| {
             let level = game.list_levels()[0];
-            assert_eq!(game.dev_level_dimension(level).as_deref(), Some("minecraft:overworld"));
+            assert_eq!(
+                game.dev_level_dimension(level).as_deref(),
+                Some("minecraft:overworld")
+            );
         });
     }
 }

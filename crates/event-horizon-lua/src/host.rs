@@ -22,8 +22,8 @@ use mlua::{Error, Function, Lua, Table, Value};
 use crate::budget;
 use crate::declare::{
     self, BehaviorRecord, BlockEntityTypeRecord, BlockRecord, ClientCommandRecord, CommandRecord,
-    Declaration, EntityPartAiRecord, FluidRecord, GoalRecord, ItemRecord, ListenerOptions, PartKind,
-    PartRecord,
+    Declaration, EntityPartAiRecord, FluidRecord, GoalRecord, ItemRecord, ListenerOptions,
+    PartKind, PartRecord,
 };
 #[cfg(test)]
 use crate::discover::ENTRY;

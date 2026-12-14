@@ -1106,8 +1106,13 @@ fn entity_part_replace_goals_and_body_rotation_reach_entity_part() {
 
 #[test]
 fn entity_part_rejects_invalid_replace_goals_and_body_rotation() {
-    assert!(declared("horizon.entity_part(\"minecraft:pig\", { replace_goals = \"yes\" })").is_err());
-    assert!(declared("horizon.entity_part(\"minecraft:pig\", { body_rotation = \"spinning\" })").is_err());
+    assert!(
+        declared("horizon.entity_part(\"minecraft:pig\", { replace_goals = \"yes\" })").is_err()
+    );
+    assert!(
+        declared("horizon.entity_part(\"minecraft:pig\", { body_rotation = \"spinning\" })")
+            .is_err()
+    );
     assert!(
         declared(
             "horizon.entity_part(\"minecraft:pig\", { body_rotation = { mode = \"frozen\", degrees_per_tick = 5 } })"

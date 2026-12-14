@@ -908,7 +908,8 @@ impl Game<'_> {
         );
         let names = native_tags::game_tag_names(
             items,
-            loot.as_deref().map(|l| l as &dyn horizon_world::loot::LootTags),
+            loot.as_deref()
+                .map(|l| l as &dyn horizon_world::loot::LootTags),
             datapacks,
         );
         native_tags::mint_tag_names(names.iter().map(String::as_str));
@@ -957,11 +958,8 @@ impl Game<'_> {
         let items = tables
             .as_ref()
             .map_or_else(|| self.res.items(), |tables| &tables.items);
-        let parts = self.prepare_parts(
-            items,
-            &pack_files(&tables),
-            datapack_registries.as_ref(),
-        )?;
+        let parts =
+            self.prepare_parts(items, &pack_files(&tables), datapack_registries.as_ref())?;
         let overlay = pack_files(&tables);
         let kept = self
             .lan
