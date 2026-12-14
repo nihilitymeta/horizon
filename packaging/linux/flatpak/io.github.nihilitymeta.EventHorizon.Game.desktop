@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Event Horizon
+Comment=Minecraft: Java Edition 26.3, rewritten in Rust
+Exec=horizon-client
+Icon=io.github.nihilitymeta.EventHorizon
+Terminal=false
+Categories=Game;
+# Gives the game's window, which the launcher starts, its icon. Not a menu entry: the launcher is.
+StartupWMClass=horizon
+NoDisplay=true

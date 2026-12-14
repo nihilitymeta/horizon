@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>io.github.nihilitymeta.EventHorizon</id>
+  <name>Event Horizon</name>
+  <summary>Minecraft: Java Edition 26.3, rewritten in Rust</summary>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>LGPL-3.0-or-later</project_license>
+  <developer id="io.github.nihilitymeta">
+    <name>nihilitymeta</name>
+  </developer>
+  <description>
+    <p>Event Horizon is Minecraft: Java Edition 26.3 rewritten in Rust, with a Luau mod host. This is its launcher: it installs and prepares the game and starts it.</p>
+    <p>The game's data is built on your computer from Minecraft's own files. Sign in with a Microsoft account that owns Minecraft: Java Edition to play.</p>
+  </description>
+  <launchable type="desktop-id">io.github.nihilitymeta.EventHorizon.desktop</launchable>
+  <url type="homepage">https://github.com/nihilitymeta/horizon</url>
+  <url type="bugtracker">https://github.com/nihilitymeta/horizon/issues</url>
+  <categories>
+    <category>Game</category>
+  </categories>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="@VERSION@" date="@DATE@"/>
+  </releases>
+</component>
