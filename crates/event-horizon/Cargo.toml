@@ -20,6 +20,7 @@ horizon-game = { path = "../horizon-game", default-features = false }
 horizon-mod-host = { path = "../horizon-mod-host", default-features = false }
 horizon-mod-api = { path = "../horizon-mod-api" }
 horizon-mod-package = { path = "../horizon-mod-package", default-features = false }
+horizon-navigation = { path = "../horizon-navigation" }
 horizon-guest-stack = { path = "../horizon-guest-stack" }
 event-horizon-lua = { path = "../event-horizon-lua" }
 event-horizon-dev-tools = { path = "../event-horizon-dev-tools" }

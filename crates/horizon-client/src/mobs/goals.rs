@@ -86,9 +86,10 @@ impl Clone for Box<dyn Goal> {
         self.box_clone()
     }
 }
+#[macro_export]
 macro_rules! goal_clone {
     () => {
-        fn box_clone(&self) -> Box<dyn crate::mobs::goals::Goal> {
+        fn box_clone(&self) -> Box<dyn $crate::mobs::goals::Goal> {
             Box::new(self.clone())
         }
     };

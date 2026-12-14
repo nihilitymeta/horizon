@@ -4,11 +4,17 @@ version = "0.1.0"
 edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
-description = "Immutable navigation profiles (evaluator, body size, abilities, path maluses) and their request keys, with no dependency beyond the standard library"
+description = "Platform navigation: immutable profiles, section planners, steering and the engine goal integration that keeps them out of the engine"
 
-# Pure data on purpose: the navigation layer keys its caches by these profiles, so it must not pull in the engine,
-# the world or the protocol crates. Keep this list empty.
+# The engine owns the goal-registration seam and its public types; this platform crate supplies the planners and
+# opt-in behaviours. It may depend on the engine, never the other way around.
 [dependencies]
+horizon-client-lib = { path = "../horizon-client-lib", default-features = false }
+horizon-core = { path = "../horizon-core" }
+horizon-world = { path = "../horizon-world" }
+
+[dev-dependencies]
+horizon-client-lib = { path = "../horizon-client-lib", default-features = false, features = ["testing"] }
 
 [lints]
 workspace = true

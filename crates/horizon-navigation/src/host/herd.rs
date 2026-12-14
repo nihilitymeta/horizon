@@ -13,15 +13,16 @@
 //! herd's centre, so the herd spreads and regroups instead of standing in a knot.
 //!
 //! Left out for now: schooling fish, and a settings screen switch (the toggle belongs to the Horizon layer, which cannot call the engine).
-use super::goals::{Cx, Goal, MOVE, goal_clone};
 use super::nav_intent::VanillaNavigation;
-use super::{Mob, Seen};
-use horizon_core::geometry::{Aabb, Vec3};
-use horizon_navigation::{
+use crate::{
     AlarmParams, EvaluatorKind, GroupKey, LeaderState, MAX_NEIGHBOR_RADIUS, NavigationIntent,
     NavigationProfile, NavigationProfileId, NavigationService, NeighborGrid, NeighborState,
     ProfileRegistry, Steering, SteeringParams, drift_target, steer,
 };
+use horizon_client_lib::goal_clone;
+use horizon_client_lib::mobs::goals::{Cx, Goal, MOVE};
+use horizon_client_lib::mobs::{Mob, Seen};
+use horizon_core::geometry::{Aabb, Vec3};
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicU8, Ordering};
 
@@ -364,16 +365,20 @@ impl Goal for HerdAlarm {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::mobs::world::with_built_test_world;
+    use horizon_client_lib::mobs::world::with_built_test_world;
     use std::sync::Arc;
 
-    fn shelf(world: &mut crate::world::World, registry: &horizon_world::registry::BlockRegistry) {
+    fn shelf(
+        world: &mut horizon_client_lib::world::World,
+        registry: &horizon_world::registry::BlockRegistry,
+    ) {
         let grass = registry.default_state("minecraft:grass_block").unwrap();
         for cx in -3..3 {
             for cz in -3..3 {
-                world
-                    .chunks
-                    .insert((cx, cz), Arc::new(crate::chunk::Chunk::empty(cx, cz)));
+                world.chunks.insert(
+                    (cx, cz),
+                    Arc::new(horizon_client_lib::chunk::Chunk::empty(cx, cz)),
+                );
             }
         }
         for x in -16..=16 {
@@ -395,7 +400,7 @@ mod tests {
             .iter()
             .map(|&(i, x, z)| {
                 Mob::new(i, kind.clone(), Vec3::new(x, 64.0, z), 0.0)
-                    .seen(None, &crate::items::Items::empty())
+                    .seen(None, &horizon_client_lib::items::Items::empty())
             })
             .collect();
         let mut out = None;
@@ -405,7 +410,7 @@ mod tests {
             let mut goal = HerdMovement::new(id);
             goal.forced = forced;
             goal.wait = 0;
-            let mut damage = crate::health::TestLevel::new(0);
+            let mut damage = horizon_client_lib::health::TestLevel::new(0);
             let mut events = Vec::new();
             let mut cx = Cx {
                 w,
@@ -448,14 +453,14 @@ mod tests {
         let Some(kind) = kind else { return };
         let seen = vec![
             Mob::new(1, kind.clone(), Vec3::new(2.5, 64.0, 0.5), 0.0)
-                .seen(None, &crate::items::Items::empty()),
+                .seen(None, &horizon_client_lib::items::Items::empty()),
         ];
         with_built_test_world(&seen, shelf, |w, _| {
             let mut m = Mob::new(5, kind.clone(), Vec3::new(0.5, 64.0, 0.5), 0.0);
             m.on_ground = true;
             let mut goal = HerdMovement::new(5);
             goal.forced = true;
-            let mut damage = crate::health::TestLevel::new(0);
+            let mut damage = horizon_client_lib::health::TestLevel::new(0);
             let mut events = Vec::new();
             let mut cx = Cx {
                 w,
@@ -493,7 +498,10 @@ mod tests {
     fn it_does_nothing_while_off() {
         // The process-wide switch is off by default, and a goal that is not forced reads it.
         assert!(!enabled());
-        assert_eq!(walk(5, &[(1, 12.5, 0.5)], false), Some(None));
+        let Some(walked) = walk(5, &[(1, 12.5, 0.5)], false) else {
+            return;
+        };
+        assert_eq!(walked, None);
     }
 
     /// The block a sheep with id 5 at (0.5, 64, 0.5) runs to when `others` (id, x, z, panicking) are around, and
@@ -509,11 +517,11 @@ mod tests {
             .map(|&(i, x, z, panicking)| {
                 let mut o = Mob::new(i, kind.clone(), Vec3::new(x, 64.0, z), 0.0);
                 o.ai.panicking = panicking;
-                o.seen(None, &crate::items::Items::empty())
+                o.seen(None, &horizon_client_lib::items::Items::empty())
             })
             .collect();
         let mut out = None;
-        let build = move |world: &mut crate::world::World,
+        let build = move |world: &mut horizon_client_lib::world::World,
                           registry: &horizon_world::registry::BlockRegistry| {
             shelf(world, registry);
             if wall {
@@ -531,7 +539,7 @@ mod tests {
             let mut goal = HerdAlarm::new(5);
             goal.forced = true;
             goal.wait = 0;
-            let mut damage = crate::health::TestLevel::new(0);
+            let mut damage = horizon_client_lib::health::TestLevel::new(0);
             let mut events = Vec::new();
             let mut cx = Cx {
                 w,
@@ -561,21 +569,18 @@ mod tests {
 
     #[test]
     fn calm_far_or_hidden_neighbours_cause_no_alarm() {
-        assert_eq!(
-            flight(&[(9, 5.5, 0.5, false)], false),
-            Some((None, false)),
-            "not panicking"
-        );
-        assert_eq!(
-            flight(&[(9, 30.5, 0.5, true)], false),
-            Some((None, false)),
-            "beyond twelve blocks"
-        );
-        assert_eq!(
-            flight(&[(9, 6.5, 0.5, true)], true),
-            Some((None, false)),
-            "behind a wall"
-        );
+        let Some(calm) = flight(&[(9, 5.5, 0.5, false)], false) else {
+            return;
+        };
+        assert_eq!(calm, (None, false), "not panicking");
+        let Some(far) = flight(&[(9, 30.5, 0.5, true)], false) else {
+            return;
+        };
+        assert_eq!(far, (None, false), "beyond twelve blocks");
+        let Some(hidden) = flight(&[(9, 6.5, 0.5, true)], true) else {
+            return;
+        };
+        assert_eq!(hidden, (None, false), "behind a wall");
     }
 
     #[test]
@@ -587,14 +592,14 @@ mod tests {
         let Some(kind) = kind else { return };
         let mut o = Mob::new(9, kind.clone(), Vec3::new(5.5, 64.0, 0.5), 0.0);
         o.ai.panicking = true;
-        let seen = vec![o.seen(None, &crate::items::Items::empty())];
+        let seen = vec![o.seen(None, &horizon_client_lib::items::Items::empty())];
         with_built_test_world(&seen, shelf, |w, _| {
             let mut m = Mob::new(5, kind.clone(), Vec3::new(0.5, 64.0, 0.5), 0.0);
             m.on_ground = true;
             let mut goal = HerdAlarm::new(5);
             goal.forced = true;
             goal.refractory = REFRACTORY_LOOKS;
-            let mut damage = crate::health::TestLevel::new(0);
+            let mut damage = horizon_client_lib::health::TestLevel::new(0);
             let mut events = Vec::new();
             let mut cx = Cx {
                 w,

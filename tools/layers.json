@@ -45,7 +45,7 @@
     "cargo-horizon-mod": "tool",
     "horizon-anticheat": "platform",
     "horizon-chat-filter": "platform",
-    "horizon-navigation": "engine",
+    "horizon-navigation": "platform",
     "horizon-dualsense": "platform",
     "horizon-hdr": "platform",
     "horizon-mcp": "platform",

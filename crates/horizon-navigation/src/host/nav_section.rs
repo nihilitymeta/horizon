@@ -3,14 +3,14 @@
 //! Every cell is classified by the vanilla `Finder` for a body built from the profile, so the artifact and the local
 //! evaluator share one source of truth for what is a wall. Only a section whose chunk is loaded is built: nothing here
 //! loads terrain. The passable table is the profile's own: a kind with a negative malus is a kind it cannot occupy.
-use super::MobWorld;
-use super::path::{Evaluator, Finder, PATH_TYPES, PathMob, PathType};
-use horizon_core::geometry::Vec3;
-use horizon_navigation::{
+use crate::{
     Abilities, Body, CELLS, CorridorError, CorridorNode, EDGE, EvaluatorKind, NO_COMPONENT,
     NavigationProfile, ProfileFlags, SectionArtifact, SectionGraph, SectionPos, SectionSource,
     cell_index, plan_corridor,
 };
+use horizon_client_lib::mobs::MobWorld;
+use horizon_client_lib::mobs::path::{Evaluator, Finder, PATH_TYPES, PathMob, PathType};
+use horizon_core::geometry::Vec3;
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -23,8 +23,6 @@ fn evaluator(kind: EvaluatorKind) -> Evaluator {
         EvaluatorKind::Amphibious => Evaluator::Amphibious {
             prefers_shallow: false,
         },
-        // `EvaluatorKind` is non-exhaustive: a kind added later is served by the ground evaluator until it has one.
-        _ => Evaluator::Walk,
     }
 }
 
@@ -211,21 +209,22 @@ pub fn next_waypoint(
 #[cfg(test)]
 pub(super) mod tests {
     use super::*;
-    use crate::mobs::world::with_built_test_world;
-    use horizon_navigation::NavigationProfile;
+    use crate::NavigationProfile;
+    use horizon_client_lib::mobs::world::with_built_test_world;
     use std::sync::Arc;
 
-    pub(in crate::mobs) fn shelf(
-        world: &mut crate::world::World,
+    pub(crate) fn shelf(
+        world: &mut horizon_client_lib::world::World,
         registry: &horizon_world::registry::BlockRegistry,
     ) {
         let grass = registry.default_state("minecraft:grass_block").unwrap();
         let stone = registry.default_state("minecraft:stone").unwrap();
         for cx in -1..2 {
             for cz in -1..2 {
-                world
-                    .chunks
-                    .insert((cx, cz), Arc::new(crate::chunk::Chunk::empty(cx, cz)));
+                world.chunks.insert(
+                    (cx, cz),
+                    Arc::new(horizon_client_lib::chunk::Chunk::empty(cx, cz)),
+                );
             }
         }
         for x in -16..32 {
@@ -240,16 +239,17 @@ pub(super) mod tests {
     }
 
     /// A floor 112 blocks long (sections -1 to 5) and one section wide, for routes that need several hops.
-    pub(in crate::mobs) fn wide_shelf(
-        world: &mut crate::world::World,
+    pub(crate) fn wide_shelf(
+        world: &mut horizon_client_lib::world::World,
         registry: &horizon_world::registry::BlockRegistry,
     ) {
         let grass = registry.default_state("minecraft:grass_block").unwrap();
         for cx in -1..6 {
             for cz in -1..2 {
-                world
-                    .chunks
-                    .insert((cx, cz), Arc::new(crate::chunk::Chunk::empty(cx, cz)));
+                world.chunks.insert(
+                    (cx, cz),
+                    Arc::new(horizon_client_lib::chunk::Chunk::empty(cx, cz)),
+                );
             }
         }
         for x in -16..96 {
@@ -305,7 +305,7 @@ pub(super) mod tests {
 
     #[test]
     fn the_portal_graph_of_a_real_section_walks_around_a_pillar_and_links_to_its_neighbour() {
-        use horizon_navigation::{Body, Face, NO_COMPONENT, SectionGraph, link_sections};
+        use crate::{Body, Face, NO_COMPONENT, SectionGraph, link_sections};
         let ground = NavigationProfile::builder("ns:g", EvaluatorKind::Ground)
             .build()
             .unwrap();

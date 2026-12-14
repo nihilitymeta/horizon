@@ -72,12 +72,9 @@ mod type_attributes;
 pub use neutral_anger::{
     adopt_anger_end, anger_left, persistent_anger, resume_anger, settle_anger_end,
 };
-pub mod herd;
 mod hit_attempt;
 mod knockback;
 pub mod nav;
-pub mod nav_intent;
-pub mod nav_section;
 pub mod nether;
 pub mod observe;
 pub mod observe_wire;
@@ -87,6 +84,7 @@ pub mod part_goals;
 pub mod path;
 pub mod phantom;
 pub mod piglin;
+pub mod platform_goals;
 pub mod player_selection;
 pub mod polar_bear;
 pub mod rabbit;
@@ -135,6 +133,9 @@ pub mod wolf;
 
 #[cfg(test)]
 mod invisible_follow_tests;
+#[cfg(any(test, feature = "testing"))]
+pub mod world;
+#[cfg(not(any(test, feature = "testing")))]
 mod world;
 pub use world::{TargetInfo, VisualShape, single_player_pos, visual_clip, visual_shape};
 pub mod dragon_contacts;

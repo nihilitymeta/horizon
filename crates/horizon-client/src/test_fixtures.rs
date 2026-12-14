@@ -4,6 +4,7 @@
 //! movement tables takes seconds in a debug build, and a test that did it
 //! for itself spent most of its time there. Tests only read these, so one
 //! copy serves them all; each test still builds its own `World` over it.
+#![cfg_attr(not(test), allow(dead_code))]
 use crate::{
     assets::{Assets, RenderAssets},
     blocks::BlockFacts,

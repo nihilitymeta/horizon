@@ -1,5 +1,7 @@
 //! Shared item-data producer for tests and standalone probes, not a runtime API.
 
+#![cfg_attr(not(test), allow(dead_code))]
+
 use std::{collections::BTreeMap, path::Path, sync::Arc};
 
 use horizon_world::{

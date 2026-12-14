@@ -6,11 +6,11 @@
 //! (`SharedField`) are served by the vanilla planner and say so in the status. `Hierarchical` (and `Auto` for a far
 //! goal) first plans a corridor over the loaded sections and heads for a waypoint along it, with the vanilla A* refining
 //! the stretch; with no corridor it is the vanilla A* straight to the goal.
-use super::{Mob, MobWorld};
-use horizon_navigation::{
+use crate::{
     NavigationIntent, NavigationService, NavigationStatus, NavigationTarget, PlannerPolicy,
     ProfileRegistry,
 };
+use horizon_client_lib::mobs::{Mob, MobWorld};
 
 /// Serves intents for one mob, in one tick, with vanilla navigation.
 pub struct VanillaNavigation<'a, 'w> {
@@ -118,14 +118,11 @@ impl NavigationService for VanillaNavigation<'_, '_> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::mobs::EntityRandom;
-    use crate::mobs::allay::register;
-    use crate::mobs::world::with_test_world;
+    use crate::{EvaluatorKind, NavigationProfile, NavigationProfileId, NavigationTarget};
+    use horizon_client_lib::mobs::allay::register;
+    use horizon_client_lib::mobs::world::with_test_world;
     use horizon_core::geometry::Vec3;
-    use horizon_core::random::LegacyRandom;
-    use horizon_navigation::{
-        EvaluatorKind, NavigationProfile, NavigationProfileId, NavigationTarget,
-    };
+    use horizon_core::random::{EntityRandom, LegacyRandom};
     use std::sync::Arc;
 
     fn registry() -> (ProfileRegistry, NavigationProfileId) {
@@ -212,8 +209,8 @@ mod tests {
 
     #[test]
     fn a_hierarchical_intent_heads_for_a_corridor_waypoint_and_falls_back_without_one() {
-        use crate::mobs::nav_section::tests::wide_shelf as shelf;
-        use crate::mobs::world::with_built_test_world;
+        use crate::host::nav_section::tests::wide_shelf as shelf;
+        use horizon_client_lib::mobs::world::with_built_test_world;
         let (registry, profile) = registry();
         let mut kind = None;
         with_built_test_world(&[], shelf, |_, types| {

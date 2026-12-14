@@ -9,7 +9,7 @@ use super::{
         Breed, Cx, Float, FollowParent, Goal, LookAtPlayer, MOVE, Panic, RandomLookAround, Stroll,
         Tempt, goal_clone, reduced,
     },
-    herd::HerdMovement,
+    platform_goals::{self, GoalSet},
 };
 use horizon_core::geometry::Vec3;
 use horizon_core::geometry::trig::Mth;
@@ -221,7 +221,7 @@ pub fn register(m: &mut Mob) {
     g.add(1, RunAroundLikeCrazy::new());
     g.add(2, Breed::new(1.0));
     g.add(4, FollowParent::new(1.0));
-    g.add(6, HerdMovement::new(id));
+    platform_goals::add_to(g, GoalSet::EquineMovement, species, id);
     g.add(6, Stroll::avoiding_water(0.7));
     g.add(7, LookAtPlayer::new(6.0));
     g.add(8, RandomLookAround::default());

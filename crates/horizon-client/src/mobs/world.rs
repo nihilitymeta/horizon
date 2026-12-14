@@ -894,11 +894,8 @@ mod end_ambient_light_tests;
 /// Runs `f` with an empty overworld (`others` its mobs) and the mob types,
 /// both from the extracted vanilla data; false, without running it, when
 /// that data is missing.
-#[cfg(test)]
-pub(crate) fn with_test_world(
-    others: &[Seen],
-    f: impl FnOnce(&MobWorld<'_>, &super::MobTypes),
-) -> bool {
+#[cfg(any(test, feature = "testing"))]
+pub fn with_test_world(others: &[Seen], f: impl FnOnce(&MobWorld<'_>, &super::MobTypes)) -> bool {
     with_built_test_world(others, |_, _| {}, f)
 }
 /// A test's level random (`Level.random`), seeded.
@@ -907,8 +904,8 @@ pub(crate) fn level_random(seed: i64) -> horizon_core::random::LevelRandom {
     horizon_core::random::LevelRandom::for_level(horizon_core::random::LegacyRandom::new(seed))
 }
 /// `with_test_world` with `build` placing blocks first.
-#[cfg(test)]
-pub(crate) fn with_built_test_world(
+#[cfg(any(test, feature = "testing"))]
+pub fn with_built_test_world(
     others: &[Seen],
     build: impl FnOnce(&mut crate::world::World, &horizon_world::registry::BlockRegistry),
     f: impl FnOnce(&MobWorld<'_>, &super::MobTypes),
@@ -916,8 +913,8 @@ pub(crate) fn with_built_test_world(
     with_built_test_world_rules(others, true, true, build, f)
 }
 /// `with_built_test_world` with the `mob_griefing` game rule the world reports.
-#[cfg(test)]
-pub(crate) fn with_built_test_world_rules(
+#[cfg(any(test, feature = "testing"))]
+pub fn with_built_test_world_rules(
     others: &[Seen],
     mob_griefing: bool,
     mob_drops: bool,
@@ -931,8 +928,8 @@ pub(crate) fn with_built_test_world_rules(
     run_test_world(resources, others, mob_griefing, mob_drops, build, f)
 }
 /// The same mob world loaded from a content mod's resource root.
-#[cfg(test)]
-pub(crate) fn with_resource_test_world(
+#[cfg(any(test, feature = "testing"))]
+pub fn with_resource_test_world(
     root: &std::path::Path,
     others: &[Seen],
     mob_griefing: bool,
@@ -950,7 +947,7 @@ pub(crate) fn with_resource_test_world(
 /// What every mob test world reads from its resource root. Tests only read
 /// it (each builds its own `World` over it), so the vanilla root's copy is
 /// loaded once per test process: the load took most of a mob test's time.
-#[cfg(test)]
+#[cfg(any(test, feature = "testing"))]
 struct TestResources {
     assets: crate::assets::Assets,
     facts: BlockFacts,
@@ -962,7 +959,7 @@ struct TestResources {
     collision: std::sync::Arc<BlockCollisionRegistry<'static>>,
     suffocation: horizon_world::suffocation::SuffocationRegistry<'static>,
 }
-#[cfg(test)]
+#[cfg(any(test, feature = "testing"))]
 impl TestResources {
     /// `None` when `root` has no prepared vanilla data.
     fn load(root: &std::path::Path) -> Option<Self> {
@@ -1022,7 +1019,7 @@ impl TestResources {
     }
 }
 /// Runs `f` over a fresh `World` (`build` places its blocks) on `resources`.
-#[cfg(test)]
+#[cfg(any(test, feature = "testing"))]
 fn run_test_world(
     resources: &TestResources,
     others: &[Seen],

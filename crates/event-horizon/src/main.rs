@@ -15,6 +15,7 @@ fn main() {
     horizon_guest_stack::prepare_main();
     std::hint::black_box(&GAME_IDENTITY);
     horizon_mod_host::exit_if_compile_child();
+    horizon_navigation::register();
     let startup = horizon_client::entry::prepare();
     // An Event Horizon server never lets a vanilla Java client join: its mods use menus, screens and
     // attachments a vanilla client cannot read.
