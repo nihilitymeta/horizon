@@ -184,10 +184,7 @@ impl Game<'_> {
     pub(super) fn player_give_levels(&mut self, player: PlayerRef, levels: i32) -> bool {
         let mut within = false;
         let valid = self.native_player_write(player, |game| {
-            within = game
-                .experience
-                .level
-                .saturating_add(levels)
+            within = game.experience.level.saturating_add(levels)
                 <= horizon_client::entities::MAX_EXPERIENCE_LEVEL;
             if within {
                 game.give_levels(levels);
@@ -342,7 +339,8 @@ mod tests {
             game.experience.progress = 0.0;
             assert!(game.player_give_experience_points(player, i32::MAX as u32));
             assert!(
-                game.experience.progress.is_finite() && (0.0..1.0).contains(&game.experience.progress),
+                game.experience.progress.is_finite()
+                    && (0.0..1.0).contains(&game.experience.progress),
                 "progress {}",
                 game.experience.progress
             );
@@ -364,14 +362,23 @@ mod level_cap_tests {
             crate::game::native_entity_refs::tests::bind_local_player(game, 20, 123);
             let player = game.player(123).unwrap();
             game.experience.level = 1_000_000 - 2;
-            assert!(!game.player_give_levels(player, 3), "1,000,001 is past the cap");
+            assert!(
+                !game.player_give_levels(player, 3),
+                "1,000,001 is past the cap"
+            );
             assert_eq!(game.experience.level, 1_000_000 - 2);
-            assert!(game.player_give_levels(player, 2), "exactly 1,000,000 is allowed");
+            assert!(
+                game.player_give_levels(player, 2),
+                "exactly 1,000,000 is allowed"
+            );
             assert_eq!(game.experience.level, 1_000_000);
             assert!(!game.player_give_levels(player, 1));
             assert!(!game.player_give_levels(player, i32::MAX));
             assert_eq!(game.experience.level, 1_000_000);
-            assert!(game.player_give_levels(player, -10), "negative amounts take levels off");
+            assert!(
+                game.player_give_levels(player, -10),
+                "negative amounts take levels off"
+            );
             assert_eq!(game.experience.level, 1_000_000 - 10);
         });
     }

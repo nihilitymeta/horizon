@@ -1059,7 +1059,10 @@ impl Guest {
     }
     /// Whether the guest's play epoch has the UI screen channel negotiated (a vanilla client never offers it).
     pub fn negotiated_ui_screen(&self) -> bool {
-        crate::raw_payloads::negotiated(self.sender.payload_transport(), horizon_protocol::ui_screen::CHANNEL)
+        crate::raw_payloads::negotiated(
+            self.sender.payload_transport(),
+            horizon_protocol::ui_screen::CHANNEL,
+        )
     }
     /// Passages to hold or forget (arismoko/horizon#3775), if the guest is on a Horizon client, the only
     /// one that reads them, and placed or held (a hand-over's arrival is sent its chunks,

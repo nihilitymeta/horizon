@@ -4257,15 +4257,33 @@ pub(super) mod tests {
                 assert_eq!(got.len(), columns.len());
                 for (i, (got, want)) in got.iter().zip(&expected).enumerate() {
                     match want {
-                        Some(y) => assert_eq!(*got, ColumnHeight { available: true, y: *y }, "column {i}"),
-                        None => assert_eq!(*got, ColumnHeight { available: false, y: 0 }, "column {i}"),
+                        Some(y) => assert_eq!(
+                            *got,
+                            ColumnHeight {
+                                available: true,
+                                y: *y
+                            },
+                            "column {i}"
+                        ),
+                        None => assert_eq!(
+                            *got,
+                            ColumnHeight {
+                                available: false,
+                                y: 0
+                            },
+                            "column {i}"
+                        ),
                     }
                 }
                 assert_eq!(got[1], got[3]);
                 assert!(!got[2].available);
             }
             let many = vec![[0, 0]; super::MAX_HEIGHT_COLUMNS + 1];
-            assert!(level.heights(game, &many, Heightmap::WorldSurface).is_none());
+            assert!(
+                level
+                    .heights(game, &many, Heightmap::WorldSurface)
+                    .is_none()
+            );
         });
     }
 

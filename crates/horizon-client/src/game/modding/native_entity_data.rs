@@ -341,7 +341,9 @@ mod tests {
         assert!(!tag_fits(&[], &tag(257)));
         assert!(!tag_fits(&[], &tag(40_000)));
         // 64 tags of 256 bytes is exactly 16 KiB; one more byte is over.
-        let full: Vec<String> = (0..64).map(|i| format!("{i:03}{}", "x".repeat(253))).collect();
+        let full: Vec<String> = (0..64)
+            .map(|i| format!("{i:03}{}", "x".repeat(253)))
+            .collect();
         assert_eq!(full.iter().map(String::len).sum::<usize>(), 16 * 1024);
         assert!(!tag_fits(&full, "z"));
         assert!(tag_fits(&full[..63], &tag(256)));
