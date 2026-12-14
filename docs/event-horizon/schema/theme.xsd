@@ -94,6 +94,9 @@
       <xs:attribute name="number" type="color"/>
       <xs:attribute name="comment" type="color"/>
       <xs:attribute name="tab_size" type="int"/>
+      <xs:attribute name="caret_style">
+        <xs:simpleType><xs:restriction base="xs:string"><xs:enumeration value="bar"/><xs:enumeration value="block"/></xs:restriction></xs:simpleType>
+      </xs:attribute>
     </xs:complexType>
   </xs:element>
   <xs:element name="item_slot">

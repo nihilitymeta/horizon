@@ -116,7 +116,10 @@ fn expand_node(
         let children = node
             .children
             .iter()
-            .filter(|child| visible(child, model))
+            // Inside a list entry `visible` is an item/model bind, resolved against the model
+            // here; anywhere else it may be a `model.`, `@editor.` or attachment bind, which the
+            // layout and drawing evaluate with the live values.
+            .filter(|child| entry.is_none() || visible(child, model))
             .map(|child| expand_node(child, model, entry, entries))
             .collect();
         return Node {
@@ -167,6 +170,7 @@ fn expand_node(
         if node.clickable {
             copy.id = node.id.clone();
             copy.clickable = true;
+            copy.action = node.action.clone();
         }
         let index = u32::try_from(i).ok();
         out.children.push(expand_node(&copy, model, index, entries));
@@ -224,6 +228,8 @@ mod tests {
             selected: None,
             visible: None,
             indent: None,
+            autofocus: false,
+            action: None,
             children,
         }
     }
@@ -325,6 +331,7 @@ mod tests {
             theme: None,
             menu: None,
             units: Default::default(),
+            shortcuts: Default::default(),
             root: node(NodeKind::Column, None, vec![list]),
         };
         let out = expand(&screen, &model(3));
@@ -368,6 +375,32 @@ mod tests {
     }
 
     #[test]
+    fn a_visible_bind_outside_a_list_is_left_for_layout_and_drawing() {
+        let mut editor_marker = node(NodeKind::Label, None, vec![]);
+        editor_marker.visible = Some("@editor.dirty".into());
+        let mut model_marker = node(NodeKind::Label, None, vec![]);
+        model_marker.visible = Some("model.flag".into());
+        let screen = Screen {
+            id: "ruby:t".into(),
+            theme: None,
+            menu: None,
+            units: Default::default(),
+            shortcuts: Default::default(),
+            root: node(NodeKind::Column, None, vec![editor_marker, model_marker]),
+        };
+        let out = expand(&screen, &Compound::new());
+        assert_eq!(
+            out.screen.root.children.len(),
+            2,
+            "only a list's template is filtered against the model here"
+        );
+        assert_eq!(
+            out.screen.root.children[0].visible.as_deref(),
+            Some("@editor.dirty")
+        );
+    }
+
+    #[test]
     fn tree_padding_and_visibility_preserve_entry_indices() {
         let mut icon = node(NodeKind::Image, None, vec![]);
         icon.visible = Some("item.open".into());
@@ -380,6 +413,7 @@ mod tests {
             theme: None,
             menu: None,
             units: Default::default(),
+            shortcuts: Default::default(),
             root: node(NodeKind::List, Some("model.files"), vec![row]),
         };
         let out = expand(&screen, &model(3));
@@ -404,6 +438,7 @@ mod tests {
             theme: None,
             menu: None,
             units: Default::default(),
+            shortcuts: Default::default(),
             root: node(NodeKind::List, Some("model.files"), vec![gated]),
         };
         let gated_out = expand(&gated_screen, &model(3));
@@ -418,6 +453,7 @@ mod tests {
             theme: None,
             menu: None,
             units: Default::default(),
+            shortcuts: Default::default(),
             root: node(NodeKind::List, Some("model.files"), vec![flag]),
         };
         let missing = expand(&flag_screen, &model(1));

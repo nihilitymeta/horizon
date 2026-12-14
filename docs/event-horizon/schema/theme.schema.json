@@ -122,7 +122,7 @@
       }
     },
     "code_editor": {
-      "description": "A code editor's colours: its background and text, the gutter's background and numbers (the caret line's number apart), the caret line's fill, the selection, the caret, and one colour per kind of token; and tab_size, the spaces Tab inserts (1 to 8).",
+      "description": "A code editor's colours: its background and text, the gutter's background and numbers (the caret line's number apart), the caret line's fill, the selection, the caret, and one colour per kind of token; tab_size, the spaces Tab inserts (1 to 8); and caret_style, bar (the default) or block.",
       "type": "object",
       "additionalProperties": false,
       "properties": {
@@ -140,7 +140,8 @@
         "string": { "$ref": "#/definitions/color" },
         "number": { "$ref": "#/definitions/color" },
         "comment": { "$ref": "#/definitions/color" },
-        "tab_size": { "$ref": "#/definitions/int" }
+        "tab_size": { "$ref": "#/definitions/int" },
+        "caret_style": { "enum": ["bar", "block"] }
       }
     }
   }

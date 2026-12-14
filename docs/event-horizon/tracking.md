@@ -31,7 +31,10 @@ without an EVE link may still need triage.
    - Isolate every game/launcher run (`mktemp -d` for `HORIZON_HOME`, `--game-dir`, `--offscreen`, per [AGENTS.md](../../AGENTS.md)) so concurrent agents never collide on state, ports, or screens.
    - Keep edits to upstream-owned files minimal and recorded in [sync.md](sync.md#edits-to-upstream-owned-files) to avoid merge conflicts across parallel branches.
 4. **Hand off cleanly:**
-   - Run `python3 tools/pr_ready.py --base origin/main` in your worktree, move the Linear issue to **`In Review`** (or **`Done`** once merged), and attach the PR/branch plus observed check output.
+   - Run `python3 tools/pr_ready.py --base origin/main` in your worktree, then push the branch and open a pull
+     request (`gh pr create`) with the check block. **A PR is the handoff**: it is easier to review than a bare
+     commit or an unlinked branch. Move the Linear issue to **`In Review`** (or **`Done`** once merged) and
+     attach the PR plus the observed check output.
 
 ## Migrated GitHub backlog
 

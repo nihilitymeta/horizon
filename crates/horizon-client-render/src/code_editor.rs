@@ -375,6 +375,85 @@ impl Buffer {
         Some(text)
     }
 
+    /// Ctrl+K: the current line, including its line break, removed to the clipboard as one undo
+    /// step. On the last line the break before it goes instead, so the line still leaves whole.
+    pub fn cut_line(&mut self) -> Option<String> {
+        if self.lines.len() == 1 {
+            if self.lines[0].is_empty() {
+                return None;
+            }
+            self.anchor = Some(Pos::default());
+            self.caret = self.end_of_text();
+            return self.cut();
+        }
+        let line = self.caret.line;
+        if line + 1 < self.lines.len() {
+            self.anchor = Some(Pos { line, col: 0 });
+            self.caret = Pos {
+                line: line + 1,
+                col: 0,
+            };
+        } else {
+            self.anchor = Some(Pos {
+                line: line - 1,
+                col: self.line_chars(line - 1),
+            });
+            self.caret = Pos {
+                line,
+                col: self.line_chars(line),
+            };
+        }
+        self.cut()
+    }
+
+    /// The byte offset of `p` in [`Self::text`].
+    fn offset_of(&self, p: Pos) -> usize {
+        self.lines[..p.line]
+            .iter()
+            .map(|line| line.len() + 1)
+            .sum::<usize>()
+            + byte(&self.lines[p.line], p.col)
+    }
+
+    /// The position of byte `offset` of [`Self::text`] (its end for an offset past the text).
+    fn pos_at(&self, offset: usize) -> Pos {
+        let mut start = 0;
+        for (line, text) in self.lines.iter().enumerate() {
+            let end = start + text.len();
+            if offset <= end {
+                let col = text[..offset - start].chars().count();
+                return Pos { line, col };
+            }
+            start = end + 1;
+        }
+        self.end_of_text()
+    }
+
+    /// Finds the next occurrence of `query` from the end of the selection (or the caret), wrapping
+    /// to the start; selects it and leaves the caret at its end. Whether one was found.
+    pub fn find_next(&mut self, query: &str) -> bool {
+        if query.is_empty() {
+            return false;
+        }
+        let text = self.text();
+        let start = self.selection().map_or_else(
+            || self.offset_of(self.caret),
+            |(_, end)| self.offset_of(end),
+        );
+        let found = text[start..]
+            .find(query)
+            .map(|at| start + at)
+            .or_else(|| text[..start].find(query));
+        let Some(at) = found else {
+            return false;
+        };
+        self.anchor = Some(self.pos_at(at));
+        self.caret = self.pos_at(at + query.len());
+        self.goal = None;
+        self.last = None;
+        true
+    }
+
     pub fn undo(&mut self) -> bool {
         let Some(s) = self.undo.pop() else {
             return false;
@@ -1049,6 +1128,15 @@ impl View {
         self.clamp(buffer, m);
     }
 
+    /// [`Buffer::find_next`] and, when it finds the match, scrolls it into sight.
+    pub fn find_next(&self, buffer: &mut Buffer, m: &Measure, query: &str) -> bool {
+        let found = buffer.find_next(query);
+        if found {
+            self.reveal(buffer, m);
+        }
+        found
+    }
+
     /// The wheel: `lines` notches down (negative up), and `across` notches right.
     pub fn wheel(&self, buffer: &mut Buffer, m: &Measure, lines: f32, across: f32) {
         let step = WHEEL_LINES * self.line / self.unit;
@@ -1215,9 +1303,18 @@ impl View {
             && blink / 500 % 2 == 0
         {
             let text = &buffer.lines[caret.line];
-            let width = (self.face.size() * 0.15).max(1.0);
-            let height = (self.face.size() * 1.15).min(self.line);
-            let cy = top(caret.line) + (self.line - height) / 2.0;
+            let (width, height, cy) = if style.caret_style == "block" {
+                let next = text[byte(text, caret.col)..].chars().next();
+                let width = next.map_or_else(
+                    || self.face.width(m, " ", tab),
+                    |c| self.face.width(m, &c.to_string(), tab),
+                );
+                (width.max(1.0), self.line, top(caret.line))
+            } else {
+                let width = (self.face.size() * 0.15).max(1.0);
+                let height = (self.face.size() * 1.15).min(self.line);
+                (width, height, top(caret.line) + (self.line - height) / 2.0)
+            };
             fill(out, [xs(text, caret.col), cy, width, height], style.caret);
         }
         out.push(Draw::NoScissor);
@@ -1245,6 +1342,49 @@ mod tests {
         assert!(b.dirty());
         assert!(b.undo());
         assert!(!b.dirty(), "undo back to the loaded text is clean");
+    }
+
+    /// Ctrl+K removes the current line, line break included, as one undo step; the last line takes
+    /// the break before it.
+    #[test]
+    fn cut_line_removes_the_line_as_one_undo_step() {
+        let mut b = Buffer::new("one\ntwo\nthree", 4);
+        b.go(Motion::Down(1), false);
+        assert_eq!(b.cut_line().as_deref(), Some("two\n"));
+        assert_eq!(b.text(), "one\nthree");
+        assert_eq!(b.caret(), at(1, 0));
+        assert!(b.undo());
+        assert_eq!(b.text(), "one\ntwo\nthree");
+
+        let mut last = Buffer::new("one\ntwo", 4);
+        last.go(Motion::Finish, false);
+        assert_eq!(last.cut_line().as_deref(), Some("\ntwo"));
+        assert_eq!(last.text(), "one");
+        assert_eq!(last.caret(), at(0, 3));
+        assert!(last.undo());
+        assert_eq!(last.text(), "one\ntwo");
+
+        let mut only = Buffer::new("abc", 4);
+        assert_eq!(only.cut_line().as_deref(), Some("abc"));
+        assert_eq!(only.text(), "");
+        assert!(only.undo());
+        assert_eq!(only.text(), "abc");
+        let mut empty = Buffer::new("", 4);
+        assert_eq!(empty.cut_line(), None);
+    }
+
+    /// Find selects the next match, wraps to the first, and reports when there is none.
+    #[test]
+    fn find_next_selects_each_match_and_wraps() {
+        let mut b = Buffer::new("alpha beta alpha", 4);
+        assert!(b.find_next("alpha"));
+        assert_eq!(b.selection(), Some((at(0, 0), at(0, 5))));
+        assert!(b.find_next("alpha"));
+        assert_eq!(b.selection(), Some((at(0, 11), at(0, 16))));
+        assert!(b.find_next("alpha"), "wraps to the first");
+        assert_eq!(b.selection(), Some((at(0, 0), at(0, 5))));
+        assert!(!b.find_next("gamma"));
+        assert!(!b.find_next(""));
     }
 
     /// Typing, a new line that keeps the indent, word deletes and tab stops, and undo and redo by
@@ -1323,6 +1463,49 @@ mod tests {
         assert_eq!(b.caret(), at(1, 2));
         b.go(Motion::Down(1), false);
         assert_eq!(b.caret(), at(2, 5));
+    }
+
+    /// The caret is a thin bar by default, or a block over the next character when the style asks.
+    #[test]
+    fn a_block_caret_covers_the_next_character() {
+        let atlas =
+            crate::hud::HudAtlas::build(&crate::resource_source::ResourceSource::directory(
+                std::path::Path::new("/nonexistent/horizon-test-assets").to_owned(),
+            ))
+            .unwrap();
+        let m = Measure(&atlas.font);
+        let mut b = Buffer::new("ab", 4);
+        b.click(at(0, 0), false);
+        let view = View::new(
+            [0.0, 0.0, 100.0, 30.0],
+            1.0,
+            Face::Vanilla,
+            Some(20.0),
+            [0.0; 4],
+            &m,
+            b.lines().len(),
+        );
+        let caret_rect = |style: &CodeEditorStyle| {
+            let mut out = Vec::new();
+            view.draw(&mut out, &b, &m, style, "plain", Some(0));
+            out.iter()
+                .find_map(|draw| match draw {
+                    Draw::Look(Look::Shape { rect, fill, .. }) if *fill == style.caret as u32 => {
+                        Some(*rect)
+                    }
+                    _ => None,
+                })
+                .expect("the caret is drawn")
+        };
+        let mut style = CodeEditorStyle::terminal();
+        let bar = caret_rect(&style);
+        assert!(bar[2] < 3.0, "the default caret is a thin bar");
+        style.caret_style = "block";
+        let block = caret_rect(&style);
+        assert!(
+            block[2] > bar[2] * 2.0,
+            "the block covers the character's width: {block:?}"
+        );
     }
 
     /// A 200-line text scrolled to its middle draws only the lines in sight, each numbered in a

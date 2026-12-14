@@ -21,7 +21,9 @@ belongs and which branches are active. This page is only the short rules.
   style: one concept, running code, how to see it in game).
 - After a needed `mod_api` change, regenerate bindings as in [sync.md](sync.md). Regeneration
   follows the change; it does not choose the change.
-- Follow the root [AGENTS.md](../../AGENTS.md) for checks, tracking and commit attribution.
+- Follow the root [AGENTS.md](../../AGENTS.md) for checks, tracking and commit attribution. Hand work off as a
+  pull request: push the branch and open it with `gh pr create` rather than leaving a local commit; PRs are
+  easier to review.
 
 ## Do not
 
