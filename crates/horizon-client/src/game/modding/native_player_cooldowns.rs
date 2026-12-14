@@ -336,7 +336,13 @@ mod group_cap_tests {
     fn a_cooldown_group_must_be_an_identifier_its_ticks_bounded_and_its_groups_capped() {
         with_game(|game| {
             let player = acting_player(game);
-            for bad in ["Not An Id!", "stone", "minecraft:", ":stone", "a\u{e9}:stone"] {
+            for bad in [
+                "Not An Id!",
+                "stone",
+                "minecraft:",
+                ":stone",
+                "a\u{e9}:stone",
+            ] {
                 assert!(!game.player_set_item_cooldown(player, bad, 20), "{bad}");
                 assert!(!game.player_remove_item_cooldown(player, bad), "{bad}");
             }
@@ -349,7 +355,10 @@ mod group_cap_tests {
 
             for i in 0..255 {
                 let group = format!("example:group_{i}");
-                assert!(game.player_set_item_cooldown(player, &group, 100), "{group}");
+                assert!(
+                    game.player_set_item_cooldown(player, &group, 100),
+                    "{group}"
+                );
             }
             assert_eq!(game.cooldowns.remaining().count(), 256);
             assert!(!game.player_set_item_cooldown(player, "example:overflow", 100));

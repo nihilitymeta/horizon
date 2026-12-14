@@ -777,7 +777,10 @@ mod native_setting_tests {
         let list = ModList::parse(text);
         assert!(list.enabled.contains("lua_pack"));
         assert_eq!(
-            list.powers["lua_pack"].iter().map(String::as_str).collect::<Vec<_>>(),
+            list.powers["lua_pack"]
+                .iter()
+                .map(String::as_str)
+                .collect::<Vec<_>>(),
             ["commands", "spawn"]
         );
         assert_eq!(ModList::parse(&list.serialize()), list);

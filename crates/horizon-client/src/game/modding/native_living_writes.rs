@@ -825,10 +825,22 @@ mod tests {
                 })
             };
             assert!(!game.living_set_riptiding(spinner, 20, f32::INFINITY));
-            assert!(!game.living_set_riptiding(spinner, 1201, 8.0), "ticks over 1200");
-            assert!(!game.living_set_riptiding(spinner, -1, 8.0), "ticks below 0");
-            assert!(!game.living_set_riptiding(spinner, 20, 1000.5), "damage over 1000");
-            assert!(!game.living_set_riptiding(spinner, 20, -1.0), "damage below 0");
+            assert!(
+                !game.living_set_riptiding(spinner, 1201, 8.0),
+                "ticks over 1200"
+            );
+            assert!(
+                !game.living_set_riptiding(spinner, -1, 8.0),
+                "ticks below 0"
+            );
+            assert!(
+                !game.living_set_riptiding(spinner, 20, 1000.5),
+                "damage over 1000"
+            );
+            assert!(
+                !game.living_set_riptiding(spinner, 20, -1.0),
+                "damage below 0"
+            );
             assert!(game.living_set_riptiding(spinner, 20, 8.0));
             game.lan_living_flags();
             sync_guests(game);

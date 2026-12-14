@@ -44,10 +44,17 @@ mod tests {
             }
             assert_eq!(game.destroying.len(), 1024);
             game.destroy_block_progress(5000, [0, 64, 0], 4);
-            assert!(!game.destroying.contains_key(&5000), "a new breaker past 1024 is refused");
+            assert!(
+                !game.destroying.contains_key(&5000),
+                "a new breaker past 1024 is refused"
+            );
             assert_eq!(game.destroying.len(), 1024);
             game.destroy_block_progress(1, [9, 64, 9], 6);
-            assert_eq!(game.destroying[&1].0, [9, 64, 9], "an existing breaker still updates");
+            assert_eq!(
+                game.destroying[&1].0,
+                [9, 64, 9],
+                "an existing breaker still updates"
+            );
             assert_eq!(game.destroying.len(), 1024);
 
             // Expiry runs once a tick, not on every call.
@@ -57,7 +64,10 @@ mod tests {
             assert!(game.destroying.contains_key(&1));
             assert!(game.destroying.contains_key(&2));
             game.tick().unwrap();
-            assert!(!game.destroying.contains_key(&1), "the tick expires the old crack");
+            assert!(
+                !game.destroying.contains_key(&1),
+                "the tick expires the old crack"
+            );
         });
     }
 }

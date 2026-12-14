@@ -348,7 +348,9 @@ impl Lua {
     fn check(&self) -> Result<(), String> {
         if let Some(entries) = &self.entries {
             if entries.is_empty() {
-                return Err(format!("{MANIFEST}: [lua].entries must list at least one script"));
+                return Err(format!(
+                    "{MANIFEST}: [lua].entries must list at least one script"
+                ));
             }
             if entries.len() > MAX_LUA_ENTRIES {
                 return Err(format!(
@@ -1313,7 +1315,8 @@ impl Package {
         if let Some(lua) = &self.manifest.lua {
             for script in lua.script_entries() {
                 check_folder_file(root, script)?;
-                let bytes = std::fs::read(root.join(script)).map_err(|e| format!("{script}: {e}"))?;
+                let bytes =
+                    std::fs::read(root.join(script)).map_err(|e| format!("{script}: {e}"))?;
                 files.insert(script.to_owned(), bytes);
             }
         }
@@ -2559,7 +2562,10 @@ issues = \"http://example.org/issues\"
         assert_eq!(pkg.manifest.id, "lua_pack");
         assert!(pkg.manifest.lua.is_some());
 
-        let combined = format!("{toml}[wasm]\ntarget='wasm32-unknown-unknown'\nhash='{}'\n", "a".repeat(64));
+        let combined = format!(
+            "{toml}[wasm]\ntarget='wasm32-unknown-unknown'\nhash='{}'\n",
+            "a".repeat(64)
+        );
         assert!(Manifest::parse(&combined).is_err());
 
         let empty_entries = toml.replace("entries = ['scripts/init.luau']", "entries = []");

@@ -517,15 +517,26 @@ mod motion_bound_tests {
     #[ignore = "daily"]
     fn a_push_past_the_motion_bound_is_refused() {
         with_game(|game| {
-            let kind = game.res.mob_types().get("minecraft:zombie").unwrap().clone();
+            let kind = game
+                .res
+                .mob_types()
+                .get("minecraft:zombie")
+                .unwrap()
+                .clone();
             game.mobs.push(Mob::new(21, kind, Vec3::ZERO, 0.0));
             let entity = game.entity(21).unwrap();
             assert!(!entity.push(game, [1e300, 0.0, 0.0]));
             assert_eq!(entity.velocity(game), Some([0.0, 0.0, 0.0]));
             assert!(entity.push(game, [60.0, 0.0, 0.0]));
-            assert!(!entity.push(game, [60.0, 0.0, 0.0]), "120 blocks a tick is refused");
+            assert!(
+                !entity.push(game, [60.0, 0.0, 0.0]),
+                "120 blocks a tick is refused"
+            );
             assert_eq!(entity.velocity(game), Some([60.0, 0.0, 0.0]));
-            assert!(entity.push(game, [40.0, 0.0, 0.0]), "exactly 100 is accepted");
+            assert!(
+                entity.push(game, [40.0, 0.0, 0.0]),
+                "exactly 100 is accepted"
+            );
             assert_eq!(entity.velocity(game), Some([100.0, 0.0, 0.0]));
         });
     }
