@@ -411,6 +411,7 @@ In order. Sizes: XS under an hour, S a day, M a few days.
       scales the box about its pivot.
     - **Done when:** a resolver test and a real-game F3+B screenshot show a leech's grown arm with a larger box
       that a hit outside the old box now meets.
+      A part scaled to 0 (card 15) has no box: the resolver and its miss rule skip it, covered by a resolver test.
     - **Size:** S. **Depends on:** 2, 3.
 11. **`hit_mode: "limbs"`: only the parts can be hit** (the default for a type with parts)
     - **Task:** For types that ask for it, the client pick, the projectile narrow phase and the server's attack
@@ -451,9 +452,28 @@ to 18 close the gaps decisions 8 to 14 name. Their sizes and contracts are not s
 Contract and an independent "Done when" before promotion.
 
 15. **Hide a part completely**
-    - **Task:** `part_scales` has a `min` of at least 0.1, so a limb can never disappear. Allow a hidden state
-      (scale 0) and let card 10's box follow it, so a severed limb is neither drawn nor hittable.
-    - **Size:** S. **Depends on:** 10 (can be built against a fixture).
+    - **Task:** Let a `part_scales` entry reach scale 0. At 0 the part is hidden: not drawn (nor anything worn or
+      held on it) and not hittable.
+    - **Contract:**
+      - Package: `min` may be 0 (today at least 0.1). A `min` below 0 or above `max` is refused with the file and
+        part named; `max` stays at most 4. `PartScale::scale(value)` is still `clamp(base + per_unit * value, min,
+        max)`, so with `min: 0` a value that drives the result to 0 or below gives exactly 0.0.
+      - Client: a part at scale exactly 0.0 draws nothing on both the GPU-posed and the CPU skin paths, equipment
+        layers included, and no NaN reaches the shader. The existing pose scale may already be enough; if a
+        degenerate matrix gives NaN lighting, skip the part's draw instead.
+      - Hit box (so cards 10 and 15 agree): a part at scale 0 has no box. The resolver and its miss rule skip it,
+        so a hit through the old box lands on the body or on `default_zone`. Server and client read the same
+        synced value.
+      - Lua: no new verb. A synced attachment field drives it, for example `{ "attachment":
+        "parasite_slice:injury", "field": "right_arm_lost", "base": 1.0, "per_unit": -1.0, "min": 0.0, "max": 4.0 }`
+        hides the arm when the field is 1.
+    - **Done when:** package tests accept `min: 0` and refuse `min: -0.1` and `min` above `max` with the part named,
+      and `lua-modding.md`'s key table says "`min` is at least 0, and a scale of 0 hides the part"; a unit test shows
+      `scale()` returns exactly 0.0 for base 1, per_unit -1, value 1, min 0; an offscreen render of a zombie-template
+      mob with `right_arm` at 0 differs from the control only where the arm was, shows no arm pixels, logs no NaN,
+      and hides armor on that arm too; in a real game with a second player, a Lua test mod sets the attachment at
+      runtime and the arm vanishes on the host and on the second client and returns when the value goes back to 0.
+    - **Size:** S. **Depends on:** nothing to build (the box side is card 10).
 16. **Detached limb entity** (umbrella for 16a to 16e; decisions 11 to 14)
     - **Task:** Spawn a limb entity from a severed part. Split below.
     - **Size:** see the split. **Depends on:** 15.
@@ -472,10 +492,29 @@ Contract and an independent "Done when" before promotion.
     - **16e. `limb_model` override key.** S. In the entity type data (`horizon-mod-package`). Depends on: 16b.
     - Shared contract: `LimbData { source_type, part, scale, texture, model_override, spawned_tick }`.
 17. **`living_zone_interact` hook**
-    - **Task:** Resolve the zone for item use on a mob (the `Interact` packet carries a hit location) and fire a
-      server-side, listen-only hook with the zone, part, item and player, so a syringe or disinfectant item can act
-      on one limb.
-    - **Size:** S. **Depends on:** 2.
+    - **Task:** When a player uses an item on a mob whose type has `hit_parts`, resolve which part was clicked and
+      tell Lua, so a syringe or disinfectant item can act on one limb. A new hook because
+      `entity_interact_specific` (entity id, kind, stack, click point, cancel) and `item_interact_mob` (hand, entity
+      id, kind, stack) already exist but name neither the player nor the zone.
+    - **Contract:**
+      - Hook `living_zone_interact`, server side, claimable like `entity_interact_specific` (`contract = "cancel"`).
+        Payload: `entity: LivingRef`, `kind`, `player` (the using player's network id), `hand`, `stack`, `part`,
+        `zone`, `location` (the clicked point, measured from the entity's position, as in
+        `entity_interact_specific`), `cancelled` (answer). A claim swings the hand and ends the click: the item is
+        not consumed and later handlers do not run.
+      - Order: after `entity_interact_specific`, before `native_interact_entity` and `item_interact_mob`.
+      - Resolution: card 2's resolver on the segment from the player's eye to the clicked point, extended by the
+        miss-rule gap constant. A miss takes the nearest part within that gap, else `default_zone`.
+      - Cost: it fires, and the resolver runs, only for a mob whose type has parts. Any other mob pays one empty
+        check.
+    - **Done when:** a unit test with a fixture mob and a stub resolver gives `part = "head"` for a click at the head
+      box, with player, hand and stack filled in; a listener that claims keeps the item and stops later handlers,
+      one that does not lets the click carry on (pattern: `interaction_target_box_tests.rs`); a type without parts
+      neither fires the hook nor calls the resolver (counter test); in a real game with a Lua test mod, from the
+      host window and a LAN guest, a custom item used on the leech's leg and on its head logs the right part, zone,
+      player and hand; `lua-modding.md` documents the hook and the Lua types are regenerated
+      ([sync.md](../sync.md) section 4).
+    - **Size:** S. **Depends on:** 2 (build against a stub resolver and a fixture `HitParts`).
 18. **Goal enable/disable verb**
     - **Task:** Switch a mob's goals on or off from Lua by limb state (a mob without an arm stops attacking). Size
       to be set once the goal-inspection slice of [design-custom-behaviour.md](design-custom-behaviour.md) is
