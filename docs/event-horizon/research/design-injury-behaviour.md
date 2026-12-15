@@ -1,7 +1,7 @@
 # Design: injury-driven mob behaviour (EVE-145, replaces #39)
 
-> **Proposal only.** Not the roadmap. Do not implement from this note alone: see
-> [DIRECTION.md](../DIRECTION.md). Cards are not yet in the Linear Roadmap.
+> **Proposal.** Not the roadmap itself. Do not implement from this note alone: see
+> [DIRECTION.md](../DIRECTION.md). Cards 1 to 9 are Linear Roadmap issues (table below).
 
 Status: design session of 2026-12-15, owner decisions below. Replaces the first framing of
 [#39](https://github.com/nihilitymeta/horizon/issues/39) (custom behaviour that runs instead of vanilla's), which is
@@ -67,17 +67,17 @@ Shared contracts: `PoseMod { part, attachment, field, stride, rotate, offset }` 
 `GoalGate { attachment, field, above }` and `GoalScale { attachment, field, param, base, per_unit, min, max }`
 (cards 5, 6). Each card builds against a fixture of its contract.
 
-| # | Card | Size | Depends on |
-|---|---|---|---|
-| 1 | `pose_mods` schema in `horizon-mod-package` | S | none |
-| 2 | Pose pass in the renderer, after `apply_part_scales` | S | none (fixture `PoseMod`) |
-| 3 | `replace_goals` list form | S | none |
-| 4 | Vanilla goal kinds named from Lua (custom-behaviour card 5) | S | 3 |
-| 5 | Goal gate by attachment (`enabled_when`) | S | 4 |
-| 6 | Goal numbers from an attachment | S | 4 |
-| 7 | `part_scales` and `pose_mods` for a named vanilla type | M | 1, 2 |
-| 8 | Injured cow sample in `horizon-lua-examples` | S | 1 to 7 |
-| 9 | Players: another player's limp | M | 1, 2 |
+| # | Card | Size | Depends on | Issue | Status |
+|---|---|---|---|---|---|
+| 1 | `pose_mods` schema in `horizon-mod-package` | S | none | | EVE-146 | Todo |
+| 2 | Pose pass in the renderer, after `apply_part_scales` | S | none (fixture `PoseMod`) | | EVE-147 | Todo |
+| 3 | `replace_goals` list form | S | none | | EVE-148 | Todo |
+| 4 | Vanilla goal kinds named from Lua (custom-behaviour card 5) | S | 3 | | EVE-149 | Backlog |
+| 5 | Goal gate by attachment (`enabled_when`) | S | 4 | | EVE-150 | Backlog |
+| 6 | Goal numbers from an attachment | S | 4 | | EVE-151 | Backlog |
+| 7 | `part_scales` and `pose_mods` for a named vanilla type | M | 1, 2 | | EVE-152 | Backlog |
+| 8 | Injured cow sample in `horizon-lua-examples` | S | 1 to 7 | | EVE-153 | Backlog |
+| 9 | Players: another player's limp | M | 1, 2 | | EVE-154 | Backlog |
 
 1. **`pose_mods` schema.** Task: a `pose_mods` key on an entity type, at most 16 entries. Each names `part`,
    `attachment`, `field` and up to three effects, each `clamp(base + per_unit * value, min, max)` as `part_scales`
