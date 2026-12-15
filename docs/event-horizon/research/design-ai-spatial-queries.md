@@ -1119,11 +1119,11 @@ Decisions (2026-12-15):
 - **#58 (EVE-22): canceled.** The existing line-of-sight reads cover it; no `horizon.query_los`.
 - **#59 (EVE-23): canceled.** `LevelRef:heights` is the rewrite; no `is_pillared` or `find_viewing_standoff`. A native
   `random_position` and a cave-floor query stay here, unpromoted, until a native goal needs them.
-- **#60 (EVE-24): split by track**, each with its own design session. EVE-24 keeps phase 4 (flow fields and 3D volumes).
-  New Proposals items: EVE-155 (action edges and route repair, 3B to 3D), EVE-156 (tactical planning, phase 5) and
-  EVE-157 (public profile and intent API, optional vanilla-animal realism, phase 6).
+- **#60: split by track**, each with its own design session. The first split (EVE-24, EVE-155, EVE-156, EVE-157) was
+  canceled and recreated the same day as EVE-160 (flow fields and 3D volumes, phase 4), EVE-161 (action edges and route
+  repair, 3B to 3D), EVE-162 (tactical planning, phase 5) and EVE-163 (public API for navigation intents, phase 6).
 - **Nothing from #60 is promoted to the Roadmap yet.**
 
 Later the same day the owner scrapped `LevelRef:heights` (EVE-158) and asked for a fresh design of navigation, herding and
-animal behaviour. That design is [design-animal-behaviour.md](design-animal-behaviour.md) (EVE-159). The #60 split above is
-stale until it is settled.
+animal behaviour. That design is [design-animal-behaviour.md](design-animal-behaviour.md) (EVE-159); the four #60 tracks
+above sit under it and wait for it.

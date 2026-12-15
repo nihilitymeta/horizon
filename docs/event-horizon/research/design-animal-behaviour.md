@@ -4,8 +4,8 @@
 > [DIRECTION.md](../DIRECTION.md). Nothing here is a Linear Roadmap card yet.
 
 Status: opened 2026-12-15, before a design session. Linear: [EVE-159](https://linear.app/eventhorizonlua/issue/EVE-159).
-It starts the navigation and herding design fresh. The earlier #60 split (EVE-24, EVE-155, EVE-156, EVE-157, see
-[design-ai-spatial-queries.md](design-ai-spatial-queries.md)) stays as a record and is stale until this is settled.
+It starts the navigation and herding design fresh. The earlier #60 split (EVE-24, EVE-155, EVE-156, EVE-157) was canceled and recreated as EVE-160 to EVE-163 under
+EVE-159 (see [design-ai-spatial-queries.md](design-ai-spatial-queries.md)).
 `LevelRef:heights` is being removed in EVE-158.
 
 ## Need
@@ -114,5 +114,5 @@ Inputs for the design session, not decisions.
 
 ## Not in scope here
 
-Flow fields, 3D volumes, action edges and tactical planning (EVE-24, EVE-155, EVE-156). They stay Proposals until the
-species definition and perception layers are settled.
+Flow fields, 3D volumes, action edges, tactical planning and the public navigation API (EVE-160 to EVE-163). They stay
+Proposals until the species definition and perception layers are settled.
