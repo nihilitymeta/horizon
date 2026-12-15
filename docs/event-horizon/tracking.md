@@ -43,7 +43,7 @@ do not start it without new demand from a real mod or the owner.
 
 | GitHub | Linear | Scope |
 |---|---|---|
-| [#39](https://github.com/nihilitymeta/horizon/issues/39) | [EVE-21](https://linear.app/eventhorizonlua/issue/EVE-21) | Custom mob behavior |
+| [#39](https://github.com/nihilitymeta/horizon/issues/39) | [EVE-145](https://linear.app/eventhorizonlua/issue/EVE-145) | Injury-driven mob behavior (replaces EVE-21, archived), in Proposals |
 | [#60](https://github.com/nihilitymeta/horizon/issues/60) | [EVE-24](https://linear.app/eventhorizonlua/issue/EVE-24) | 3D navigation and shared flow fields |
 | [#63](https://github.com/nihilitymeta/horizon/issues/63) | [EVE-25](https://linear.app/eventhorizonlua/issue/EVE-25) | Mod-to-mod events |
 | [#89](https://github.com/nihilitymeta/horizon/issues/89) | [EVE-7](https://linear.app/eventhorizonlua/issue/EVE-7) | Hit zones and per-limb hitboxes, in a design session (Proposals) |

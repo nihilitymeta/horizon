@@ -519,7 +519,7 @@ Contract and an independent "Done when" before promotion.
     - **Task:** Switch a mob's goals on or off from Lua by limb state (a mob without an arm stops attacking). Size
       to be set once the goal-inspection slice of [design-custom-behaviour.md](design-custom-behaviour.md) is
       designed.
-    - **Size:** to be set. **Depends on:** EVE-21's design.
+    - **Size:** to be set. **Depends on:** EVE-145's design.
 
 ## Promoted cards (2026-12-14)
 
@@ -549,7 +549,7 @@ Todo means startable now against fixtures; Backlog waits on earlier cards or on 
 | 16d pickup item | EVE-141 | Backlog |
 | 16e `limb_model` | EVE-142 | Backlog |
 | 17 `living_zone_interact` | EVE-143 | Todo |
-| 18 goal enable/disable | not yet: waits on EVE-21's design | |
+| 18 goal enable/disable | not yet: waits on EVE-145's design | |
 
 ## Decisions
 
@@ -566,7 +566,7 @@ The owner answered decisions 1 to 7 on 2026-12-06 and 8 to 14 on 2026-12-14.
 | 7 | Vanilla mobs | **Yes**: a mod may give zones to a vanilla type (card 14), behind a server setting. |
 | 8 | Severing: how far does the engine go? (2026-12-14) | **A detached limb entity**, besides hiding the part and removing its box (cards 15, 16). Per-limb health and state stay in Lua attachments. |
 | 9 | Injecting and disinfecting a body area (2026-12-14) | **Zones for item use**, not only attacks: the resolver runs on item use and a new hook `living_zone_interact` carries the zone (card 17). |
-| 10 | Behaviour when limbs change (2026-12-14) | **Goal enable/disable from Lua**, by limb state (card 18). It overlaps custom mob behaviour (EVE-21), so that design comes first. |
+| 10 | Behaviour when limbs change (2026-12-14) | **Goal enable/disable from Lua**, by limb state (card 18). It overlaps injury-driven mob behaviour (EVE-145, which replaces EVE-21), so that design comes first. |
 | 11 | Where does a limb's model come from? (2026-12-14) | **Auto, with an optional override.** The engine draws the severed part of the source mob's model with its texture and `part_scales` size; a type may set `limb_model` for a hand-made gib or stump cap. A spike (16a) confirms one named part can be drawn alone. |
 | 12 | What is a limb in the engine? (2026-12-14) | **One built-in non-living limb template** (gravity, bounce, friction, despawn timer), spawned by Lua with source type, part, size and velocity. |
 | 13 | Pickup and reattach (2026-12-14) | **A pickup item that remembers its source part.** Reattaching is composed in Lua with `living_zone_interact` (card 17); no engine reattach verb. |
