@@ -12,10 +12,16 @@ still the source of the goal-replacement cards in [design-custom-behaviour.md](d
 
 ## The need
 
-A mob's state on one limb should change how it moves, how it looks while moving, and how it decides. Example: a
+An entity's state on one limb should change how it moves, how it looks while moving, and how it decides. Example: a
 cow with an injured front left leg limps during its walk and run animations, and acts more carefully (slower,
 avoids jumps, flees later or less far). The same mechanism covers a leech with a shrunken leg or a mob that lost an
 arm, and any mod's own idea of "hurt".
+
+**Universal (owner, 2026-12-15, mid-session):** the cow is only an example. The feature is for any entity: mod mobs,
+vanilla mobs and players. Seeing another player limp after an injury on a multiplayer world is a requirement for
+later. The pose cards (1, 2, 7, 9) therefore cover mobs and players; goals do not exist for players, so the goal
+cards (3 to 6) cover mobs only. For a player, "more careful" is a server-side attribute change from Lua (movement
+speed, jump strength, EVE-131): an assumption of this note, to confirm.
 
 The injury is the mod's data, a synced attachment on the mob. Lua sets it from any hook (for example
 `living_zone_hit`, hit-zones card 6). The engine never decides what a value means; the three effects only read it.
@@ -35,13 +41,19 @@ The injury is the mod's data, a synced attachment on the mob. Lua sets it from a
 - `part_scales` is read from a mod entity type's row (`mobs.rs` near line 617), so it reaches mod types only.
   `horizon.entity_part` takes `goals`, `behaviors`, `replace_goals` and `body_rotation`: it cannot give a vanilla
   cow `part_scales` or a limp yet.
-- Not verified: whether a native goal can read an attachment through its mob handle, and whether every vanilla
-  model rests its legs at rotation 0 (the stride scale is defined against the rest pose so it does not matter).
+- Remote players are drawn through the same pose map as mobs (they already take a body-pose override,
+  `BodyPose`, applied after vanilla's animation), so the same pass can cover them. A player has its own attachment
+  holder (`Holder::Player`), separate from a mob's.
+- Not verified: whether a native goal can read an attachment through its mob handle; whether a player's attachment
+  reaches other players' clients and under which holder a remote player's value is read; whether the local player in
+  third person goes through the same pass; and whether every vanilla model rests its legs at rotation 0 (the stride
+  scale is defined against the rest pose so it does not matter).
 
 ## Decisions (owner, 2026-12-15)
 
-1. **Vanilla types.** Opt-in keys on `entity_part` for a named vanilla type, logged once per type at load. A cow
-   with no injury state is unchanged; only mobs carrying the attachment change.
+1. **Existing types.** Opt-in keys on `entity_part` for a named vanilla type, logged once per type at load. A cow
+   with no injury state is unchanged; only mobs carrying the attachment change. Widened on 2026-12-15 to any entity,
+   players included (card 9).
 2. **The limp.** Pose modifiers in data: per-part entries read from a synced attachment field, working for any mob
    and any part by name.
 3. **Careful goals.** Gate and tune by attachment: a goal entry may be skipped above a threshold and its numbers
@@ -51,7 +63,7 @@ The injury is the mod's data, a synced attachment on the mob. Lua sets it from a
 
 ## Cards
 
-Shared contracts: `PoseMod { part, attachment, field, stride, rotate, offset }` (cards 1, 2, 7);
+Shared contracts: `PoseMod { part, attachment, field, stride, rotate, offset }` (cards 1, 2, 7, 9);
 `GoalGate { attachment, field, above }` and `GoalScale { attachment, field, param, base, per_unit, min, max }`
 (cards 5, 6). Each card builds against a fixture of its contract.
 
@@ -65,6 +77,7 @@ Shared contracts: `PoseMod { part, attachment, field, stride, rotate, offset }` 
 | 6 | Goal numbers from an attachment | S | 4 |
 | 7 | `part_scales` and `pose_mods` for a named vanilla type | M | 1, 2 |
 | 8 | Injured cow sample in `horizon-lua-examples` | S | 1 to 7 |
+| 9 | Players: another player's limp | M | 1, 2 |
 
 1. **`pose_mods` schema.** Task: a `pose_mods` key on an entity type, at most 16 entries. Each names `part`,
    `attachment`, `field` and up to three effects, each `clamp(base + per_unit * value, min, max)` as `part_scales`
@@ -100,6 +113,16 @@ Shared contracts: `PoseMod { part, attachment, field, stride, rotate, offset }` 
    landed, a command meanwhile); the cow limps, panics slower and avoids a jump. It is also the caller script path
    for the binder freeze (EVE-59) on cards 5 to 7. Done when: checked in a real game with a second player and the
    result written here.
+
+9. **Players: another player's limp.** Task: `pose_mods` apply to players, through
+   `entity_part("minecraft:player", ...)` or the key the first step finds fits better, with the same `PoseMod`
+   contract. First step: check how a player's attachments reach other clients (`Holder::Player` against the remote
+   player's entity id) and where the pass reads the value for a remote player and for the local player in third
+   person. No new packet if the attachment already syncs, and no new Lua verb. Done when: with a host and a LAN
+   guest in a real game, a mod sets the injury attachment on the host's player and the guest's screen shows the
+   host's front left leg with a reduced stride while walking; the same the other way round; the host sees their own
+   limp in third person; clearing the value restores the walk; a player with no attachment is unchanged; the
+   player-model parity checks stay green.
 
 ## Not in scope
 
