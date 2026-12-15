@@ -1,16 +1,36 @@
 //! The GPU tests' `wgpu::Instance` and adapters.
 
-use std::sync::{Mutex, MutexGuard};
+use std::{
+    cell::RefCell,
+    sync::{Mutex, MutexGuard},
+};
 
 static GPU_TEST: Mutex<()> = Mutex::new(());
 
+thread_local! {
+    /// The GPU lock this test thread holds until the test ends. A test may ask for the lock more
+    /// than once (and `instance` asks on its behalf), so the real guard lives here and `lock` hands
+    /// out a marker. Rust runs each test on its own thread, so it releases at the end of that test.
+    static HELD: RefCell<Option<MutexGuard<'static, ()>>> = const { RefCell::new(None) };
+}
+
+/// A test's hold on the GPU. Binding it is enough; the guard lives until the test thread ends.
+pub(crate) struct GpuGuard;
+
 /// Serialize an entire GPU test, including driver initialization and teardown.
 ///
-/// Bind this guard before creating any GPU objects, in the test itself rather
-/// than a helper returning those objects. Locals then drop before the guard,
-/// including during unwinding; one guard also covers tests opening several devices.
-pub(crate) fn lock() -> MutexGuard<'static, ()> {
-    GPU_TEST.lock().unwrap_or_else(|poison| poison.into_inner())
+/// Binding this guard before creating any GPU objects keeps a test's driver work from overlapping
+/// another test's. `instance` also takes it, so a helper that forgets still cannot run two drivers at
+/// once. Locals drop before the guard, including during unwinding; one guard also covers tests
+/// opening several devices.
+pub(crate) fn lock() -> GpuGuard {
+    HELD.with(|held| {
+        if held.borrow().is_none() {
+            let guard = GPU_TEST.lock().unwrap_or_else(|poison| poison.into_inner());
+            *held.borrow_mut() = Some(guard);
+        }
+    });
+    GpuGuard
 }
 
 #[cfg(test)]
@@ -88,6 +108,7 @@ pub(crate) fn device(adapter: &wgpu::Adapter) -> (wgpu::Device, wgpu::Queue) {
 /// The game runs there on Vulkan or DirectX 12 unless neither works.
 /// `WGPU_BACKEND` and the other `WGPU_*` variables still apply, as in the game.
 pub(crate) fn instance() -> wgpu::Instance {
+    let _ = lock();
     let mut descriptor = wgpu::InstanceDescriptor::new_without_display_handle();
     if cfg!(windows) {
         descriptor.backends = wgpu::Backends::PRIMARY;
@@ -102,6 +123,7 @@ pub(crate) fn instance() -> wgpu::Instance {
 /// GPUs (`gfx/dx12_compiler.rs`); the two compile some shaders differently.
 #[cfg(test)]
 pub(crate) fn each_adapter() -> impl Iterator<Item = (wgpu::Adapter, &'static str)> {
+    let _ = lock();
     [
         (wgpu::Backends::VULKAN, Default::default(), "Vulkan"),
         (
