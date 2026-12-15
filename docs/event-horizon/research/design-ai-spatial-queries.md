@@ -1100,3 +1100,26 @@ change them here first.
 - **Group identity:** not saved. Groups are rebuilt deterministically from nearby compatible members after a load.
 - **Flight workload for the SVO decision:** all three (open Nether/Elytra-scale flight, caves, oceans); the 4B fixture
   runs each and picks per workload.
+
+## Status after the design session, 2026-12-15
+
+The owner went through the three issues with the built code. Built means merged on 2026-12-02 and 2026-12-03
+(read from the commit history and the crate layout; not run in this session).
+
+| Phase | State |
+|---|---|
+| 0B, 1A, 1B, 1C, 1D, 1E | Built |
+| 2A, 2B, 2C, 2D | Built (herd goals for cows, sheep and wild horses, grazing drift, alarm) |
+| 2E (formations), 2F (predictive separation) | In the crate, no caller in the game. Left unpromoted by decision. |
+| 3A (corridor planner, corridor-guided intents) | Built |
+| 3B to 3D, 4A to 4D, 5A to 5C, 6A to 6C | Not built |
+
+Decisions (2026-12-15):
+
+- **#58 (EVE-22): canceled.** The existing line-of-sight reads cover it; no `horizon.query_los`.
+- **#59 (EVE-23): canceled.** `LevelRef:heights` is the rewrite; no `is_pillared` or `find_viewing_standoff`. A native
+  `random_position` and a cave-floor query stay here, unpromoted, until a native goal needs them.
+- **#60 (EVE-24): split by track**, each with its own design session. EVE-24 keeps phase 4 (flow fields and 3D volumes).
+  New Proposals items: EVE-155 (action edges and route repair, 3B to 3D), EVE-156 (tactical planning, phase 5) and
+  EVE-157 (public profile and intent API, optional vanilla-animal realism, phase 6).
+- **Nothing from #60 is promoted to the Roadmap yet.**

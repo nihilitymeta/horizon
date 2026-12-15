@@ -44,10 +44,10 @@ do not start it without new demand from a real mod or the owner.
 | GitHub | Linear | Scope |
 |---|---|---|
 | [#39](https://github.com/nihilitymeta/horizon/issues/39) | [EVE-145](https://linear.app/eventhorizonlua/issue/EVE-145) | Injury-driven mob behavior (replaces EVE-21, archived), in Proposals |
-| [#60](https://github.com/nihilitymeta/horizon/issues/60) | [EVE-24](https://linear.app/eventhorizonlua/issue/EVE-24) | 3D navigation and shared flow fields |
+| [#60](https://github.com/nihilitymeta/horizon/issues/60) | [EVE-24](https://linear.app/eventhorizonlua/issue/EVE-24) | Shared flow fields and 3D volumes (phase 4), in Proposals. Other #60 tracks: [EVE-155](https://linear.app/eventhorizonlua/issue/EVE-155), [EVE-156](https://linear.app/eventhorizonlua/issue/EVE-156), [EVE-157](https://linear.app/eventhorizonlua/issue/EVE-157) |
 | [#63](https://github.com/nihilitymeta/horizon/issues/63) | [EVE-25](https://linear.app/eventhorizonlua/issue/EVE-25) | Mod-to-mod events |
 | [#89](https://github.com/nihilitymeta/horizon/issues/89) | [EVE-7](https://linear.app/eventhorizonlua/issue/EVE-7) | Hit zones and per-limb hitboxes, in a design session (Proposals) |
-| [#107](https://github.com/nihilitymeta/horizon/issues/107) | [EVE-5](https://linear.app/eventhorizonlua/issue/EVE-5) | AI spatial-query tracker, in a design session (Proposals) |
+| [#107](https://github.com/nihilitymeta/horizon/issues/107) | [EVE-5](https://linear.app/eventhorizonlua/issue/EVE-5) | AI spatial-query tracker, design session done 2026-12-15 (Proposals) |
 | [#125](https://github.com/nihilitymeta/horizon/issues/125) | [EVE-51](https://linear.app/eventhorizonlua/issue/EVE-51) | Hit-part entity data |
 | [#126](https://github.com/nihilitymeta/horizon/issues/126) | [EVE-52](https://linear.app/eventhorizonlua/issue/EVE-52) | Hit-zone segment resolution |
 | [#175](https://github.com/nihilitymeta/horizon/issues/175) | [EVE-104](https://linear.app/eventhorizonlua/issue/EVE-104) | Fix rustfmt checks |
@@ -61,3 +61,5 @@ planned. Their explanations on GitHub retain the conditions for reconsidering th
 
 GitHub #70, #104, #106, #108 and #124 map to EVE-27, EVE-42, EVE-20, EVE-6 and EVE-50, which
 were canceled on 2026-12-15 (not planned). EVE-27 keeps its measurements in its description.
+GitHub #58 and #59 map to EVE-22 and EVE-23, also canceled on 2026-12-15: existing API covers them
+(`design-ai-spatial-queries.md`).
