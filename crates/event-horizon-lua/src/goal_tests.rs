@@ -626,7 +626,7 @@ fn a_write_from_a_goal_turn_is_refused() {
 // --- Reads through the goal host -------------------------------------------------------------
 
 #[test]
-fn a_goal_reads_clip_line_of_sight_and_heights_through_its_host() {
+fn a_goal_reads_clip_and_line_of_sight_through_its_host() {
     let root = tempfile::tempdir().unwrap();
     let mut cx = Cx::new();
     // The mob's own entity stands in the level, so `EntityRef:level()` finds the fake overworld.
@@ -652,20 +652,6 @@ fn a_goal_reads_clip_line_of_sight_and_heights_through_its_host() {
             ([0.5, 70.0, 0.5], [0.5, 60.0, 0.5], hit),
             ([8.5, 70.0, 8.5], [8.5, 60.0, 8.5], miss),
         ],
-        heights: Some(vec![
-            mod_api::ColumnHeight {
-                available: true,
-                y: 64,
-            },
-            mod_api::ColumnHeight {
-                available: false,
-                y: 0,
-            },
-            mod_api::ColumnHeight {
-                available: true,
-                y: 64,
-            },
-        ]),
         line_of_sight: Some(true),
     };
     let mods = one_goal(
@@ -680,10 +666,6 @@ fn a_goal_reads_clip_line_of_sight_and_heights_through_its_host() {
              horizon.log(\"ray 1 miss=\" .. tostring(hit.miss))\n\
              horizon.log(\"ray 2 miss=\" .. tostring(miss.miss))\n\
              horizon.log(\"los \" .. tostring(e.mob:living():has_line_of_sight(entity)))\n\
-             local columns = level:heights({{x = 0, y = 0}, {x = 1, y = 3}, {x = 2, y = 0}}, \"motion_blocking\")\n\
-             for i, column in ipairs(columns) do\n\
-                 horizon.log(\"height \" .. i .. \" available=\" .. tostring(column.available) .. \" y=\" .. column.y)\n\
-             end\n\
              return true",
         )],
     );
@@ -694,14 +676,7 @@ fn a_goal_reads_clip_line_of_sight_and_heights_through_its_host() {
     );
     assert_eq!(
         lines(&mods),
-        [
-            "ray 1 miss=false",
-            "ray 2 miss=true",
-            "los true",
-            "height 1 available=true y=64",
-            "height 2 available=false y=0",
-            "height 3 available=true y=64",
-        ]
+        ["ray 1 miss=false", "ray 2 miss=true", "los true",]
     );
 }
 

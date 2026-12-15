@@ -241,8 +241,6 @@ pub struct FakeHost {
 pub struct FakeReads {
     /// The answer to `level_clip` for each ray, keyed by its `from` and `to`; a ray not listed refuses.
     pub clip: Vec<([f64; 3], [f64; 3], crate::ClipHit)>,
-    /// The answer to `level_heights`, the same for every call: one entry per asked column, in order.
-    pub heights: Option<Vec<crate::ColumnHeight>>,
     /// The answer to `living_has_line_of_sight`, the same for every call.
     pub line_of_sight: Option<bool>,
 }
@@ -505,14 +503,6 @@ impl crate::prelude::LevelsBackend for FakeHost {
             .iter()
             .find(|(ray_from, ray_to, _)| *ray_from == from && *ray_to == to)
             .map(|(_, _, hit)| *hit)
-    }
-    fn level_heights(
-        &self,
-        _level: LevelRef,
-        _columns: &[[i32; 2]],
-        _heightmap: crate::Heightmap,
-    ) -> Option<Vec<crate::ColumnHeight>> {
-        self.reads.heights.clone()
     }
     fn level_in_place(&self, level: LevelRef) -> bool {
         level == self.level.level()

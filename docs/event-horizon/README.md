@@ -28,7 +28,6 @@ Use `--dev-mod PATH` for [in-game development](dev-tools.md), then [package a `.
 | Task | Start here |
 |---|---|
 | Turn a sketch into a screen | [Screens](screens.md): hand-author the layout, drive it from Lua and test it in the game. |
-| Give mobs tactical decisions | [Vertical sight](https://github.com/nihilitymeta/horizon-lua-examples/tree/main/vertical-sight) shows height and visibility queries. Keep scoring in Lua; avoid a script loop over every mob every tick. |
 | Work on group movement | [Navigation](../../crates/horizon-navigation/src/lib.rs) holds profiles, section graphs, corridors and steering. [Herd behaviour](../../crates/horizon-navigation/src/host/herd.rs) shows game integration. [Planner research](research/design-ai-spatial-queries.md) includes ideas beyond today's API. |
 | Change the Lua host | [Lua runtime](../../crates/event-horizon-lua/src/), [headless checker](../../crates/event-horizon-lua-check/), [Rust or Lua](rust-or-lua.md). Start with the script or playtest that fails. |
 | Build the game | `cargo eh-check` checks it; `cargo eh` builds it. [Building](building.md) covers resources and running. [Game entry](../../crates/event-horizon/src/main.rs) registers Lua and the optional [developer tools](../../crates/event-horizon-dev-tools/). |
