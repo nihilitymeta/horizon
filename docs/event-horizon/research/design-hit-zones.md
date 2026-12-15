@@ -420,7 +420,7 @@ In order. Sizes: XS under an hour, S a day, M a few days.
     - **Size:** M. **Depends on:** 4, 5.
 
 Cards 1 to 6 are the seam (about M + 4 S); 7 and 8 are general Lua verbs that other features want too; 9 proves
-it; 10 and 11 are wanted (decisions 1 and 4); 12 to 14 come from decisions 2, 5 and 7. 15 to 18 come from decisions 8 to 10 (2026-12-14).
+it; 10 and 11 are wanted (decisions 1 and 4); 12 to 14 come from decisions 2, 5 and 7. 15 to 18 come from decisions 8 to 14 (2026-12-14).
 
 ## Cards added by the decisions
 
@@ -447,17 +447,30 @@ it; 10 and 11 are wanted (decisions 1 and 4); 12 to 14 come from decisions 2, 5 
 
 Owner goals for this session: limbs that can be severed and change the mob's behaviour, limbs that grow or shrink
 with the mob's condition, and accurate targeting of body parts for hitting, injecting and disinfecting. Cards 15
-to 18 close the gaps decisions 8 to 10 name. Their sizes and contracts are not settled yet; each needs an Expected
+to 18 close the gaps decisions 8 to 14 name. Their sizes and contracts are not settled yet; each needs an Expected
 Contract and an independent "Done when" before promotion.
 
 15. **Hide a part completely**
     - **Task:** `part_scales` has a `min` of at least 0.1, so a limb can never disappear. Allow a hidden state
       (scale 0) and let card 10's box follow it, so a severed limb is neither drawn nor hittable.
     - **Size:** S. **Depends on:** 10 (can be built against a fixture).
-16. **Detached limb entity**
-    - **Task:** Spawn a limb entity from a severed part: the part's model, physics, optional pickup, saved with
-      the world. Needs its own design first (open questions below).
-    - **Size:** M or L. **Depends on:** 15.
+16. **Detached limb entity** (umbrella for 16a to 16e; decisions 11 to 14)
+    - **Task:** Spawn a limb entity from a severed part. Split below.
+    - **Size:** see the split. **Depends on:** 15.
+    - **16a. Spike: draw one named model part alone.** XS or S. Done when a render test draws a zombie-template
+      `right_arm` alone, with the zombie texture, at a `part_scales` size of 2.0. Depends on: none.
+    - **16b. The limb template.** M. Physics (gravity, bounce, friction, rest), despawn timer, per-level cap, save
+      and load, sync to clients. Done when: unit tests for rest on the ground, the timer, the cap (the 65th limb
+      removes the oldest) and a save and reload round trip; in a real game a limb is visible on a second player's
+      client. Depends on: 16a (build against a stub model meanwhile).
+    - **16c. Lua verb to spawn a limb from a mob.** S. Spawns at the hit part's box (cards 1 and 2) with the mob's
+      current part scale and texture, optional velocity, behind the `world` power with a per-turn cap. Binder
+      freeze: owner-directed; the caller is the parasite sample or an example in `horizon-lua-examples`. Depends
+      on: 16b, 15, 2.
+    - **16d. Pickup item form.** S or M. A limb picked up becomes an item that remembers its source part. Depends
+      on: 16b.
+    - **16e. `limb_model` override key.** S. In the entity type data (`horizon-mod-package`). Depends on: 16b.
+    - Shared contract: `LimbData { source_type, part, scale, texture, model_override, spawned_tick }`.
 17. **`living_zone_interact` hook**
     - **Task:** Resolve the zone for item use on a mob (the `Interact` packet carries a hit location) and fire a
       server-side, listen-only hook with the zone, part, item and player, so a syringe or disinfectant item can act
@@ -471,7 +484,7 @@ Contract and an independent "Done when" before promotion.
 
 ## Decisions
 
-The owner answered decisions 1 to 7 on 2026-12-06 and 8 to 10 on 2026-12-14.
+The owner answered decisions 1 to 7 on 2026-12-06 and 8 to 14 on 2026-12-14.
 
 | # | Question | Answer |
 |---|---|---|
@@ -485,11 +498,21 @@ The owner answered decisions 1 to 7 on 2026-12-06 and 8 to 10 on 2026-12-14.
 | 8 | Severing: how far does the engine go? (2026-12-14) | **A detached limb entity**, besides hiding the part and removing its box (cards 15, 16). Per-limb health and state stay in Lua attachments. |
 | 9 | Injecting and disinfecting a body area (2026-12-14) | **Zones for item use**, not only attacks: the resolver runs on item use and a new hook `living_zone_interact` carries the zone (card 17). |
 | 10 | Behaviour when limbs change (2026-12-14) | **Goal enable/disable from Lua**, by limb state (card 18). It overlaps custom mob behaviour (EVE-21), so that design comes first. |
+| 11 | Where does a limb's model come from? (2026-12-14) | **Auto, with an optional override.** The engine draws the severed part of the source mob's model with its texture and `part_scales` size; a type may set `limb_model` for a hand-made gib or stump cap. A spike (16a) confirms one named part can be drawn alone. |
+| 12 | What is a limb in the engine? (2026-12-14) | **One built-in non-living limb template** (gravity, bounce, friction, despawn timer), spawned by Lua with source type, part, size and velocity. |
+| 13 | Pickup and reattach (2026-12-14) | **A pickup item that remembers its source part.** Reattaching is composed in Lua with `living_zone_interact` (card 17); no engine reattach verb. |
+| 14 | Lifetime and cost (2026-12-14) | **Despawn after 6000 ticks by default** (per type; 0 means never) and **a per-level cap** (default 64) that removes the oldest first. Saved with the world. |
 
-Open questions from decisions 8 to 10:
+Prior art behind decisions 11 to 14: Unity and Unreal projects hide the cut bone and spawn a prepared gib prop at
+its position. The Minecraft mods found (a client-side cosmetic gib mod, a Bedrock addon where losing an arm changes
+the mob's attack) have no server-side limb entity, so a saved, pickable limb is new here.
 
-- Detached limb: does it reuse the part's model through a generic limb entity type, or does the mod declare a limb
-  entity type? Is it pickable, can it be reattached, how long does it live, is it saved?
+Open questions from decisions 8 to 14:
+
+- Detached limb: can it be damaged, burned or pushed? Does the stump on the body get a cap? (Settled: model,
+  entity kind, pickup and reattach, lifetime; decisions 11 to 14.)
+- A part's name must be the same in `hit_parts` and in the model, because the limb is drawn from the model part of
+  that name.
 - Goal control: by goal name or by a group the mod declares? Does a disabled goal keep its state?
 - A severed limb's hit box goes with the hide (proposed), not when the dropped entity spawns.
 
