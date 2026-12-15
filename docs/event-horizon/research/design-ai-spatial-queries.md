@@ -1123,3 +1123,7 @@ Decisions (2026-12-15):
   New Proposals items: EVE-155 (action edges and route repair, 3B to 3D), EVE-156 (tactical planning, phase 5) and
   EVE-157 (public profile and intent API, optional vanilla-animal realism, phase 6).
 - **Nothing from #60 is promoted to the Roadmap yet.**
+
+Later the same day the owner scrapped `LevelRef:heights` (EVE-158) and asked for a fresh design of navigation, herding and
+animal behaviour. That design is [design-animal-behaviour.md](design-animal-behaviour.md) (EVE-159). The #60 split above is
+stale until it is settled.

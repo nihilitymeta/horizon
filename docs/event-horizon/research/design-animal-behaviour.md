@@ -1,0 +1,118 @@
+# Design: animal behaviour, perception and herd models (EVE-159)
+
+> **Proposal.** Not the roadmap itself. Do not implement from this note alone: see
+> [DIRECTION.md](../DIRECTION.md). Nothing here is a Linear Roadmap card yet.
+
+Status: opened 2026-12-15, before a design session. Linear: [EVE-159](https://linear.app/eventhorizonlua/issue/EVE-159).
+It starts the navigation and herding design fresh. The earlier #60 split (EVE-24, EVE-155, EVE-156, EVE-157, see
+[design-ai-spatial-queries.md](design-ai-spatial-queries.md)) stays as a record and is stale until this is settled.
+`LevelRef:heights` is being removed in EVE-158.
+
+## Need
+
+The owner wants:
+
+- modern pathfinding and herding techniques;
+- more realistic animal behaviour, intelligent creatures and reactions to events;
+- a way to define the traits of a herding animal in data (birds, cows, a wolf pack and so on).
+
+A call between two mod developers on 2026-11-07 shaped the problem list. Its ideas are in the last section.
+
+## What the navigation crate has today
+
+Read on 2026-12-15 (`crates/horizon-navigation`, about 5,500 lines, deterministic, no RNG or clock in a result).
+
+| Piece | State |
+|---|---|
+| Locomotion: navigation intents, the vanilla pathfinder as the judge of what is walkable, profiles, section graph, corridor planner | Built |
+| Herd steering (`steer`): separation, alignment, cohesion and leader following over the nearest neighbours (at most 12, at most 32 candidates examined, 24 blocks) | Built |
+| Herd goal for adult, untamed cows, sheep and wild horses | Built, **off by default** (`HORIZON_HERD_MOVEMENT=1` or `set_enabled`; not a `horizon-extras` build switch) |
+| Grazing drift (`drift_target`): a spot within 6 blocks of the herd centre, picked by hashing the entity id and a counter | Built. No memory, no depletion, no heading persistence. |
+| Herd alarm: a visible, panicking herd-mate adds a dose that falls with distance; at the threshold the mob bolts 10 blocks away | Built. Reacts only to panicking herd-mates, not to the player, noise or injury. |
+| Formation planner and predictive avoidance | Built, **no caller** in any goal |
+| Leader | The lowest entity id of the adults in range, and it keeps vanilla behaviour |
+| Tuning values | Constants: `SteeringParams::GRAZING`, `AlarmParams::HERD`, flee distance, flee speed, period. Nothing is per species. |
+| Perception (field of view, head focus, smell, hearing), needs, memory, event reactions | **Not present** |
+
+## Source check (2026-12-15)
+
+Claims behind the proposal, checked against sources. Excerpts and abstracts were read, not full papers, except the
+extension article.
+
+| Claim | Result |
+|---|---|
+| Cattle see nearly all around, with a small blind spot behind | **Partly verified.** A university extension article says cattle vision is mostly monocular, with a narrow binocular zone in front and a small blind spot behind. The degrees (300 to 330) only came from secondary posts: treat the angle as a tunable default. |
+| Cattle have poor depth perception, balk at shadows and colour changes on the ground, move towards lit areas and react to sudden noise | **Verified** (same article). Useful perception traits. |
+| Context steering: interest and danger maps in slots around the agent, with danger masking | **Verified.** A. Fray, Game AI Pro 2, chapter 18. |
+| A fixed number of nearest neighbours drives flocking, not a distance | **Verified for starlings** (Ballerini et al., PNAS 2008, about 6 to 7 neighbours). No evidence checked for ground herds. |
+| Repulsion, orientation and attraction zones | **Verified.** Couzin 2002. |
+| Wolf packs are families with a breeding pair, not dominance ladders | **Verified.** Mech 1999 published the correction. His paper does not describe coordinated hunt roles, so none are proposed. |
+| Cattle follow whoever moves first (quorum) | **Corrected.** Cattle show graded leadership: dominant animals are nearer the front, but no single animal leads foraging or short moves (Šárová et al. 2010). A horse study finds leadership distributed and cites quorum responses. Model graded influence plus quorum, not one leader. |
+| Flight distance scales with the cost of staying | **Verified.** Escape theory: Ydenberg and Dill 1986, Cooper 2007. |
+| Grazers leave a patch when its intake rate falls (patch depletion) | **Verified.** Charnov's marginal value theorem, with a field test in cattle. |
+| Individual vigilance falls as group size grows | **Verified.** Beauchamp 2003 review. That the nearest animal does the looking is a design idea, not a finding. |
+| Sheep alternate slow, dispersed grazing with fast collective moves | **Verified from the abstract** (Ginelli et al., PNAS 2015). A model for stop-and-go herd rhythm. |
+| What shipped games do for herds and wildlife | **Not verified.** The search found no usable public write-ups. Utility scoring and correlated random walks are standard techniques I did not source here. |
+
+## Proposed shape: three tunable layers
+
+Each layer is tuned on its own, per species.
+
+1. **Perception.** A wide, low-detail scan around the body for navigation (openings, elevation, blocked space) and a
+   narrow, high-detail focus cone where the head points, for threats and attention. Memory of what was noticed
+   (last seen position, forgotten after a while). The panoramic angle, blind arc, focus cone, range, hearing and smell
+   radii are traits.
+2. **Decision.** Needs (graze, drink, rest, stay with the herd, avoid a threat) scored with per-species weights, plus
+   a table that maps an event to a response (a hit, a nearby predator, a herd-mate's alarm, an injury). Local choices
+   use context steering over interest and danger maps, which needs no global map and cannot solve a maze by magic.
+3. **Locomotion.** What exists: intents, the vanilla pathfinder, the corridor planner. The vanilla pathfinder stays the
+   judge of what is walkable.
+
+## Species definition: first sketch
+
+A sketch to settle in the design session, **not a contract**. Where the field is the same as a constant that exists
+today, the constant is named.
+
+| Group | Fields (draft) |
+|---|---|
+| Perception | `panoramic_deg`, `blind_rear_deg`, `focus_deg`, `focus_range`, `hearing_radius`, `smell_radius`, `ground_contrast_hesitation`, `light_preference` |
+| Temperament | `boldness`, `curiosity`, `vigilance`, `activity` |
+| Social | `group_model` (leaderless, graded or family), `neighbours` (today `MAX_NEIGHBORS` 12), `separation_radius`, `separation_weight`, `alignment_weight`, `cohesion_weight` (today in `SteeringParams`), `leader_weight`, `quorum` |
+| Movement | `heading_persistence`, `gait_speeds`, `flee_distance` as a multiple of the avoid distance (today `FLEE_DISTANCE` 10), `flee_speed` (today 1.4), slow-down curve |
+| Needs | `graze`, `drink`, `rest`, cycle lengths, `patch_depletion` and recovery |
+| Reactions | `event` to `response` rows, with the injury hooks of EVE-145 as one source |
+
+## Decisions needed in the design session
+
+1. Where a species definition lives: package data, Lua, or both.
+2. Which species first. The 2026-12-02 decision (see the spatial-queries note) was herd land animals, then schooling
+   fish. The owner also named birds and a wolf pack.
+3. The default leader model: graded influence with quorum, a fixed leader, or leaderless.
+4. The per-mob budget for the perception scan. It has to be measured before it is promised.
+5. How injury (EVE-145) and hit zones (EVE-7) feed the reaction table.
+6. Whether to keep the environment-variable switch for herd behaviour, or replace it with a setting.
+7. What happens to the unused formation and avoidance planners, and to the stale #60 items.
+
+## Ideas from the call of 2026-11-07
+
+Inputs for the design session, not decisions.
+
+- Wander targets inside the field of view, with turning around rare. Turn the body before walking.
+- Head and body turn together: the head is capped at 65 degrees and the rest goes to the body.
+- Alert look scales with curiosity and with distance to the avoid zone. It stares for a timer. The nearest herd member
+  does the looking.
+- An animal looks at where it last saw a threat and forgets it if it does not see it again.
+- A "world view": body-wide hints that weight openings and elevation without controlling the animal. Places already
+  visited get a lower weight that decays. Trapped animals are acceptable, but a one-block exit must not be invisible.
+- Retreat towards the herd with a chance that rises with distance from it.
+- Herds with food, water and sleep cycles; migration in a persistent direction; settling near food and water within
+  about 8 chunks of the player.
+- Flee distance proportional to avoidance, about twice the avoid distance, varying with sprint, crouch or walk. The flee
+  target updates as the threat moves. If nothing reachable is far enough, pick the farthest reachable point. Never
+  route through walls. Slow down gradually, to about 0.7 of the top speed.
+- Activity as a coefficient on the time between actions.
+
+## Not in scope here
+
+Flow fields, 3D volumes, action edges and tactical planning (EVE-24, EVE-155, EVE-156). They stay Proposals until the
+species definition and perception layers are settled.
