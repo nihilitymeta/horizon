@@ -536,7 +536,7 @@ Todo means startable now against fixtures; Backlog waits on earlier cards or on 
 | 6 `living_zone_hit` hook | EVE-129 | Todo |
 | 7 `add_effect` verb | EVE-130 | Todo |
 | 8 attribute modifier verbs | EVE-131 | Todo |
-| 9 parasite sample | not promoted: the parasite mod's work | |
+| 9 parasite sample | EVE-144 | Backlog |
 | 10 `scale_with` | EVE-132 | Todo |
 | 11 `hit_mode: limbs` | EVE-133 | Backlog |
 | 12 zones for players | EVE-134 | Backlog |
