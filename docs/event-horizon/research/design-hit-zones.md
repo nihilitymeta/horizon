@@ -420,7 +420,7 @@ In order. Sizes: XS under an hour, S a day, M a few days.
     - **Size:** M. **Depends on:** 4, 5.
 
 Cards 1 to 6 are the seam (about M + 4 S); 7 and 8 are general Lua verbs that other features want too; 9 proves
-it; 10 and 11 are wanted (decisions 1 and 4); 12 to 14 come from decisions 2, 5 and 7.
+it; 10 and 11 are wanted (decisions 1 and 4); 12 to 14 come from decisions 2, 5 and 7. 15 to 18 come from decisions 8 to 10 (2026-12-14).
 
 ## Cards added by the decisions
 
@@ -443,9 +443,35 @@ it; 10 and 11 are wanted (decisions 1 and 4); 12 to 14 come from decisions 2, 5 
       with no mod, a zombie takes what it took before.
     - **Size:** S. **Depends on:** 1, 4, 5.
 
+## Cards added by the 2026-12-14 decisions
+
+Owner goals for this session: limbs that can be severed and change the mob's behaviour, limbs that grow or shrink
+with the mob's condition, and accurate targeting of body parts for hitting, injecting and disinfecting. Cards 15
+to 18 close the gaps decisions 8 to 10 name. Their sizes and contracts are not settled yet; each needs an Expected
+Contract and an independent "Done when" before promotion.
+
+15. **Hide a part completely**
+    - **Task:** `part_scales` has a `min` of at least 0.1, so a limb can never disappear. Allow a hidden state
+      (scale 0) and let card 10's box follow it, so a severed limb is neither drawn nor hittable.
+    - **Size:** S. **Depends on:** 10 (can be built against a fixture).
+16. **Detached limb entity**
+    - **Task:** Spawn a limb entity from a severed part: the part's model, physics, optional pickup, saved with
+      the world. Needs its own design first (open questions below).
+    - **Size:** M or L. **Depends on:** 15.
+17. **`living_zone_interact` hook**
+    - **Task:** Resolve the zone for item use on a mob (the `Interact` packet carries a hit location) and fire a
+      server-side, listen-only hook with the zone, part, item and player, so a syringe or disinfectant item can act
+      on one limb.
+    - **Size:** S. **Depends on:** 2.
+18. **Goal enable/disable verb**
+    - **Task:** Switch a mob's goals on or off from Lua by limb state (a mob without an arm stops attacking). Size
+      to be set once the goal-inspection slice of [design-custom-behaviour.md](design-custom-behaviour.md) is
+      designed.
+    - **Size:** to be set. **Depends on:** EVE-21's design.
+
 ## Decisions
 
-The owner answered on 2026-12-06.
+The owner answered decisions 1 to 7 on 2026-12-06 and 8 to 10 on 2026-12-14.
 
 | # | Question | Answer |
 |---|---|---|
@@ -456,6 +482,16 @@ The owner answered on 2026-12-06.
 | 5 | Lua changes the multiplier? | **Yes, opt-in per type (card 13).** See "What Java mods do" below. |
 | 6 | Units | Boxes are in blocks at scale 1 (the model's rest size), and every box scales arbitrarily with the mob's size and with its limb's scale: there is no fixed cap on a scaled box, only a sanity check on what a mod writes (the earlier plus or minus 8). |
 | 7 | Vanilla mobs | **Yes**: a mod may give zones to a vanilla type (card 14), behind a server setting. |
+| 8 | Severing: how far does the engine go? (2026-12-14) | **A detached limb entity**, besides hiding the part and removing its box (cards 15, 16). Per-limb health and state stay in Lua attachments. |
+| 9 | Injecting and disinfecting a body area (2026-12-14) | **Zones for item use**, not only attacks: the resolver runs on item use and a new hook `living_zone_interact` carries the zone (card 17). |
+| 10 | Behaviour when limbs change (2026-12-14) | **Goal enable/disable from Lua**, by limb state (card 18). It overlaps custom mob behaviour (EVE-21), so that design comes first. |
+
+Open questions from decisions 8 to 10:
+
+- Detached limb: does it reuse the part's model through a generic limb entity type, or does the mod declare a limb
+  entity type? Is it pickable, can it be reattached, how long does it live, is it saved?
+- Goal control: by goal name or by a group the mod declares? Does a disabled goal keep its state?
+- A severed limb's hit box goes with the hide (proposed), not when the dropped entity spawns.
 
 ### What Java mods do about a per-hit multiplier
 
