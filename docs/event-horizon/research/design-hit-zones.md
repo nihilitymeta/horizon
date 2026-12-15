@@ -521,6 +521,36 @@ Contract and an independent "Done when" before promotion.
       designed.
     - **Size:** to be set. **Depends on:** EVE-21's design.
 
+## Promoted cards (2026-12-14)
+
+Cards 1 to 17 are Linear issues in Event Horizon Roadmap, children of [EVE-7](https://linear.app/eventhorizonlua/issue/EVE-7).
+Todo means startable now against fixtures; Backlog waits on earlier cards or on the spike.
+
+| Card | Issue | Status |
+|---|---|---|
+| 1 hit parts data | EVE-51 | Todo |
+| 2 resolver | EVE-52 | Todo |
+| 3 F3+B drawing | EVE-126 | Todo |
+| 4 melee multiplier | EVE-127 | Todo |
+| 5 projectile multiplier | EVE-128 | Todo |
+| 6 `living_zone_hit` hook | EVE-129 | Todo |
+| 7 `add_effect` verb | EVE-130 | Todo |
+| 8 attribute modifier verbs | EVE-131 | Todo |
+| 9 parasite sample | not promoted: the parasite mod's work | |
+| 10 `scale_with` | EVE-132 | Todo |
+| 11 `hit_mode: limbs` | EVE-133 | Backlog |
+| 12 zones for players | EVE-134 | Backlog |
+| 13 `zone_hook` | EVE-135 | Backlog |
+| 14 zones for vanilla types | EVE-136 | Backlog |
+| 15 hide a part | EVE-137 | Todo |
+| 16a spike | EVE-138 | Todo |
+| 16b limb template | EVE-139 | Backlog |
+| 16c spawn verb | EVE-140 | Backlog |
+| 16d pickup item | EVE-141 | Backlog |
+| 16e `limb_model` | EVE-142 | Backlog |
+| 17 `living_zone_interact` | EVE-143 | Todo |
+| 18 goal enable/disable | not yet: waits on EVE-21's design | |
+
 ## Decisions
 
 The owner answered decisions 1 to 7 on 2026-12-06 and 8 to 14 on 2026-12-14.
