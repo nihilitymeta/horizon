@@ -140,7 +140,77 @@ Decided by the owner. These supersede the first sketch above where they differ.
 7. **Formation and avoidance planners:** left unpromoted, no caller. EVE-160 to EVE-163 stay Proposals, waiting on this
    design.
 
-### First slice (proposed, not yet filed)
+### Recommended approach for implementing agents
+
+The owner supplied the ideas and decisions above. This section is the design agent's recommendation on how to build them. It
+is a recommendation, not a decision, and an implementing agent may change it with a reason. It reads the code of 2026-12-16
+(`SteeringParams`, `AlarmParams`, the constants in `host/herd.rs`, `EntityType` in `horizon-mod-package`).
+
+**Schema.**
+
+- One JSON file per trait set, `data/<ns>/horizon/trait_set/<name>.json`, next to `entity_type/`. Follow `EntityType`:
+  `deny_unknown_fields`, omitted fields inherit a default, ids are `<mod id>:<path>`.
+- `applies_to` lists entity type ids. Lua can assign a trait set to a single entity.
+- Ship only fields that something reads. The first reader set is today's constants: every `SteeringParams` field
+  (`separation_radius`, the three weights, `leader_weight`, `leader_follow_distance`, `max_step`, `dead_zone`), every
+  `AlarmParams` field, and the `host/herd.rs` constants (`PERIOD`, `SPEED`, `CALM_STEP`, `DRIFT_EVERY`, `DRIFT_RADIUS`,
+  `FLEE_DISTANCE`, `FLEE_SPEED`, `FLEE_TICKS`, `REFRACTORY_LOOKS`, `ALARM_PERIOD`). Add the focus cone, `hearing_radius`
+  and the reaction table with the slice that reads them. Temperament, needs and `smell_radius` wait until a slice reads them
+  (no fields "for later completeness").
+- Groups in the file: `perception`, `social` (steering and alarm), `movement`, `reactions`. `needs` and `temperament` are
+  reserved names only.
+- A `variation` field gives each individual a deterministic spread (a hash of its entity id) on chosen tunables. That makes
+  one bold cow and one shy cow without a Lua call per animal.
+- Validate on load: finite values, bounded ranges, known entity type ids, known response names. A bad file fails the content
+  root build, as `entity_type` does.
+
+**Reaction table.** Rows are `event` to `response`, with an optional `min_intensity` and `cooldown`. Events are `hurt`
+(optional `zone`), `threat_seen`, `noise`, `herd_alarm`, and `lua:<name>`. Responses are built-in Rust verbs first: `flee`,
+`freeze`, `look_at`, `alarm_herd`, `approach`, `retreat_to_group`. A response may name a Lua handler later, run under the
+existing goal budget (`goal_budget.rs`), so a crowd cannot exhaust it. Do not make Lua the default response path, because of
+EVE-27 and EVE-58.
+
+**Lua surface** (the freeze is lifted for this family only; keep it to three verbs, one hostcall family):
+
+- `entity:set_trait_set(id | nil)` assigns or clears. A per-entity assignment is saved with the entity, through the
+  attachment mechanism that already exists.
+- `entity:trait_set()` reads the id.
+- `entity:raise_event(kind, data)` puts an event into the reaction table, for a mod's own events and for EVE-145 to call.
+
+Do not add per-field override verbs yet. `variation` covers the per-individual need, and a mod that wants different numbers
+declares another trait set. Regenerate bindings only after the `mod_api` change, as in [sync.md](../sync.md).
+
+**Perception budget.**
+
+- Slice 1 needs no terrain scan, so the question is smaller than it looked. The focus cone, `hearing_radius` and line of
+  sight to a threat read from the neighbour grid the herd goal already builds and one existing line-of-sight read per
+  candidate threat. No new ray scan.
+- The wide, low-detail "world view" of openings and elevation is the expensive part, and it is the thing the scrapped
+  `LevelRef:heights` served. Defer it to its own slice and measure it.
+- Measurement plan: reuse the EVE-27 fixture (about 114 clumped cows, one world). Run three cases on the same world:
+  vanilla, herd goal on, herd goal plus perception. Record milliseconds per tick for mob goals, memory, and arrival at a
+  fixed target, including a route blocked mid-run (DIRECTION's check). Set the sample cap from those numbers.
+
+**Slice order** (each slice stands alone, with its own check):
+
+1. **Trait set data and identity.** Loader, schema, the built-in cow, sheep and horse set carrying today's values with
+   `group_model = fixed`, and the environment switch removed. Check: golden herd steps recorded from the code before the
+   change are reproduced exactly. Record the golden values first; do not derive them from the new code.
+2. **Lua assign, read and raise.** The three verbs, with a runnable example in `horizon-lua-examples` that attaches a trait
+   set to a mod mob. This is also the script path for the binder-freeze exception.
+3. **Perception and reactions.** Focus cone, hearing, line of sight, the reaction table, a player-triggered alarm, and
+   `hurt` from EVE-145 when it lands. Check: a herd flees from a walking player at the distance the table says, and
+   tick cost against the baseline.
+4. **Memory and graded leadership.** Last-seen position that is forgotten after a while, and the `graded` group model with
+   quorum. Switch the built-in herd sets to `graded` only after comparing arrival and cost with `fixed`. Slice 1 keeps
+   `fixed` so that it stays an identity change.
+5. **Needs.** Graze, drink, rest and patch depletion, once a trait set uses them.
+6. **World view.** The terrain scan, after its measurement.
+
+Birds, fish and a wolf family are new trait sets plus a `group_model` value; none of them is a new slice unless it needs
+3D perception (EVE-160).
+
+### First slice (superseded by the slice order above)
 
 1. Move today's constants (`SteeringParams::GRAZING`, `AlarmParams::HERD`, flee distance and speed, period) into a built-in
    trait set for cow, sheep and wild horse with the same values. Same herd steps as before; the test is that equality.
