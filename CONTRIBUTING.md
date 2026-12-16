@@ -68,7 +68,8 @@ change players could notice goes behind a setting.
 ## Pull requests
 
 - **Open a PR for review.** Push your branch and run `gh pr create`; don't leave finished work only as a local
-  commit or an unlinked branch. A PR puts the diff, checks and discussion in one place.
+  commit or an unlinked branch. A PR puts the diff, checks and discussion in one place. A docs-only change or a
+  design session needs no PR.
 - **One change per PR**, under about 3000 lines of code (not counting Markdown, test files, `#[cfg(test)]` modules or
   lines moved unchanged). Split bigger work into pieces that each make sense alone.
 - **Name the Linear issue** (`EVE-123`) in the branch or title, and say in the description what changed and why.

@@ -134,8 +134,9 @@ Decided by the owner. These supersede the first sketch above where they differ.
    `hurt` first; EVE-7 adds `zone` later without a table change.
 6. **No environment-variable switch.** Behaviour is a feature a developer chooses by attaching a trait set. An entity with
    none keeps vanilla behaviour, so parity needs no flag. `HORIZON_HERD_MOVEMENT` and `set_enabled` go away when the
-   built-in herd trait sets replace them. Replaces the 2026-12-02 "one `horizon-extras` switch" decision. Still open:
-   whether the built-in cow, sheep and horse trait sets apply by default in a new world or are enabled as a package.
+   built-in herd trait sets replace them. Replaces the 2026-12-02 "one `horizon-extras` switch" decision. Developers choose: the
+   built-in cow, sheep and horse trait sets are a package a developer enables, not applied by default. "Trait set" stays
+   as the working name.
 7. **Formation and avoidance planners:** left unpromoted, no caller. EVE-160 to EVE-163 stay Proposals, waiting on this
    design.
 
