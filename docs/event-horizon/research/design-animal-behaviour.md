@@ -3,7 +3,7 @@
 > **Proposal.** Not the roadmap itself. Do not implement from this note alone: see
 > [DIRECTION.md](../DIRECTION.md). Nothing here is a Linear Roadmap card yet.
 
-Status: opened 2026-12-15, before a design session. Linear: [EVE-159](https://linear.app/eventhorizonlua/issue/EVE-159).
+Status: opened 2026-12-15; design session held 2026-12-16 (outcome [below](#design-session-outcome-2026-12-16)). Linear: [EVE-159](https://linear.app/eventhorizonlua/issue/EVE-159).
 It starts the navigation and herding design fresh. The earlier #60 split (EVE-24, EVE-155, EVE-156, EVE-157) was canceled and recreated as EVE-160 to EVE-163 under
 EVE-159 (see [design-ai-spatial-queries.md](design-ai-spatial-queries.md)).
 `LevelRef:heights` is being removed in EVE-158.
@@ -111,6 +111,42 @@ Inputs for the design session, not decisions.
   target updates as the threat moves. If nothing reachable is far enough, pick the farthest reachable point. Never
   route through walls. Slow down gradually, to about 0.7 of the top speed.
 - Activity as a coefficient on the time between actions.
+
+## Design session outcome (2026-12-16)
+
+Decided by the owner. These supersede the first sketch above where they differ.
+
+1. **Scope is every entity, not animals.** The definition is a **trait set** (working name; the sketch above called it a
+   species). It attaches to an entity type or to one entity, so a mob, a mod entity or anything else can have one. Herd
+   land animals (cow, sheep, wild horse) are the first built-in trait sets and the first demonstration, not the scope.
+   The 2026-12-02 "herd land animals, then fish, then flying and packs" order is no longer a limit on the design.
+   Question 2 is closed. The schema must still be shaped by the first trait sets, not by every entity at once.
+2. **Data and Lua from day one.** A trait set is declared in package data. Lua can choose or override one at runtime.
+   The per-mob loops (perception, steering, decision scoring) stay in Rust, as [rust-or-lua.md](../rust-or-lua.md)
+   requires. The owner **lifts the binder freeze (EVE-59) for this feature**: the Lua verb for trait sets may be built
+   with the data format, without a separate "blocked by missing verb" issue. The freeze stays in force for every other
+   hook and hostcall family. Regenerate bindings only after the `mod_api` change is made.
+3. **Leader model:** graded influence with quorum is the default; `fixed` (today's lowest-id leader) stays available
+   as a `group_model` value, and `leaderless` too.
+4. **Perception budget:** measure before promising. The design fixes the shape only: a scan staggered by entity id with a
+   capped sample count. The baseline is today's herd goal at N mobs on one world; the caps come from that measurement.
+5. **Injury and hit zones:** one reaction table keyed by event kind. `hurt` carries an optional `zone`. EVE-145 emits
+   `hurt` first; EVE-7 adds `zone` later without a table change.
+6. **No environment-variable switch.** Behaviour is a feature a developer chooses by attaching a trait set. An entity with
+   none keeps vanilla behaviour, so parity needs no flag. `HORIZON_HERD_MOVEMENT` and `set_enabled` go away when the
+   built-in herd trait sets replace them. Replaces the 2026-12-02 "one `horizon-extras` switch" decision. Still open:
+   whether the built-in cow, sheep and horse trait sets apply by default in a new world or are enabled as a package.
+7. **Formation and avoidance planners:** left unpromoted, no caller. EVE-160 to EVE-163 stay Proposals, waiting on this
+   design.
+
+### First slice (proposed, not yet filed)
+
+1. Move today's constants (`SteeringParams::GRAZING`, `AlarmParams::HERD`, flee distance and speed, period) into a built-in
+   trait set for cow, sheep and wild horse with the same values. Same herd steps as before; the test is that equality.
+2. Add the focus cone and a player-triggered alarm to the reaction table.
+3. Compare arrival, tick cost and memory with the baseline on the same world, including a route blocked mid-run.
+
+Nothing here is a Roadmap card or claimable until the owner files it.
 
 ## Not in scope here
 
