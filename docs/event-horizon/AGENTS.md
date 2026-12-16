@@ -23,7 +23,7 @@ belongs and which branches are active. This page is only the short rules.
   follows the change; it does not choose the change.
 - Follow the root [AGENTS.md](../../AGENTS.md) for checks, tracking and commit attribution. Hand code work off as a
   pull request: push the branch and open it with `gh pr create` rather than leaving a local commit; PRs are
-  easier to review. A docs-only change or a design session needs no PR and does not start its issue.
+  easier to review. A docs-only change or a design session needs no PR; its issue stays in Proposals until implementation is ready.
 
 ## Do not
 

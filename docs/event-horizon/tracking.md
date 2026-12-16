@@ -30,7 +30,7 @@ without an EVE link may still need triage.
    - Decoupled issues (such as the `EVE-114` wetware tracks) define an **Expected Contract** and an independent **Done when** check. Build strictly against the contract and verify with unit tests, `horizon-ctl`, or mocks/fallbacks without waiting for sibling tickets to merge or editing files owned by a sibling issue.
    - Isolate every game/launcher run (`mktemp -d` for `HORIZON_HOME`, `--game-dir`, `--offscreen`, per [AGENTS.md](../../AGENTS.md)) so concurrent agents never collide on state, ports, or screens.
    - Keep edits to upstream-owned files minimal and recorded in [sync.md](sync.md#edits-to-upstream-owned-files) to avoid merge conflicts across parallel branches.
-4. **Hand off cleanly** (code work; a docs-only change or a design session needs no PR and no claim, so commit and push the branch):
+4. **Hand off cleanly** (code work; a docs-only change or a design session needs no PR, so commit and push the branch; its issue stays in Proposals, `In Progress` while the design is worked, until it is promoted to the Roadmap):
    - Run `python3 tools/pr_ready.py --base origin/main` in your worktree, then push the branch and open a pull
      request (`gh pr create`) with the check block. **A PR is the handoff**: it is easier to review than a bare
      commit or an unlinked branch. Move the Linear issue to **`In Review`** (or **`Done`** once merged) and
