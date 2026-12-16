@@ -176,6 +176,7 @@ EVE-27 and EVE-58.
   attachment mechanism that already exists.
 - `entity:trait_set()` reads the id.
 - `entity:raise_event(kind, data)` puts an event into the reaction table, for a mod's own events and for EVE-145 to call.
+  It ships with the reaction table (slice 3), because it has nothing to feed before then.
 
 Do not add per-field override verbs yet. `variation` covers the per-individual need, and a mod that wants different numbers
 declares another trait set. Regenerate bindings only after the `mod_api` change, as in [sync.md](../sync.md).
@@ -193,22 +194,24 @@ declares another trait set. Regenerate bindings only after the `mod_api` change,
 
 **Slice order** (each slice stands alone, with its own check):
 
-1. **Trait set data and identity.** Loader, schema, the built-in cow, sheep and horse set carrying today's values with
+1. **Trait set data and identity** (EVE-164). Loader, schema, the built-in cow, sheep and horse set carrying today's values with
    `group_model = fixed`, and the environment switch removed. Check: golden herd steps recorded from the code before the
    change are reproduced exactly. Record the golden values first; do not derive them from the new code.
-2. **Lua assign, read and raise.** The three verbs, with a runnable example in `horizon-lua-examples` that attaches a trait
+2. **Lua assign and read** (EVE-165). Two verbs, with a runnable example in `horizon-lua-examples` that attaches a trait
    set to a mod mob. This is also the script path for the binder-freeze exception.
-3. **Perception and reactions.** Focus cone, hearing, line of sight, the reaction table, a player-triggered alarm, and
+3. **Perception and reactions** (EVE-166). The `raise_event` verb, focus cone, hearing, line of sight, the reaction table, a player-triggered alarm, and
    `hurt` from EVE-145 when it lands. Check: a herd flees from a walking player at the distance the table says, and
    tick cost against the baseline.
-4. **Memory and graded leadership.** Last-seen position that is forgotten after a while, and the `graded` group model with
+4. **Memory and graded leadership** (EVE-167). Last-seen position that is forgotten after a while, and the `graded` group model with
    quorum. Switch the built-in herd sets to `graded` only after comparing arrival and cost with `fixed`. Slice 1 keeps
    `fixed` so that it stays an identity change.
-5. **Needs.** Graze, drink, rest and patch depletion, once a trait set uses them.
-6. **World view.** The terrain scan, after its measurement.
+5. **Needs** (EVE-168). Graze, drink, rest and patch depletion, once a trait set uses them.
+6. **World view** (EVE-169). The terrain scan, after its measurement.
 
 Birds, fish and a wolf family are new trait sets plus a `group_model` value; none of them is a new slice unless it needs
 3D perception (EVE-160).
+
+The slices are filed in Linear under EVE-159, in Proposals and not claimable until the owner promotes them to the Roadmap.
 
 ### First slice (superseded by the slice order above)
 
