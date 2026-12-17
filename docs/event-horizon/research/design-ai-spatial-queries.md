@@ -904,7 +904,7 @@ integration fields plus local steering remain.
 | 5C. Bounded GOAP/HTN action sequences | M | 5B, 3B | Symbolic plans call navigation for costs and obey fact/action/expansion caps. |
 | 6A. Stabilize public platform navigation/group API | S | 1E, platform prototypes/tests above | Entity parts opt into versioned profiles/intents without changing default mobs. |
 | 6B. Lua declarations, actions, and result memories | S | 6A | Lua submits one bounded intent and receives compact status, never planner internals. |
-| 6C. Optional vanilla-animal realism entity part | M | 2B–2D, 6A | Selected kinds opt in behind `horizon-extras`; parity mode registers nothing. |
+| 6C. Optional vanilla-animal realism entity part | M | 2B–2D, 6A | Selected kinds opt in by enabling a built-in trait set package (EVE-159); there is no switch. An entity with no trait set is vanilla. |
 
 The tracks can overlap after Phase 1: herd algorithms can be built and validated over existing A* before HPA*,
 while smart-mod planners develop in parallel. The Horizon realism entity part ships only after the platform API in
