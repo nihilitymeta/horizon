@@ -60,6 +60,18 @@ model key, so send an entire updated list when changing its contents.
 | `ui_screen_text` | Verify `event.field` and validate `event.text` submitted with Enter. |
 | `ui_screen_save` | Verify `event.editor` and `event.document` against the player's open document. Ctrl+S submits the whole buffer in `event.text`. |
 
+`ui_screen_save` is a shared server event: every listening Lua mod can read the whole document and
+its path, whichever mod owns the screen. Filtering on `event.screen` picks which saves to handle; it does
+not make them private. Keep secrets out of a code editor unless you mean to share them with every
+listening mod.
+
+A `code_editor` text bind takes a string or an ordered list of strings, for a document too large for one
+string. Split the UTF-8 text at character boundaries into strings of at most 32,767 bytes each and send all
+the chunks together; they are joined with no separator. The joined text is capped at 256 KiB, and a
+non-string chunk is refused. The retained model must fit in one Model message of 1,040,000 bytes. A patch
+that goes over that budget, or whose editor text is invalid, is ignored whole, including its editor
+changes, and the screen keeps its old model.
+
 Keep authoritative state on the server. A screen showing an item does not give
 the player that item. For inventory transfers use a declared menu and server-side
 `menu_clicked` handling. See [developer tools](dev-tools.md) for preview and reload.
