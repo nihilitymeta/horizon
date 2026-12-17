@@ -489,8 +489,8 @@ is not a gate on whether Horizon provides modern pathing.
 
 Vanilla behavior remains the default. None of this changes `NavKind`, vanilla goals, RNG order, or parity paths
 unless a native entity part opts a mob kind into a new movement profile. An official “realistic animals” consumer,
-if shipped, belongs in the Horizon layer behind `horizon-extras`; the engine and platform only provide reusable
-mechanisms. A server may select exact parity mode and register none of them.
+if shipped, belongs in the Horizon layer and is chosen by enabling a built-in trait set package (EVE-159; there is no
+switch); the engine and platform only provide reusable mechanisms. A server may select exact parity mode and register none of them.
 
 ### What is already covered
 
@@ -805,7 +805,7 @@ Likely placement:
   planner implementation does not live in or get called downward from the engine;
 - queued Lua actions/declarations: `event-horizon-lua/src/goal_actions.rs` and entity-part generation, delegating to
   the platform service;
-- optional vanilla-animal realism consumer: a Horizon-layer entity part behind `horizon-extras`.
+- optional vanilla-animal realism consumer: a Horizon-layer entity part, chosen by enabling a built-in trait set package (EVE-159).
 
 Because `GoalContext`/`BehaviorCx` and their game backends are engine-owned today, they cannot name or call a
 platform crate directly. Add an engine-owned plain-data hook/backend extension point (at the existing layer seam);
@@ -915,6 +915,8 @@ while smart-mod planners develop in parallel. The Horizon realism entity part sh
 - Which vanilla kinds should the first opt-in realism profile cover: schooling fish, sheep/cows, horses, wolves, or
   flying mobs?
 - Should realism be one official `horizon-extras` switch, a per-kind data setting, or only a sample native mod?
+  (Answered 2026-12-16 by EVE-159: none of these. No switch; a developer enables a built-in trait set package. See the
+  superseded 2026-12-02 answer below.)
 - Which first scary mob proves smart planning, and which actions may it take: climb, jump, dig, bridge, pillar,
   open doors, or break doors?
 - Must destructive planners honor claims/protection through a mod hook before even considering an edge?
@@ -1081,7 +1083,8 @@ The owner said to go with sane answers and revise later if one becomes a problem
 change them here first.
 - **First realism kinds:** herd land animals (sheep, cows, horses), then schooling fish. Flying and packs come after.
 - **Realism switch:** one official `horizon-extras` switch (off by default) plus a per-kind data setting; parity mode
-  registers nothing.
+  registers nothing. **Superseded 2026-12-16 (EVE-159):** there is no switch. A developer enables a built-in trait set
+  package, and an entity with no trait set is vanilla. This line is kept as the dated record.
 - **First smart mob and its actions:** the parasite mod's leech. Jump, climb and open doors only. Dig, bridge, pillar and
   break-door edges are not built until a mob needs them.
 - **Destructive edges:** never considered without a declared capability and a mod hook that can veto (claims and
