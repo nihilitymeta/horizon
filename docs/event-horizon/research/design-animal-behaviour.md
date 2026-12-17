@@ -1,9 +1,10 @@
 # Design: animal behaviour, perception and herd models (EVE-159)
 
-> **Proposal.** Not the roadmap itself. Do not implement from this note alone: see
-> [DIRECTION.md](../DIRECTION.md). Nothing here is a Linear Roadmap card yet.
+> **Design record.** Not the roadmap itself: the work is the slice cards
+> [EVE-164](https://linear.app/eventhorizonlua/issue/EVE-164) to [EVE-169](https://linear.app/eventhorizonlua/issue/EVE-169),
+> promoted to the Roadmap on 2026-12-16. See [DIRECTION.md](../DIRECTION.md).
 
-Status: opened 2026-12-15, before a design session. Linear: [EVE-159](https://linear.app/eventhorizonlua/issue/EVE-159).
+Status: opened 2026-12-15; design session held 2026-12-16 (outcome below). Linear: [EVE-159](https://linear.app/eventhorizonlua/issue/EVE-159).
 It starts the navigation and herding design fresh. The earlier #60 split (EVE-24, EVE-155, EVE-156, EVE-157) was canceled and recreated as EVE-160 to EVE-163 under
 EVE-159 (see [design-ai-spatial-queries.md](design-ai-spatial-queries.md)).
 `LevelRef:heights` is being removed in EVE-158.
@@ -70,8 +71,9 @@ Each layer is tuned on its own, per species.
 
 ## Species definition: first sketch
 
-A sketch to settle in the design session, **not a contract**. Where the field is the same as a constant that exists
-today, the constant is named.
+A sketch from before the design session, **not a contract**. Where the field is the same as a constant that exists
+today, the constant is named. The fields that exist are the ones in each slice's contract (see
+[Recommended approach](#recommended-approach-for-implementing-agents)); the rest stay reserved until something reads them.
 
 | Group | Fields (draft) |
 |---|---|
@@ -82,16 +84,114 @@ today, the constant is named.
 | Needs | `graze`, `drink`, `rest`, cycle lengths, `patch_depletion` and recovery |
 | Reactions | `event` to `response` rows, with the injury hooks of EVE-145 as one source |
 
-## Decisions needed in the design session
+## Decisions needed in the design session (answered)
 
-1. Where a species definition lives: package data, Lua, or both.
-2. Which species first. The 2026-12-02 decision (see the spatial-queries note) was herd land animals, then schooling
-   fish. The owner also named birds and a wolf pack.
-3. The default leader model: graded influence with quorum, a fixed leader, or leaderless.
-4. The per-mob budget for the perception scan. It has to be measured before it is promised.
-5. How injury (EVE-145) and hit zones (EVE-7) feed the reaction table.
-6. Whether to keep the environment-variable switch for herd behaviour, or replace it with a setting.
-7. What happens to the unused formation and avoidance planners, and to the stale #60 items.
+All seven were answered on 2026-12-16; the table in [Design session outcome](#design-session-outcome-2026-12-16) is the record.
+
+1. Where a species definition lives: package data and Lua from day one; the per-mob loops stay in Rust.
+2. Which species first: any entity, not only animals. The cow, sheep and wild horse herd is the first built-in set;
+   birds, fish and a wolf family come later as more trait sets.
+3. The default leader model: graded influence with quorum; `fixed` and `leaderless` stay available.
+4. The per-mob budget for the perception scan: measure first, then set numbers.
+5. How injury (EVE-145) and hit zones (EVE-7) feed the reaction table: one table keyed by event kind; `hurt` carries an
+   optional `zone`.
+6. The environment-variable switch for herd behaviour: none. A developer chooses the feature by enabling the built-in
+   trait set package. An entity with no trait set is vanilla.
+7. The unused formation and avoidance planners: left unpromoted (no caller). The stale #60 items were canceled and
+   recreated as EVE-160 to EVE-163 (see the top of this note).
+
+## Design session outcome (2026-12-16)
+
+The design is settled and filed as six slices, EVE-164 to EVE-169, promoted to the Event Horizon Roadmap on 2026-12-16.
+EVE-164 is Todo; EVE-165 to EVE-169 are Backlog behind it. EVE-160 to EVE-163 are parked in Backlog because their own
+design outcome is not recorded. EVE-159 stays in Proposals as this design record and is Done. The shape is the three
+layers above, and the herd and trait set work applies to any entity. "Trait set" is a working name and may change.
+
+Decisions (owner, 2026-12-16):
+
+| Question | Decision |
+|---|---|
+| Where a definition lives | Package data **and** Lua from day one. The per-mob loops stay in Rust. |
+| Binder freeze (EVE-59) | Lifted for the trait set verbs only. |
+| Which entities | Any entity, not only animals. The cow, sheep and horse herd is the first built-in set. |
+| Leader model | Graded influence with quorum by default; `fixed` and `leaderless` stay available. |
+| Perception budget | Measure first, then set numbers. |
+| Injury (EVE-145) and hit zones (EVE-7) | One reaction table keyed by event kind; `hurt` carries an optional `zone`. |
+| The environment switch | None. A developer chooses the feature by enabling the built-in trait set package. An entity with no trait set is vanilla. |
+| Formation and avoidance planners | Left unpromoted (no caller). |
+
+Slices:
+
+| Slice | Issue | Depends on |
+|---|---|---|
+| 1 Data format, loader, built-in herd set, no behavior change | [EVE-164](https://linear.app/eventhorizonlua/issue/EVE-164) | none |
+| 2 Lua verbs to assign and read a trait set | [EVE-165](https://linear.app/eventhorizonlua/issue/EVE-165) | 1 |
+| 3 Perception and the event reaction table (adds `raise_event`) | [EVE-166](https://linear.app/eventhorizonlua/issue/EVE-166) | 1, 2 |
+| 4 Memory and graded leadership | [EVE-167](https://linear.app/eventhorizonlua/issue/EVE-167) | 3 |
+| 5 Needs and patch depletion | [EVE-168](https://linear.app/eventhorizonlua/issue/EVE-168) | 3 |
+| 6 Terrain world view (measure first) | [EVE-169](https://linear.app/eventhorizonlua/issue/EVE-169) | 3 |
+
+Waiting on this design: EVE-160 (flow fields and 3D volumes), EVE-161 (action edges and route repair), EVE-162
+(tactical planning) and EVE-163 (public API).
+
+Open: nothing.
+
+## Recommended approach for implementing agents
+
+The design agent's recommendation on schema, Lua surface, budget and slice order. It is a recommendation, not a
+decision: owner decisions are in the outcome section above. Change it with a reason.
+
+**Schema.** One JSON file per trait set at `data/<ns>/horizon/trait_set/<name>.json`, validated like `entity_type`
+(unknown fields refused, omitted fields inherit defaults). It has `applies_to` (entity type ids) and `group_model`.
+Fields are added per slice, as in each card's Expected contract, and only fields something reads exist. The perception
+fields of the sketch above that no slice reads (`panoramic_deg`, `blind_rear_deg`, `smell_radius`,
+`ground_contrast_hesitation`, `light_preference`) stay reserved. A bad file fails the content build and names the file
+and field.
+
+| Slice | Fields added |
+|---|---|
+| 1 (EVE-164) | `applies_to`; `group_model` (`fixed` only: today's lowest-id leader); the values of `SteeringParams::GRAZING`, `AlarmParams::HERD` and the constants in `host/herd.rs` |
+| 3 (EVE-166) | `focus_deg`, `focus_range`, `hearing_radius`, `reactions` (rows `event` to `response`, with optional `min_intensity` and `cooldown`) |
+| 4 (EVE-167) | a memory duration, a quorum fraction, a per-member influence rule; `group_model` gains `graded` |
+| 5 (EVE-168) | `needs`: `graze`, `drink`, `rest`, cycle lengths, `patch_depletion` and recovery; temperament fields only if a need uses them |
+| 6 (EVE-169) | panoramic angle, blind arc, scan range, sample cap, visited-place decay |
+
+Reaction events are `hurt` (optional `zone`), `threat_seen`, `noise`, `herd_alarm` and `lua:<name>`. Responses are
+built-in Rust verbs: `flee`, `freeze`, `look_at`, `alarm_herd`, `approach`, `retreat_to_group`. A Lua handler as a
+response is not in slice 3. A trait set with no matching row ignores the event.
+
+**Budget: measure first.** The perception scan has no number until it is measured. The comparison workload is a fixed
+workload of about 114 clumped cows, one fixed target and a route blocked mid-run, run in three modes: vanilla, herd goal
+on, and herd goal plus the scan. EVE-166 builds and commits it, and EVE-169 uses the same workload with the scan. Do not
+cite EVE-27 as a fixture: it is a Canceled measurement note (about 114 clumped cows, with 8 empty goals, took about
+100 ms in `creature_loop`), not a fixture. Record milliseconds per tick for mob goals, memory, and arrival at the target,
+and write the numbers into this note. Slice 4 compares `graded` with `fixed` on the same world before the built-in default changes, and slice 5
+compares tick cost with slice 4. Slice 1 first records golden herd steps from today's code, before any change, and the
+built-in set must reproduce them exactly.
+
+**Slice order.** 1, then 2, then 3. Slices 4, 5 and 6 each depend on slice 3 only. Slice 6 starts with a measurement,
+not code.
+
+## Lua surface
+
+Three verbs on an entity handle. The owner lifted the binder freeze (EVE-59) for these only, so they need no separate
+"blocked by missing verb" issue. The freeze stays for every other hook and hostcall family.
+
+| Verb | Slice | Behaviour |
+|---|---|---|
+| `entity:set_trait_set(id \| nil)` | 2 (EVE-165) | Assigns or clears a trait set; returns true when applied. An unknown id fails with a clear error and changes nothing. |
+| `entity:trait_set()` | 2 (EVE-165) | Returns the current id, or nil. |
+| `entity:raise_event(kind, data)` | 3 (EVE-166) | Raises an event for the reaction table; a built-in response runs with no Lua turn counted by the goal budget. |
+
+Notes:
+
+- Both slice 2 verbs are plain entity handle calls with no per-tick cost. A per-entity assignment is saved with the
+  entity (the existing attachment mechanism, see [lua-modding.md](../lua-modding.md)), and it works for a mob that
+  already has a type-level trait set. The slice decides whether assigning needs a power; reading needs none.
+- There is no per-field override verb: a mod that wants other numbers declares another trait set.
+- The runnable sample in `horizon-lua-examples` that attaches a trait set to a mod mob is the caller script path for the
+  freeze exception.
+- Regenerate the bindings only after the `mod_api` change, as in [sync.md](../sync.md#4-regenerate-the-lua-bindings).
 
 ## Ideas from the call of 2026-11-07
 
@@ -114,5 +214,5 @@ Inputs for the design session, not decisions.
 
 ## Not in scope here
 
-Flow fields, 3D volumes, action edges, tactical planning and the public navigation API (EVE-160 to EVE-163). They stay
-Proposals until the species definition and perception layers are settled.
+Flow fields, 3D volumes, action edges, tactical planning and the public navigation API (EVE-160 to EVE-163). They are
+parked in Backlog, because their own design outcome is not recorded. They wait on this design.
