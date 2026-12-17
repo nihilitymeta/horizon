@@ -16,7 +16,7 @@ files, start processes or read the environment. It reaches the game only through
 format, how mods are found and ordered, the limits on what a script may use, the
 write powers the owner grants, and the Mods screen.
 
-Direction: [DIRECTION.md](DIRECTION.md). **Packaging:** Lua mods are Horizon mod
+Direction: [DIRECTION.md](../../DIRECTION.md). **Packaging:** Lua mods are Horizon mod
 packages; see [packaging.md](packaging.md). This page is the runtime reference for
 `.hmod` packages with a `[lua]` declaration. The old `lua-mods/` and `.hlua` shapes
 remain a compatibility read path for existing installs, not a second storefront.

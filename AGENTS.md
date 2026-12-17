@@ -3,7 +3,7 @@
 Minecraft: Java Edition 26.3 in Rust (wgpu), forked from Horizon, plus a Luau modding host and developer tools.
 Vanilla is the spec; internal perf changes stay vanilla-compatible ([CONTRIBUTING.md](CONTRIBUTING.md#when-it-doesnt-have-to-be-11)).
 
-**Read first for Lua or fork-process work:** [docs/event-horizon/DIRECTION.md](docs/event-horizon/DIRECTION.md), then
+**Read first for Lua or fork-process work:** [DIRECTION.md](DIRECTION.md), then
 [docs/event-horizon/AGENTS.md](docs/event-horizon/AGENTS.md). If another doc disagrees with DIRECTION about process or
 product shape, DIRECTION wins. Crates, file map and `Game` layout: [docs/architecture.md](docs/architecture.md).
 

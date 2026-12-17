@@ -1,6 +1,6 @@
 # Agents on Event Horizon
 
-Read [DIRECTION.md](DIRECTION.md) first. [Tracking](tracking.md) says where work
+Read [DIRECTION.md](../../DIRECTION.md) first. [Tracking](tracking.md) says where work
 belongs and which branches are active. This page is only the short rules.
 
 ## Build
@@ -47,8 +47,8 @@ belongs and which branches are active. This page is only the short rules.
   small number of decision/behavior picks per mob; move crowd/swarm ticks into Rust goals
   registered or named from Lua.
 - Open issue trees from open-ended audits or “hook coverage” drives.
-- Grow `research/` into a roadmap, or implement a design note without a parasite (or
-  owner) ask.
+- Put design notes or research in the repository, or implement a design without a
+  parasite (or owner) ask. Design documents live in Linear (team `EVE`), not here.
 - Edit upstream-owned hot paths when an Event Horizon-local verb or built-in package
   would do.
 

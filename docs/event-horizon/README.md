@@ -1,6 +1,6 @@
 # Developing for Event Horizon
 
-[Direction](DIRECTION.md) · [Lua API](lua-modding.md#the-lua-api) · [UI](screens.md) · [Build](building.md) · [All guides](../README.md)
+[Direction](../../DIRECTION.md) · [Lua API](lua-modding.md#the-lua-api) · [UI](screens.md) · [Build](building.md) · [All guides](../README.md)
 
 | Repository | What to work on |
 |---|---|
@@ -28,7 +28,7 @@ Use `--dev-mod PATH` for [in-game development](dev-tools.md), then [package a `.
 | Task | Start here |
 |---|---|
 | Turn a sketch into a screen | [Screens](screens.md): hand-author the layout, drive it from Lua and test it in the game. |
-| Work on group movement | [Navigation](../../crates/horizon-navigation/src/lib.rs) holds profiles, section graphs, corridors and steering. [Herd behaviour](../../crates/horizon-navigation/src/host/herd.rs) shows game integration. [Planner research](research/design-ai-spatial-queries.md) includes ideas beyond today's API. |
+| Work on group movement | [Navigation](../../crates/horizon-navigation/src/lib.rs) holds profiles, section graphs, corridors and steering. [Herd behaviour](../../crates/horizon-navigation/src/host/herd.rs) shows game integration. [Planner design document](https://linear.app/eventhorizonlua/document/design-document-ai-spatial-queries-and-navigation-after-the-rewrite-8e0e9a36bc4e) (Linear) includes ideas beyond today's API. |
 | Change the Lua host | [Lua runtime](../../crates/event-horizon-lua/src/), [headless checker](../../crates/event-horizon-lua-check/), [Rust or Lua](rust-or-lua.md). Start with the script or playtest that fails. |
 | Build the game | `cargo eh-check` checks it; `cargo eh` builds it. [Building](building.md) covers resources and running. [Game entry](../../crates/event-horizon/src/main.rs) registers Lua and the optional [developer tools](../../crates/event-horizon-dev-tools/). |
 
@@ -39,6 +39,6 @@ the game starts it. `horizon-official` is a different executable. `horizon-extra
 `event-horizon`; the separate `mod-ui` feature keeps the Mods page available.
 The launcher is a separate workspace. Release archives call the **Event Horizon** game `horizon-client`.
 
-[Direction](DIRECTION.md) sets priorities. [Tracking](tracking.md) maps issue numbers
+[Direction](../../DIRECTION.md) sets priorities. [Tracking](tracking.md) maps issue numbers
 and names the active branches. [Contributing](../../CONTRIBUTING.md) covers local checks.
 Use the [engine index](../engine/README.md) for a specific subsystem and [sync](sync.md) when maintaining the fork.
