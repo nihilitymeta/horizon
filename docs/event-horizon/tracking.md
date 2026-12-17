@@ -22,7 +22,7 @@ without an EVE link may still need triage.
 1. **Check status and blockers before claiming:**
    - Pick an unassigned or ready `Todo` ticket in **`Event Horizon Roadmap`** (`EVE`, or unblocked `Backlog` items when asked) with no unresolved `blockedBy` relations.
    - Never claim issues in **`Event Horizon Proposals`** (design-session workspace until promoted to `Event Horizon Roadmap` as `Todo`), or issues marked parked/canceled on the ticket itself.
-   - Check `EVE-59` ([DIRECTION.md](DIRECTION.md)): tickets adding new emitted hooks or hostcall families still require a filed blocker citing a concrete script path (from the real mod or an owner-directed feature test in `horizon-lua-examples`).
+   - Check `EVE-59` ([DIRECTION.md](../../DIRECTION.md)): tickets adding new emitted hooks or hostcall families still require a filed blocker citing a concrete script path (from the real mod or an owner-directed feature test in `horizon-lua-examples`).
 2. **Claim atomically before editing code:**
    - Set the issue status to **`In Progress`** and assign it (or post a short claim comment naming your worktree/branch and agent handle when sharing an account) so two agents never pick up the same `EVE-` ID.
    - Create an isolated branch and `git worktree` named with the ticket ID (for example `git worktree add ../horizon-eve-115 -b eve-115-nano-editor`).
@@ -62,4 +62,4 @@ planned. Their explanations on GitHub retain the conditions for reconsidering th
 GitHub #70, #104, #106, #108 and #124 map to EVE-27, EVE-42, EVE-20, EVE-6 and EVE-50, which
 were canceled on 2026-12-15 (not planned). EVE-27 keeps its measurements in its description.
 GitHub #58 and #59 map to EVE-22 and EVE-23, also canceled on 2026-12-15: existing API covers them
-(`design-ai-spatial-queries.md`).
+([Design document: AI spatial queries and navigation after the rewrite](https://linear.app/eventhorizonlua/document/design-document-ai-spatial-queries-and-navigation-after-the-rewrite-8e0e9a36bc4e)).

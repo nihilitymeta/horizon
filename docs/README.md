@@ -1,6 +1,6 @@
 # Event Horizon
 
-**[Start here](event-horizon/README.md)** · [Project direction](event-horizon/DIRECTION.md) · [Build the game](event-horizon/building.md) · [Tracking work](event-horizon/tracking.md)
+**[Start here](event-horizon/README.md)** · [Project direction](../DIRECTION.md) · [Build the game](event-horizon/building.md) · [Tracking work](event-horizon/tracking.md)
 
 ## Make a mod
 
@@ -18,4 +18,3 @@ Team repositories (access required): [standalone examples](https://github.com/ni
 
 - [Contributing and local checks](../CONTRIBUTING.md) · [Engine reference](engine/README.md)
 - [Releases](event-horizon/releases.md) · [Syncing the fork](event-horizon/sync.md)
-- [Research notes](event-horizon/research/README.md) — historical designs and experiments, not API documentation.

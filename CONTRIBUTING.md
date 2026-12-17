@@ -2,7 +2,7 @@
 
 Event Horizon is a fork of Horizon: Minecraft: Java Edition 26.3 rewritten in
 Rust, plus a Luau modding host and developer tools. [Start with a sample mod](docs/event-horizon/README.md)
-or read [project direction](docs/event-horizon/DIRECTION.md) before changing the engine.
+or read [project direction](DIRECTION.md) before changing the engine.
 
 This repository holds the game, the launcher, and the tools, tests and docs that build, check and release them. Work is
 tracked in Linear (team `EVE`). Agents follow [AGENTS.md](AGENTS.md); this page is the same rules for people.
@@ -26,7 +26,7 @@ tracked in Linear (team `EVE`). Agents follow [AGENTS.md](AGENTS.md); this page 
 
 ## What to work on
 
-Ask, in order ([DIRECTION.md](docs/event-horizon/DIRECTION.md#how-work-is-chosen)):
+Ask, in order ([DIRECTION.md](DIRECTION.md#how-work-is-chosen)):
 
 1. Which mod is blocked, what owner-requested playtest should work, or what maintenance problem can you reproduce?
 2. Is the smallest fix a Lua change, an Event Horizon host verb, or a Rust goal or part named from Lua
@@ -34,7 +34,7 @@ Ask, in order ([DIRECTION.md](docs/event-horizon/DIRECTION.md#how-work-is-chosen
 3. Does it deepen edits in upstream-owned files? Prefer an Event Horizon-local verb or built-in package: every such edit is
    paid for again at each [upstream sync](docs/event-horizon/sync.md).
 
-For new emitted hooks and hostcall families, the [binder freeze](docs/event-horizon/DIRECTION.md#how-work-is-chosen)
+For new emitted hooks and hostcall families, the [binder freeze](DIRECTION.md#how-work-is-chosen)
 still applies. Mod authors use Luau, not Java.
 
 ## Vanilla first, then better

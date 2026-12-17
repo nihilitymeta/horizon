@@ -3,7 +3,7 @@
 Read this before you start a feature, or before you ask for a new Lua function. It answers one
 question: does this go in Lua, or does it need Rust?
 
-Process, packaging, and what not to do: [DIRECTION.md](DIRECTION.md). Agent short rules:
+Process, packaging, and what not to do: [DIRECTION.md](../../DIRECTION.md). Agent short rules:
 [AGENTS.md](AGENTS.md).
 
 *Last checked against `engine-work` at `0aaa493637`, 2026-12-01. The limits below are constants in the
@@ -50,7 +50,7 @@ Starting in Rust when Lua would have done costs a build for every tweak.
 | New mob types | Data file plus Rust for anything beyond a re-statted template | See "Mobs" below. |
 | A new screen | Declared layout + Lua | [Open it, update its model and respond to input](screens.md). |
 | Drawing widgets, models and scaled limbs | Rust | Rendering stays in the client. |
-| Shared navigation | Target and policy in Lua where supported; planning and steering in Rust | Share work between mobs. [Flow fields and octrees](DIRECTION.md) are candidates, not script functions. |
+| Shared navigation | Target and policy in Lua where supported; planning and steering in Rust | Share work between mobs. [Flow fields and octrees](../../DIRECTION.md) are candidates, not script functions. |
 
 ## Limits you will hit, with the file that sets them
 
@@ -130,7 +130,7 @@ Starting in Rust when Lua would have done costs a build for every tweak.
 
 The Lua API is **generated** from the mod API in Rust (`horizon-mod-vocab`). You do not grow it by
 hand ahead of need, and you do not “generate the next verb” from coverage tables. The unit of growth
-is one verb that a real mod cannot proceed without. Check the [binder freeze](DIRECTION.md#how-work-is-chosen) first. Ask:
+is one verb that a real mod cannot proceed without. Check the [binder freeze](../../DIRECTION.md#how-work-is-chosen) first. Ask:
 
 1. **Name the verb and the sentence it completes.** "A script can *set a mob's limb scale* so the
    renderer draws it bigger."
@@ -145,7 +145,7 @@ Then declare it in the mod API, regenerate bindings ([sync.md](sync.md), section
 handler if it is a write, and check it. After it lands, put the three-line example in author-facing
 docs (tModLoader-style: short, runnable, how to see it in game) — not only in a design note.
 
-Rewrites and targeted audits are allowed when they serve [DIRECTION.md](DIRECTION.md). Do not rewrite
+Rewrites and targeted audits are allowed when they serve [DIRECTION.md](../../DIRECTION.md). Do not rewrite
 only to feel progress; do not run open-ended audits that mint issue trees.
 
 ## Rough cost, so you can choose

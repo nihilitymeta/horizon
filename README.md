@@ -37,7 +37,7 @@ cargo eh          # the Event Horizon game and horizon-ctl, `fast` profile
 cargo eh-check    # check them without linking
 ```
 
-[Project direction](docs/event-horizon/DIRECTION.md) · [Rust or Lua](docs/event-horizon/rust-or-lua.md) ·
+[Project direction](DIRECTION.md) · [Rust or Lua](docs/event-horizon/rust-or-lua.md) ·
 [Contributing](CONTRIBUTING.md) · [All documentation](docs/README.md)
 
 <h2 align="center">Upstream</h2>

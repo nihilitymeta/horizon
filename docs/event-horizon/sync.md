@@ -91,8 +91,8 @@ After the conflicts, run both of these and commit what they change:
   by hand, or list the file in `tools/fork_owned.txt` as `keep <path> # why` (the existing `keep` lines are the
   inventory of upstream hosts the code still names, to be replaced as the launcher is rebranded).
 
-Record each conflict's disposition in `docs/event-horizon/sync-reports/<name>.md`, one line per file, as
-`docs/event-horizon/sync-reports/c09.md` does: what upstream changed, what the fork kept, and what was left out and why.
+Record each conflict's disposition in the merge commit message and the PR body, one line per file: what upstream changed,
+what the fork kept, and what was left out and why.
 
 After the merge, find the upstream changes it did not carry into the fork:
 
@@ -192,7 +192,7 @@ is a finding about the branch as it was, and the sync report should say so.
 1. Run the Lua generation in section 4 with `--check` and confirm exit 0, and `python3 tools/fork_sync.py check --require-driver`
    and `python3 tools/fork_sync.py links` and confirm exit 0.
 2. Write the merge commit message with the new pin (`git rev-parse refs/sync/upstream-main`), the
-   files in the list from section 2, and the link to `docs/event-horizon/sync-reports/<name>.md`.
+   files in the list from section 2, and the per-file conflict dispositions (section 3).
 3. Put the `dropped_upstream.py --markdown` table and the surface diff (section 5) in the PR body.
 4. Land the sync branch with a merge commit, not a squash or a rebase. The upstream parent must stay in
    the history, because `tools/merge_base.py` reads it to find the sync on the next run.

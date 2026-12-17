@@ -62,5 +62,4 @@ model key, so send an entire updated list when changing its contents.
 
 Keep authoritative state on the server. A screen showing an item does not give
 the player that item. For inventory transfers use a declared menu and server-side
-`menu_clicked` handling. See [developer tools](dev-tools.md) for preview and reload,
-and [implementation notes](research/screen-history.md) for the underlying host.
+`menu_clicked` handling. See [developer tools](dev-tools.md) for preview and reload.
