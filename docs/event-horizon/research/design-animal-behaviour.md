@@ -164,8 +164,8 @@ response is not in slice 3. A trait set with no matching row ignores the event.
 workload of about 114 clumped cows, one fixed target and a route blocked mid-run, run in three modes: vanilla, herd goal
 on, and herd goal plus the scan. EVE-166 builds and commits it, and EVE-169 uses the same workload with the scan. Do not
 cite EVE-27 as a fixture: it is a Canceled measurement note (about 114 clumped cows, with 8 empty goals, took about
-100 ms in `creature_loop`), not a fixture. Record milliseconds per tick for mob goals, memory, and arrival at the target, and write the numbers into
-this note. Slice 4 compares `graded` with `fixed` on the same world before the built-in default changes, and slice 5
+100 ms in `creature_loop`), not a fixture. Record milliseconds per tick for mob goals, memory, and arrival at the target,
+and write the numbers into this note. Slice 4 compares `graded` with `fixed` on the same world before the built-in default changes, and slice 5
 compares tick cost with slice 4. Slice 1 first records golden herd steps from today's code, before any change, and the
 built-in set must reproduce them exactly.
 
@@ -187,7 +187,7 @@ Notes:
 
 - Both slice 2 verbs are plain entity handle calls with no per-tick cost. A per-entity assignment is saved with the
   entity (the existing attachment mechanism, see [lua-modding.md](../lua-modding.md)), and it works for a mob that
-  already has a type-level trait set. Whether assigning needs a power is open to the slice; reading needs none.
+  already has a type-level trait set. The slice decides whether assigning needs a power; reading needs none.
 - There is no per-field override verb: a mod that wants other numbers declares another trait set.
 - The runnable sample in `horizon-lua-examples` that attaches a trait set to a mod mob is the caller script path for the
   freeze exception.
@@ -215,4 +215,4 @@ Inputs for the design session, not decisions.
 ## Not in scope here
 
 Flow fields, 3D volumes, action edges, tactical planning and the public navigation API (EVE-160 to EVE-163). They are
-parked in Backlog, because their own design outcome is not recorded. The slices above do not depend on them.
+parked in Backlog, because their own design outcome is not recorded. They wait on this design.
